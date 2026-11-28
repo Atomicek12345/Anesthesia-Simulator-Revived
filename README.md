@@ -1,4 +1,4 @@
-# Anesthesia Simulator 6 - Custom Mod Patch
+# Anesthesia Simulator - Revived
 
 ## [**Page with tools!**](https://atomicek12345.github.io/Anesthesia-Simulator-6-Revived/)
 
