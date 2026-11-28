@@ -2,7 +2,7 @@
 
 ## [**Page with tools!**](https://atomicek12345.github.io/Anesthesia-Simulator-6-Revived/)
 
-A community modification for **Anesoft Anesthesia Simulator 6**. This repository contains only the patch file for the modifications and does not redistribute any original game assets or proprietary code.
+A community modification for **Anesoft Anesthesia Simulator 6 demo**. This repository contains only the patch file for the modifications and does not redistribute any original game assets or proprietary code.
 
 <img width="1919" height="1079" alt="sim2betaui" src="https://github.com/user-attachments/assets/74a2539e-51b2-4eba-ad9d-0406af755cea" />
 
