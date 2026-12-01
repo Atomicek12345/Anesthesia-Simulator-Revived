@@ -2,6 +2,11 @@ name: Build Patched Simulator
 
 on:
   workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -10,7 +15,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download base files and apply patch
+      - name: Download base files and apply latest release patch
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           DEMO_BASE="https://anesoft.com/demos/anesth6"
           OUT_DIR="$RUNNER_TEMP/AnesthesiaSimulator6Revived"
@@ -69,10 +76,17 @@ jobs:
           xargs -P 12 -I {} bash -c 'curl -fsSL "$DEMO_BASE/$1" -o "$OUT_DIR/$1"' _ {} < "$LIST_FILE"
           curl -fsSL "$DEMO_BASE/images/favicon.ico" -o "$OUT_DIR/images/favicon.ico" 2>/dev/null || true
 
-          PATCH_ABS="$GITHUB_WORKSPACE/anesthesia_mod.patch"
+          PATCH_FILE="$RUNNER_TEMP/anesthesia_mod.patch"
+          if gh release download --repo "${{ github.repository }}" --pattern "anesthesia_mod.patch" --output "$PATCH_FILE"; then
+            echo "Downloaded anesthesia_mod.patch from latest release."
+          else
+            echo "Release asset not found, falling back to repository copy..."
+            cp "$GITHUB_WORKSPACE/anesthesia_mod.patch" "$PATCH_FILE"
+          fi
+
           cd "$OUT_DIR"
           git init -q
-          git apply --ignore-whitespace --whitespace=nowarn "$PATCH_ABS"
+          git apply --ignore-whitespace --whitespace=nowarn "$PATCH_FILE"
           rm -rf .git
 
       - name: Upload patched ZIP
