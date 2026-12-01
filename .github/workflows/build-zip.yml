@@ -92,5 +92,5 @@ jobs:
       - name: Upload patched ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: AnesthesiaSimulator6Revived
+          name: AnesthesiaSimulatorRevived
           path: ${{ runner.temp }}/AnesthesiaSimulator6Revived
