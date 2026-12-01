@@ -1,0 +1,82 @@
+name: Build Patched Simulator
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download base files and apply patch
+        run: |
+          DEMO_BASE="https://anesoft.com/demos/anesth6"
+          OUT_DIR="$RUNNER_TEMP/AnesthesiaSimulator6Revived"
+          mkdir -p "$OUT_DIR"/{cases,hemoWaveforms,respWaveforms,scripts,styles,sounds,images}
+
+          LIST_FILE="$RUNNER_TEMP/filelist.txt"
+          : > "$LIST_FILE"
+          {
+            echo "index.html"
+            echo "cases/Anesth6Case1.js"
+
+            for p in sinus1 sinus2 sinus3 sinus4 st1 st2 st3; do
+              for r in 20 30 40 50 60 70 80 90 100 120 140 160; do
+                echo "hemoWaveforms/${p}_${r}.js"
+              done
+            done
+            for r in 50 60 70 80 90 100 120 140 160; do echo "hemoWaveforms/sinus5_${r}.js"; done
+            for r in 50 80; do echo "hemoWaveforms/sinus6_${r}.js"; done
+            printf '%s\n' hemoWaveforms/afib6_160.js hemoWaveforms/asyst1_20.js hemoWaveforms/vfib2_20.js hemoWaveforms/vtach3_140.js
+
+            for p in hump nl slant; do
+              for r in 4 6 8 10 12 15 20 30; do
+                echo "respWaveforms/${p}_${r}.js"
+              done
+            done
+
+            printf '%s\n' \
+              scripts/AboutAnesthSim6.js scripts/AnesthCode.js scripts/Default.js scripts/DrugInfo.js \
+              scripts/iscroll-lite.js scripts/IvAdmin.js scripts/ModelsAndFsm.js scripts/prototype.js \
+              scripts/Recorder.js scripts/UserControl.js scripts/Waveform.js
+
+            printf '%s\n' styles/AnesthSim.css styles/AnesthSim_narrow.css styles/AnesthSim_short.css
+
+            echo "sounds/pulseOx.wav"
+            for i in $(seq 40 100); do echo "sounds/po${i}.wav"; done
+
+            printf '%s\n' \
+              images/airbag.jpg images/anesthSplash.jpg images/blank.jpg images/bobbin.jpg \
+              images/brokenHeart.jpg images/Desflurane.jpg images/flowmeter.jpg \
+              images/ghost.jpg images/heart.jpg images/Isoflurane.jpg images/Sevoflurane.jpg \
+              images/circle_bagExp.jpg images/circle_bagInsp.jpg images/circle_spontExp.jpg \
+              images/circle_spontFlat.jpg images/circle_spontInsp.jpg images/circle_vent0.jpg \
+              images/circle_vent1.jpg images/circle_vent2.jpg \
+              images/fo_carina.jpg images/fo_esophagus.jpg images/fo_lma.jpg \
+              images/fo_rightmainstem.jpg images/fo_secretions.jpg \
+              images/lary_1.jpg images/lary_2.jpg images/lary_3.jpg images/lary_4.jpg
+
+            for p in clr clrP cri doCri doFo doFoLma doFoTub doLma doTub doTubP lma msk mskP tub tubP; do
+              for n in 1 2 3 4 5 6 7 8; do
+                echo "images/${p}_${n}.jpg"
+              done
+            done
+          } >> "$LIST_FILE"
+
+          export DEMO_BASE OUT_DIR
+          xargs -P 12 -I {} bash -c 'curl -fsSL "$DEMO_BASE/$1" -o "$OUT_DIR/$1"' _ {} < "$LIST_FILE"
+          curl -fsSL "$DEMO_BASE/images/favicon.ico" -o "$OUT_DIR/images/favicon.ico" 2>/dev/null || true
+
+          PATCH_ABS="$GITHUB_WORKSPACE/anesthesia_mod.patch"
+          cd "$OUT_DIR"
+          git init -q
+          git apply --ignore-whitespace --whitespace=nowarn "$PATCH_ABS"
+          rm -rf .git
+
+      - name: Upload patched ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnesthesiaSimulator6Revived
+          path: ${{ runner.temp }}/AnesthesiaSimulator6Revived
