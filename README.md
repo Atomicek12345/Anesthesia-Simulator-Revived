@@ -36,6 +36,9 @@ No Python, manual file scraping, or terminal setup is required. The installers a
    chmod +x install_linux_mac.sh
    ./install_linux_mac.sh
 
+## Updating
+For updating your currently installer build, run one of the installation scripts again which will update your game.
+
 ## Manual installation
 
 1. Make sure you have all the **349 original DEMO files** in a clean folder on your computer.
