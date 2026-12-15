@@ -4,7 +4,7 @@
 
 A community modification for **Anesoft Anesthesia Simulator 6 demo**. This repository contains only the patch file for the modifications and does not redistribute any original game assets or proprietary code.
 
-<img width="1919" height="1079" alt="simv3" src="https://github.com/user-attachments/assets/030d05d7-9385-4d77-a49f-ed5e0ed176c5" />
+<img width="1919" height="1079" alt="v5" src="https://github.com/user-attachments/assets/f743d245-a1fc-471c-ba38-8a29074e15f5" />
 
 # Installation (**Beta** release must be installed manually if present!)
 
