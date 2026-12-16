@@ -2,14 +2,14 @@
 
 ## [**Page with tools!**](https://atomicek12345.github.io/Anesthesia-Simulator-Revived/)
 
-A community modification for **Anesoft Anesthesia Simulator 6 demo**. This repository contains only the patch file for the modifications and does not redistribute any original game assets or proprietary code.
+An advanced anesthesia simulor with a 3-compartment PK/PD engine, dynamic real time modeled waveforms + vitals and many more.
 
 <img width="1919" height="1079" alt="v5" src="https://github.com/user-attachments/assets/f743d245-a1fc-471c-ba38-8a29074e15f5" />
 
-# Installation (**Beta** release must be installed manually if present!)
+# Installation
 
-No Python, manual file scraping, or terminal setup is required. The installers automatically download the official base demo files, fetch the latest patch from this repository, apply the mod, create Desktop shortcuts, and launch the simulator.
-## Note that we are in the middle of development so do not expect perfect functionality and reliability. **Many features are yet to come!** If you find bugs or wanna suggest improvements, please open an [**Issue**](https://github.com/Atomicek12345/Anesthesia-Simulator-6-Revived/issues/new) here on Github, thank you.
+No Python or terminal setup is required. The installers automatically fetches the latest patch from this repository, applies the mod and creates a Desktop shortcut.
+## Note that we are in the middle of development so do not expect perfect functionality and reliability. **Many features are yet to come!** If you find bugs or wanna suggest improvements, please open an [**Issue**](https://github.com/Atomicek12345/Anesthesia-Simulator-Revived/issues/new) here on Github, thank you.
 
 > **Install Location:**
 > - **Windows:** `%USERPROFILE%\AnesthesiaSimulator6Revived`
@@ -19,12 +19,12 @@ No Python, manual file scraping, or terminal setup is required. The installers a
 
 ### Windows (10 / 11)
 
-1. You may download **`install_windows.bat`** from the [Latest Release](https://github.com/Atomicek12345/Anesthesia-Simulator-6-Revived/releases/latest) (or directly from this repository).
-2. Double-click **`install_windows.bat`** to run it.
+1. You may download **`AnesthesiaSimRevived-SetupWin.exe`** from the [Latest Release](https://github.com/Atomicek12345/Anesthesia-Simulator-6-Revived/releases/latest) (or directly from this repository).
+2. Double-click **`AnesthesiaSimRevived-SetupWin.exe`** to run it.
    - *If Windows SmartScreen appears, click **More info** → **Run anyway**.* (Its a web app, if you do not trust this repo, you are welcome to look into the code.)
-   - *If Git is not installed on your PC, the installer will automatically install it via `winget`.*
 3. Wait ~10–15 seconds for the base files and patch to finish downloading.
-4. Once complete, **Anesthesia Simulator 6** (and **Anesthesia Lookup**, if included) will launch automatically in your default browser, and shortcuts will be added to your **Desktop**.
+4. Once complete, shortcuts for **Anesthesia Simulator Revived** and **Anesthesia Lookup** will be added to your **Desktop**.
+5. Launch the app from your desktop.
 
 ---
 
@@ -37,7 +37,7 @@ No Python, manual file scraping, or terminal setup is required. The installers a
    ./install_linux_mac.sh
 
 ## Updating
-For updating your currently installer build, run one of the installation scripts again which will update your game.
+For updating your currently installed build, delete the apps folder and run one of the installation scripts again which will update your build.
 
 ## Manual installation
 
@@ -51,7 +51,7 @@ For updating your currently installer build, run one of the installation scripts
 git apply --whitespace=nowarn anesthesia_mod.patch
 ```
 
-## **To uninstall: Delete the AnesthesiaSimulator6Revived folder in your user directory and remove the shortcuts from your Desktop.**
+## **To uninstall: Delete the AnesthesiaSimulatorRevived folder in your user directory and remove the shortcut from your Desktop.**
 
 <img width="1905" height="1079" alt="Beta lookup tool!" src="https://github.com/user-attachments/assets/dce4c217-0ca1-42fd-93d0-3bab9dab40e4" />
 
@@ -63,10 +63,9 @@ Reverting changes: To undo the mod and restore the original game, run:
 git apply -R anesthesia_mod.patch
 ```
 **Disclaimer:** <br>
-This is an unofficial, non-commercial educational modification/revival project of the legacy *Anesoft Anesthesia Simulator 6*. <br>
-All original trademarks, media, and case scenarios remain the intellectual property of Anesoft Corporation. <br>
-No commercial use is intended or permitted. <br>
+This is an educational project. <br>
+All original trademarks, media, and case scenarios remain the intellectual property of their parent corporations. <br>
+No commercial use is intended or permitted without the permission from Atomicek12345. <br>
 This project is not in any way endorsed, affiliated or supported by the Anesoft Corporation.<br>
-Screenshots are provided solely to demonstrate the tweaks in action; *Anesoft Anesthesia Simulator 6* and all original interface visuals remain the copyright and trademark of Anesoft Corporation.
 
 If you encounter any difficulties, you can always DM me here or on Discord: atomicek1234
