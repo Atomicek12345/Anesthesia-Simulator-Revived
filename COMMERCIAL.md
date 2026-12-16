@@ -1,7 +1,7 @@
 
 # Commercial Licensing
 
-### This project is open-source under the PolyForm Noncommercial License 1.0.0 (see LICENSE). <br> You are free to use, modify, and share it for personal, educational, and noncommercial projects.
+### This project is open-source under the PolyForm Noncommercial License 1.0.0 (see [LICENSE](https://github.com/Atomicek12345/Anesthesia-Simulator-Revived/blob/main/LICENSE)). <br> You are free to use, modify, and share it for personal, educational, and noncommercial projects.
 
 ## When do you need a commercial license?
 
