@@ -8,12 +8,12 @@ An advanced anesthesia simulor with a 3-compartment PK/PD engine, dynamic real t
 
 # Installation
 
-No Python or terminal setup is required. The installers automatically fetches the latest patch from this repository, applies the mod and creates a Desktop shortcut.
+No Python or terminal setup is required. The installers automatically fetches the latest build from this repository, installs it and creates a Desktop shortcut.
 ## Note that we are in the middle of development so do not expect perfect functionality and reliability. **Many features are yet to come!** If you find bugs or wanna suggest improvements, please open an [**Issue**](https://github.com/Atomicek12345/Anesthesia-Simulator-Revived/issues/new) here on Github, thank you.
 
 > **Install Location:**
-> - **Windows:** `%USERPROFILE%\AnesthesiaSimulator6Revived`
-> - **Linux / macOS:** `~/AnesthesiaSimulator6Revived`
+> - **Windows:** `%USERPROFILE%\AnesthesiaSimulatorRevived`
+> - **Linux / macOS:** `~/AnesthesiaSimulatorRevived`
 
 ---
 
@@ -41,27 +41,15 @@ For updating your currently installed build, delete the apps folder and run one 
 
 ## Manual installation
 
-1. Make sure you have all the **349 original DEMO files** in a clean folder on your computer.
-2. You may use a file verification [web app](https://atomicek12345.github.io/Anesthesia-Simulator-6-Revived/verify.html) supplied by this repo.
-3. Make a backup of the unmodified files for future updates.
-4. Download `anesthesia_mod.patch` from the latest **BETA** release and place it directly inside that same folder (alongside the original files).
-5. Open a terminal or command prompt inside your game folder.
-6. Run the following command to apply the changes:
-```bash
-git apply --whitespace=nowarn anesthesia_mod.patch
-```
+1. Download the latest AnesthSimR.zip from the [Latest Release](https://github.com/Atomicek12345/Anesthesia-Simulator-6-Revived/releases/latest).
+2. Extract it.
+3. Run the desired start script (.ps1 for Windows; .sh/.py for MacOS/Linux)
+
 
 ## **To uninstall: Delete the AnesthesiaSimulatorRevived folder in your user directory and remove the shortcut from your Desktop.**
 
 <img width="1905" height="1079" alt="Beta lookup tool!" src="https://github.com/user-attachments/assets/dce4c217-0ca1-42fd-93d0-3bab9dab40e4" />
 
-Troubleshooting
-"Patch does not apply" error: Ensure your base folder contains the exact, unedited 349 files from the demo program and that no files have been renamed or moved.
-
-Reverting changes: To undo the mod and restore the original game, run:
-```bash
-git apply -R anesthesia_mod.patch
-```
 **Disclaimer:** <br>
 This is an educational project. <br>
 All original trademarks, media, and case scenarios remain the intellectual property of their parent corporations. <br>
