@@ -1,5 +1,5 @@
 Required Notice: Copyright 2026 Atomicek12345 <br>
-Required Notice: Official repository: https://github.com/Atomicek12345/Anesthesia-Simulator-6-Revived<br>
+Required Notice: Official repository: https://github.com/Atomicek12345/Anesthesia-Simulator-Revived<br>
 <br>
 <br>
 For commercial licensing inquiries or permission to monetize content/builds, contact hozatomas@email.cz
