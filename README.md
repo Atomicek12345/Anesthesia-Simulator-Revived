@@ -1,6 +1,6 @@
 # Anesthesia Simulator - Revived
 
-## [**Page with tools!**](https://atomicek12345.github.io/Anesthesia-Simulator-Revived/)
+## [**Use Online!**](https://atomicek12345.github.io/Anesthesia-Simulator-Revived/)
 
 An advanced anesthesia simulor with a 3-compartment PK/PD engine, dynamic real time modeled waveforms + vitals and many more.
 
