@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Anesthesia Simulator — Clinical Workstation</title>
+  <meta property="og:title" content="Anesthesia Simulator Revived" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/x-icon" href="images/favicon.ico">
+
+  <link id="mainCss" type="text/css" rel="stylesheet" href="styles/AnesthSim.css" />
+
+  <script src="scripts/Dom.js" type="application/javascript"></script>
+  <script src="scripts/AppInfo.js" type="application/javascript"></script>
+  <script src="scripts/SimState.js" type="application/javascript"></script>
+  <script src="scripts/DrugInfo.js" type="application/javascript"></script>
+  <script src="scripts/PhysiologyEngine.js" type="application/javascript"></script>
+  <script src="scripts/ScenarioRunner.js" type="application/javascript"></script>
+  <script src="scripts/Recorder.js" type="application/javascript"></script>
+  <script src="scripts/MachineControls.js" type="application/javascript"></script>
+  <script src="scripts/AirwayMonitor.js" type="application/javascript"></script>
+  <script src="scripts/UiPanels.js" type="application/javascript"></script>
+  <script src="scripts/MonitorDisplay.js" type="application/javascript"></script>
+  <script src="scripts/WaveformSynth.js" type="application/javascript"></script>
+  <script src="scripts/Alarms.js" type="application/javascript"></script>
+  <script src="scripts/ComplicationCatalog.js" type="application/javascript"></script>
+  <script src="scripts/CareerGenerator.js" type="application/javascript"></script>
+
+  <script src="cases/ModernCase1.js" type="application/javascript"></script>
+  <script src="cases/ModernCase2.js" type="application/javascript"></script>
+  <script src="cases/ModernCase3.js" type="application/javascript"></script>
+  <script src="cases/ModernSandbox.js" type="application/javascript"></script>
+  <script>
+    if (window.location && window.location.protocol === "file:" && typeof InitializeHemoWaveforms !== "function") {
+      var cssEl = document.getElementById("mainCss");
+      if (cssEl) cssEl.href = "public/styles/AnesthSim.css";
+      [
+        "public/scripts/Dom.js",
+        "public/scripts/AppInfo.js",
+        "public/scripts/SimState.js",
+        "public/scripts/DrugInfo.js",
+        "public/scripts/PhysiologyEngine.js",
+        "public/scripts/ScenarioRunner.js",
+        "public/scripts/Recorder.js",
+        "public/scripts/MachineControls.js",
+        "public/scripts/AirwayMonitor.js",
+        "public/scripts/UiPanels.js",
+        "public/scripts/MonitorDisplay.js",
+        "public/scripts/WaveformSynth.js",
+        "public/scripts/Alarms.js",
+        "public/scripts/ComplicationCatalog.js",
+        "public/scripts/CareerGenerator.js",
+        "public/cases/ModernCase1.js",
+        "public/cases/ModernCase2.js",
+        "public/cases/ModernCase3.js",
+        "public/cases/ModernSandbox.js"
+      ].forEach(function (src) {
+        var s = document.createElement("script");
+        s.src = src;
+        s.async = false;
+        document.head.appendChild(s);
+      });
+    }
+  </script>
+</head>
+<body>
+  <div id="divErrorScreen" style="display:none">
+    <h1>Modern Browser Required</h1>
+    <p>Please use a modern browser with HTML5 Canvas and Web Audio support to run Anesthesia Simulator.</p>
+  </div>
+
+  <div id="divFullScreen" style="display:none">
+    <div id="divWorkstation">
+      <header id="divEhrHeader">
+        <div id="divEhrLeft">
+          <div id="divEhrTopRow">
+            <span id="txtCaseTitle" title="">No Active Case — Select Scenario below</span>
+          </div>
+          <div id="divEhrSubRow">
+            <span class="ehr-phase-lbl">Phase:</span>
+            <span id="ehrPhasePill" class="phase-pill phase-idle">STANDBY</span>
+            <span id="txtScore" style="display:none">Score: 0 / 1000</span>
+          </div>
+        </div>
+        <div id="divEhrActions">
+          <button type="button" id="btnTime" class="clsButtonDisabled" title="Pause / Resume Simulation" data-mode="pause"><span class="time-digits">00:00:00</span><svg class="time-sym" width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><rect x="1.75" y="1.4" width="2.25" height="7.2" rx="0.4"/><rect x="6" y="1.4" width="2.25" height="7.2" rx="0.4"/></svg></button>
+          <button type="button" id="btnResuscitate" class="clsButtonDisabled" title="Resuscitation &amp; Defibrillator">CRISIS</button>
+          <button type="button" id="btnCaseHelp" class="clsButtonDisabled" title="Clinical Help &amp; Objectives">?</button>
+          <div id="divOverflowWrap">
+            <button type="button" id="btnOverflowMenu" class="clsButtonEnabled" title="Workstation Menu">⋮</button>
+            <div id="divOverflowMenu" style="display:none">
+              <button type="button" id="menuNewCase">New Case / Case Library</button>
+              <button type="button" id="menuExamMode">Exam Mode: Off</button>
+              <button type="button" id="menuSpo2Tone">SpO2 Tone: On</button>
+              <button type="button" id="menuCareerLogbook">Career Logbook</button>
+              <button type="button" id="menuDebriefCase" style="display:none">End &amp; Review Case</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <nav id="divWorkflowTabs">
+        <button type="button" id="tabAirway" class="wf-tab active" data-tab="airway">Airway &amp; Vent</button>
+        <button type="button" id="tabDrugs" class="wf-tab" data-tab="drugs">Drugs &amp; IVs</button>
+        <button type="button" id="tabChart" class="wf-tab" data-tab="chart">Chart &amp; Labs</button>
+        <button type="button" id="tabOr" class="wf-tab" data-tab="or">OR &amp; Setup<span id="orTabBadge" class="tab-badge" style="display:none"></span></button>
+      </nav>
+
+      <div id="divWorkspaceBody">
+        <div id="divDisplayContent"></div>
+        <div id="divCaseLog2" style="display:none">
+          <button type="button" id="btnSaveCaseLog">Download Log</button>
+          <p id="txtSavedCaseLog" style="display:none">Case Log saved.</p>
+        </div>
+        <div id="divOverlayLayer" style="display:none"></div>
+        <div id="divPauseOverlay" style="display:none"></div>
+      </div>
+
+      <footer id="divQuickDock">
+        <div id="divDockTicker">
+          <span id="txtDockEvent">Select a case from the library to begin</span>
+          <span id="txtDockInfusions"></span>
+          <button type="button" id="btnDockViewLog">View Log →</button>
+        </div>
+        <div id="divDockSyringes">
+          <button type="button" id="btnQuickDrug0" class="quick-syringe clsButtonDisabled" disabled></button>
+          <button type="button" id="btnQuickDrug1" class="quick-syringe clsButtonDisabled" disabled></button>
+          <button type="button" id="btnQuickDrug2" class="quick-syringe clsButtonDisabled" disabled></button>
+          <button type="button" id="btnQuickDrug3" class="quick-syringe clsButtonDisabled" disabled></button>
+          <button type="button" id="btnQuickDrug4" class="quick-syringe clsButtonDisabled" disabled></button>
+          <button type="button" id="btnQuickBag" class="quick-bag-btn clsButtonDisabled" style="display:none" title="Deliver Manual Bag Breath">BAG!</button>
+          <button type="button" id="btnEditQuickMeds" class="quick-edit-btn clsButtonEnabled" title="Customize Quick Meds &amp; Doses">Edit</button>
+        </div>
+      </footer>
+    </div>
+
+    <div id="divMonitor">
+      <div id="divMonitorHeader">
+        <div id="divDragerAlarmBar" class="alarm-idle">STANDBY</div>
+        <button type="button" id="btnHeaderTone" title="Toggle SpO2 Pulse Tone">Tone: On</button>
+        <button type="button" id="btnAudioPause" title="Pause Alarm Audio (2 min)">Audio Pause</button>
+      </div>
+      <div id="divHemo">
+        <div id="divHemoFieldsets">
+          <fieldset id="fieldsetEcg">
+            <legend>ECG</legend>
+            <span id="txtHr"></span>
+            <span id="txtII"></span>
+            <br />
+            <span id="txtV5"></span>
+            <button id="btnPlaySound">Sound: On</button>
+          </fieldset>
+
+          <fieldset id="fieldsetP1">
+            <legend id="txtP1">P1</legend>
+            <div id="divP1sdm">
+              <span id="txtS-D"></span>
+              <button id="btnGo">Go</button>
+              <span id="txtM"></span>
+              <br />
+              <select id="selNbpInterval" title="Auto NBP Interval">
+                <option value="1">1m</option>
+                <option value="2" selected="selected">2m</option>
+                <option value="3">3m</option>
+                <option value="0">Man</option>
+              </select>
+              <span id="txtMin"></span>
+            </div>
+            <div id="divP1single">
+              <span id="txtP1single"></span>
+            </div>
+          </fieldset>
+
+          <fieldset id="fieldsetSpo2">
+            <legend>SpO2</legend>
+            <span id="txtSpo2Sat"></span>
+            <span id="txtSpo2Hr"></span>
+            <br />
+            <span id="txtSpo2signal"></span>
+          </fieldset>
+
+          <fieldset id="fieldsetAgm">
+            <legend>AGM <small>xMAC <span id="txtMac"></span></small></legend>
+            <table id="tableAgm">
+              <tr>
+                <td></td>
+                <td>O2</td>
+                <td>CO2</td>
+                <td id="txtVap">ISF</td>
+              </tr>
+              <tr>
+                <td>I</td>
+                <td id="txtI-O2"></td>
+                <td id="txtEtCO2" rowspan="2"></td>
+                <td id="txtI-Vap"></td>
+              </tr>
+              <tr>
+                <td>E</td>
+                <td id="txtE-O2"></td>
+                <td id="txtE-Vap"></td>
+              </tr>
+            </table>
+          </fieldset>
+        </div>
+        <canvas id="canvasHemo" width="320" height="352"></canvas>
+      </div>
+
+      <div id="divResp">
+        <div id="divRespFieldset">
+          <fieldset id="fieldsetAwp">
+            <legend>Airway Pressure <small id="lblAplBadge" class="apl-idle">APL <span id="txtAplVal">30</span></small></legend>
+            <table id="tableAwp">
+              <tr>
+                <td id="lblPip">PIP</td>
+                <td id="lblPeep">PEEP</td>
+              </tr>
+              <tr>
+                <td id="txtPip"></td>
+                <td id="txtPeep"></td>
+              </tr>
+            </table>
+          </fieldset>
+        </div>
+
+        <canvas id="canvasResp" width="320" height="74"></canvas>
+
+        <div id="divSpiroTempFieldsets">
+          <fieldset id="fieldsetSpiro">
+            <legend>Spirometer</legend>
+            <table id="tableSpiro">
+              <tr>
+                <td id="lblTv">TV</td>
+                <td id="lblRr">RR</td>
+              </tr>
+              <tr>
+                <td id="txtTv"></td>
+                <td id="txtRr"></td>
+              </tr>
+            </table>
+          </fieldset>
+
+          <fieldset id="fieldsetTemp">
+            <legend>Temperature</legend>
+            <span id="txtTemperature"></span>
+          </fieldset>
+        </div>
+
+        <div id="divFlowmeter"></div>
+
+        <div id="divGases">
+          <div id="divN2O"></div>
+          <div id="divAir"></div>
+          <div id="divO2"></div>
+        </div>
+
+        <div id="divVapWrapper">
+          <div id="divVaporizer"></div>
+          <select name="selVaporizer" id="selVaporizer">
+            <option value="Desflurane">Desflurane</option>
+            <option value="Isoflurane">Isoflurane</option>
+            <option value="Sevoflurane" selected="selected">Sevoflurane</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
