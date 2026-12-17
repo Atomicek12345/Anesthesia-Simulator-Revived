@@ -1,8 +1,8 @@
 "use strict";
 
-// ============================================================================
-// 1. 1991 VGA CLINICAL PALETTE & 4x4 BAYER ORDERED DITHER ENGINE
-// ============================================================================
+
+// 1. 1991 VGA CLINICAL PALETTE + 4x4 BAYER ORDERED DITHER ENGINE
+
 
 var VGA_CLINICAL_PALETTE = [
     [9, 13, 18],     // 0: Deep CRT black
@@ -96,9 +96,9 @@ function ApplyBayerDither(ctx, w, h, strength) {
     ctx.putImageData(img, 0, 0);
 }
 
-// ============================================================================
-// 2. CRISP 3x5 BITMAP PIXEL HUD FONT (DRAWN POST-DITHER FOR LEGIBILITY)
-// ============================================================================
+
+// 2. 3x5 BITMAP PIXEL HUD FONT (DRAWN POST-DITHER FOR LEGIBILITY)
+
 
 var PIXEL_FONT_3X5 = {
     "A": [2,5,7,5,5], "B": [6,5,6,5,6], "C": [3,4,4,4,3], "D": [6,5,5,5,6],
@@ -137,9 +137,9 @@ function DrawPixelText(ctx, text, x, y, color, bg) {
     }
 }
 
-// ============================================================================
+
 // 3. HELPER TELEMETRY READOUT FOR ANATOMY LAYERS
-// ============================================================================
+
 
 function GetAirwayRenderState(opts) {
     var preview = Boolean(opts && opts.preview);
@@ -245,9 +245,9 @@ function RgbStr(rgb) {
     return "rgb(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ")";
 }
 
-// ============================================================================
-// 4. SAGITTAL HEAD, AIRWAY & THORAX BAYER-DITHERED MONITOR (200x112)
-// ============================================================================
+
+// 4. SAGITTAL HEAD, AIRWAY + THORAX BAYER-DITHERED MONITOR (200x112)
+
 
 function RenderSagittalPatient(canvas, opts) {
     if (!canvas) return;
@@ -259,7 +259,7 @@ function RenderSagittalPatient(canvas, opts) {
     var scratch = GetScratchBuffer(W, H);
     var ctx = scratch.ctx;
 
-    // --- LAYER 0: CRT Backdrop & Clinical Grid ---
+    // LAYER 0: CRT Backdrop & Clinical Grid
     ctx.fillStyle = "#090d12";
     ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = "#161f2c";
@@ -271,7 +271,6 @@ function RenderSagittalPatient(canvas, opts) {
         ctx.beginPath(); ctx.moveTo(0, gy + 0.5); ctx.lineTo(W, gy + 0.5); ctx.stroke();
     }
 
-    // Perfusion & Saturation color interpolation
     var satNorm = Math.max(0, Math.min(1, (st.spo2 - 72) / 26));
     var lipColor = satNorm > 0.5
         ? MixRgb([138, 72, 118], [214, 72, 84], (satNorm - 0.5) * 2)
@@ -284,8 +283,7 @@ function RenderSagittalPatient(canvas, opts) {
     var tiltDy = st.headTilt ? -3 : 0;
     var tiltDx = st.headTilt ? -3 : 0;
 
-    // --- LAYER 1 & 2: Head, Neck, Thorax Silhouette + Skin Perfusion ---
-    // Torso / thorax contour (Right side: x=86..190)
+    // LAYER 1 + 2: Head, Neck, Thorax Silhouette + Skin Perfusion
     var chestLift = Math.round(st.lungExpand * 3.5);
     var torsoGrad = ctx.createLinearGradient(88, 12, 184, 108);
     torsoGrad.addColorStop(0, RgbStr(skinHi));
@@ -303,7 +301,6 @@ function RenderSagittalPatient(canvas, opts) {
     ctx.closePath();
     ctx.fill();
 
-    // Cranium & face contour (Left side: facing left)
     var headGrad = ctx.createLinearGradient(16, 10, 82, 68);
     headGrad.addColorStop(0, RgbStr(skinHi));
     headGrad.addColorStop(0.65, RgbStr(skinMid));
@@ -311,38 +308,30 @@ function RenderSagittalPatient(canvas, opts) {
 
     ctx.fillStyle = headGrad;
     ctx.beginPath();
-    // Crown & forehead
     ctx.moveTo(78, 42 + tiltDy * 0.3);
     ctx.quadraticCurveTo(76, 12 + tiltDy, 48, 10 + tiltDy);
     ctx.quadraticCurveTo(22, 10 + tiltDy, 20, 26 + tiltDy);
-    // Nose bridge & tip
     ctx.lineTo(11 + tiltDx, 34 + tiltDy);
     ctx.lineTo(19 + tiltDx, 37 + tiltDy);
-    // Upper lip & mouth notch
     ctx.lineTo(17 + tiltDx, 41 + tiltDy);
     ctx.lineTo(22 + tiltDx, 43 + tiltDy);
-    // Lower lip & chin
     ctx.lineTo(18 + tiltDx, 48 + tiltDy);
     ctx.quadraticCurveTo(22 + tiltDx, 56 + tiltDy, 36 + tiltDx * 0.5, 56 + tiltDy * 0.5);
-    // Submandibular & anterior neck
     ctx.quadraticCurveTo(56, 56, 74, 72);
     ctx.lineTo(84, 72);
     ctx.closePath();
     ctx.fill();
 
-    // Cranium inner sagittal brain/vault texture
     ctx.fillStyle = "#483430";
     ctx.beginPath();
     ctx.ellipse(50, 23 + tiltDy * 0.8, 18, 9, -0.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // Lips perfusion highlight
     ctx.fillStyle = RgbStr(lipColor);
     ctx.fillRect(17 + tiltDx, 40 + tiltDy, 5, 2);
     ctx.fillRect(17 + tiltDx, 44 + tiltDy, 5, 3);
 
-    // --- LAYER 1B: Oral Cavity, Nasopharynx, Trachea & Esophagus Cutaway ---
-    // Nasopharynx & oral cavity
+    // LAYER 1B: Oral Cavity, Nasopharynx, Trachea & Esophagus Cutaway 
     ctx.fillStyle = "#7a2a34";
     ctx.beginPath();
     ctx.moveTo(19 + tiltDx, 35 + tiltDy);
@@ -355,19 +344,16 @@ function RenderSagittalPatient(canvas, opts) {
     ctx.closePath();
     ctx.fill();
 
-    // Tongue (drops slightly forward with headTilt/jaw thrust, lifted with oral AW)
     var tongueShift = (st.headTilt || st.oralAw) ? -3 : 1;
     ctx.fillStyle = "#c8525d";
     ctx.beginPath();
     ctx.ellipse(39 + tongueShift, 44 + tiltDy * 0.6, 13, 5, 0.15, 0, Math.PI * 2);
     ctx.fill();
 
-    // Esophagus (posterior muscular tube behind trachea)
     var esophNarrow = st.cricoid ? 2 : 5;
     ctx.fillStyle = "#5c202a";
     ctx.fillRect(68, 56, esophNarrow, 42);
 
-    // Trachea & Bronchial Tree extending into Thorax
     ctx.fillStyle = "#161f2c";
     ctx.beginPath();
     ctx.moveTo(57, 54);
@@ -380,24 +366,21 @@ function RenderSagittalPatient(canvas, opts) {
     ctx.closePath();
     ctx.fill();
 
-    // Cartilaginous tracheal rings
     ctx.fillStyle = "#b8c6d8";
     for (var rx = 68; rx <= 122; rx += 5) {
         var ry = 55 + (rx - 68) * 0.1;
         ctx.fillRect(rx, Math.round(ry), 2, 1);
     }
 
-    // --- LAYER 3: Thoracic Cavity, Diaphragm, Dual Lungs & Pathology ---
+    // LAYER 3: Thoracic Cavity, Diaphragm, Dual Lungs & Pathology 
     var lungLeft = 100, lungTop = 26 - chestLift;
     var lungW = 80, lungH = 66 + chestLift;
 
-    // Thoracic pleura cutaway well
     ctx.fillStyle = "#0e141e";
     ctx.beginPath();
     ctx.roundRect ? ctx.roundRect(96, 22 - chestLift, 88, 74 + chestLift, 8) : ctx.fillRect(96, 22 - chestLift, 88, 74 + chestLift);
     ctx.fill();
 
-    // Lung perfusion color (pale grey-pink in low CO/arrest, vibrant coral-pink when oxygenated & perfused)
     var perfFactor = Math.max(0.15, Math.min(1, st.co / 3.5));
     var lungBase = MixRgb([88, 60, 74], [184, 62, 84], satNorm * perfFactor);
     var lungGlow = MixRgb([124, 92, 108], [234, 114, 130], satNorm * perfFactor);
@@ -405,14 +388,11 @@ function RenderSagittalPatient(canvas, opts) {
     var isRmb = (st.airway === "tube" && st.tubeStatus === "tubeInRightMainstem");
     var isEsophEtt = (st.airway === "tube" && st.tubeStatus === "tubeInEsophagus");
 
-    // Upper/Right Lung Lobe (inflates well even in RMB; pneumo collapses if untreated!)
     var rightExpand = isEsophEtt ? 0.05 : st.lungExpand;
     var leftExpand = (isEsophEtt || isRmb) ? 0.06 : st.lungExpand;
 
-    // Pneumothorax dark air pocket on upper lobe if untreated
     var pneumoCollapse = (st.pneumo && !st.chestTube);
 
-    // Draw Left/Posterior Lung Lobe (lower/posterior in cutaway)
     var lScale = 0.72 + leftExpand * 0.28;
     var lGrad = ctx.createRadialGradient(148, 68, 4, 148, 68, 32);
     lGrad.addColorStop(0, RgbStr(lungGlow));
@@ -422,9 +402,7 @@ function RenderSagittalPatient(canvas, opts) {
     ctx.ellipse(152, 68, Math.round(24 * lScale), Math.round(20 * lScale), -0.25, 0, Math.PI * 2);
     ctx.fill();
 
-    // Draw Right/Anterior Lung Lobe (or collapsed lung on pneumothorax)
     if (pneumoCollapse) {
-        // Pleural air dark space + collapsed small lung nub near hilum
         ctx.fillStyle = "#090d12";
         ctx.fillRect(104, 24, 52, 34);
         ctx.fillStyle = RgbStr(lungBase);
@@ -442,7 +420,6 @@ function RenderSagittalPatient(canvas, opts) {
         ctx.fill();
     }
 
-    // Chest tube catheter visualization when placed
     if (st.chestTube) {
         ctx.strokeStyle = "#d8e2ee";
         ctx.lineWidth = 2;
@@ -452,7 +429,6 @@ function RenderSagittalPatient(canvas, opts) {
         ctx.stroke();
     }
 
-    // Diaphragm dome
     var diaphY = 90 + Math.round(st.lungExpand * 5);
     ctx.strokeStyle = "#c8525d";
     ctx.lineWidth = 2;
@@ -461,13 +437,12 @@ function RenderSagittalPatient(canvas, opts) {
     ctx.quadraticCurveTo(142, diaphY - 10, 182, 95);
     ctx.stroke();
 
-    // Rib silhouette ticks along superior chest wall
     ctx.fillStyle = "#d8e2ee";
     for (var ribX = 104; ribX <= 176; ribX += 14) {
         ctx.fillRect(ribX, 20 - chestLift, 5, 2);
     }
 
-    // --- LAYER 4: Airway Pathology (Laryngospasm & Secretions) ---
+    // LAYER 4: Airway Pathology (Laryngospasm & Secretions) 
     if (st.laryngospasm > 0.25) {
         // Clamped red vocal cords at glottis (x=59..65, y=54..58)
         ctx.fillStyle = "#d62a2e";
@@ -475,7 +450,6 @@ function RenderSagittalPatient(canvas, opts) {
         ctx.fillStyle = "#ec7c84";
         ctx.fillRect(59, 55, 6, 2);
     } else {
-        // Normal open glottic aperture
         ctx.fillStyle = "#ec7c84";
         ctx.fillRect(58, 54, 2, 4);
         ctx.fillRect(65, 54, 2, 4);
@@ -489,7 +463,7 @@ function RenderSagittalPatient(canvas, opts) {
         }
     }
 
-    // --- LAYER 5: Animated O2 & Anesthetic Agent Flow Particles ---
+    // LAYER 5: Animated O2 & Anesthetic Agent Flow Particles 
     var flowActive = !st.simPaused && !st.ventPaused && st.fault !== "disconnect" &&
         ((st.synth && st.synth.inActiveWave && st.synth.isInsp) || (st.breathMode === "spontaneous" && st.rr > 2));
     if (flowActive && (st.airway !== "none" || st.breathMode === "spontaneous")) {
@@ -530,9 +504,8 @@ function RenderSagittalPatient(canvas, opts) {
         }
     }
 
-    // --- LAYER 6: Modular Airway Devices ---
+    // LAYER 6: Modular Airway Devices 
     if (st.oralAw) {
-        // Curved white/silver Guedel oropharyngeal airway
         ctx.strokeStyle = "#d8e2ee";
         ctx.lineWidth = 2.5;
         ctx.beginPath();
@@ -542,7 +515,6 @@ function RenderSagittalPatient(canvas, opts) {
     }
 
     if (st.nasalAw) {
-        // Curved soft-blue nasopharyngeal trumpet
         ctx.strokeStyle = "#68e0f0";
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -552,7 +524,6 @@ function RenderSagittalPatient(canvas, opts) {
     }
 
     if (st.airway === "mask") {
-        // Translucent teal face mask over nose & mouth
         ctx.fillStyle = "rgba(28, 140, 156, 0.55)";
         ctx.beginPath();
         ctx.moveTo(4, 38 + tiltDy);
@@ -566,7 +537,6 @@ function RenderSagittalPatient(canvas, opts) {
     }
 
     if (st.airway === "lma") {
-        // LMA shaft + inflated supraglottic cuff over glottis
         ctx.strokeStyle = "#d6a634";
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -604,7 +574,6 @@ function RenderSagittalPatient(canvas, opts) {
         }
         ctx.stroke();
 
-        // ETT Pilot Cuff
         if (st.tubeStatus !== "tubeAboveCords") {
             ctx.fillStyle = "#68e0f0";
             if (st.tubeStatus === "tubeInEsophagus") {
@@ -626,15 +595,15 @@ function RenderSagittalPatient(canvas, opts) {
     }
 
     if (st.cricoid) {
-        // Gloved finger pressing posterior against anterior neck/cricoid
         ctx.fillStyle = "#1c8c9c";
         ctx.fillRect(54, 61, 11, 5);
         ctx.fillStyle = "#68e0f0";
         ctx.fillRect(54, 61, 3, 5);
     }
 
-    // --- LAYER 7: Pulsating Heart & Bayer Quantization ---
-    var isArrest = (st.rhythm === "Asystole1" || st.rhythm === "Vfib2" || st.heartRate < 11);
+    // LAYER 7: Pulsating Heart & Bayer Quantization 
+    var isPause = Boolean(typeof DynamicArrhythmia !== "undefined" && DynamicArrhythmia && DynamicArrhythmia.pauseActive);
+    var isArrest = (st.rhythm === "Asystole1" || st.rhythm === "Vfib2" || st.rhythm === "PauseGap" || isPause || st.heartRate < 11);
     var heartPulse = 0;
     if (st.cpr) {
         heartPulse = ((performance.now() % 600) < 250) ? -2 : 0;
@@ -655,15 +624,12 @@ function RenderSagittalPatient(canvas, opts) {
         ctx.fillRect(hx - 2, hy - 3, 3, 2);
     }
 
-    // Apply authentic 4x4 Bayer VGA quantization
     ApplyBayerDither(ctx, W, H, 28);
 
-    // Blit quantized canvas to display canvas
     var disp = canvas.getContext("2d");
     disp.imageSmoothingEnabled = false;
     disp.drawImage(scratch.canvas, 0, 0, W, H);
 
-    // --- Crisp 3x5 Bitmap HUD Text Overlay (post-dither) ---
     var satColor = (st.spo2 < 88) ? "#ef4444" : ((st.spo2 < 94) ? "#f59e0b" : "#68e0f0");
     DrawPixelText(disp, "SPO2 " + Math.round(st.spo2) + "%", 5, 4, satColor, "rgba(9,13,18,0.85)");
 
@@ -674,7 +640,6 @@ function RenderSagittalPatient(canvas, opts) {
     else if (st.airway === "tube") awBadge = "ETT " + Math.round(st.tubeDepth) + "CM";
     DrawPixelText(disp, awBadge, 5, 102, "#d8e2ee", "rgba(9,13,18,0.85)");
 
-    // Clinical Alert Badges (top-right stack)
     var alerts = [];
     if (st.simPaused) alerts.push({ t: "PAUSED", c: "#fde047" });
     else if (st.ventPaused) alerts.push({ t: "VENT HOLD", c: "#fde047" });
@@ -695,9 +660,9 @@ function RenderSagittalPatient(canvas, opts) {
     }
 }
 
-// ============================================================================
+
 // 5. ANIMATED BELLOWS / RESERVOIR BAG WIDGET (90x112)
-// ============================================================================
+
 
 function RenderBagVentWidget(canvas) {
     if (!canvas) return;
@@ -719,19 +684,16 @@ function RenderBagVentWidget(canvas) {
     var synth = st.synth;
 
     if (mode === "ventilator") {
-        // Transparent acrylic cylinder housing
         ctx.fillStyle = "#121924";
         ctx.fillRect(18, 12, 54, 84);
         ctx.strokeStyle = (st.fault === "disconnect") ? "#d62a2e" : "#748498";
         ctx.lineWidth = 2;
         ctx.strokeRect(18, 12, 54, 84);
 
-        // Top & bottom endcaps
         ctx.fillStyle = "#3e4c62";
         ctx.fillRect(16, 8, 58, 6);
         ctx.fillRect(16, 94, 58, 8);
 
-        // Ascending/descending concertina bellows
         var level = st.fault === "disconnect" ? 0.08 : (synth ? synth.bellowsLevel : 0.9);
         var bHeight = Math.round(14 + level * 62);
         var bTop = 94 - bHeight;
@@ -742,23 +704,20 @@ function RenderBagVentWidget(canvas) {
             ctx.fillStyle = (i % 2 === 0) ? "#d8e2ee" : "#748498";
             ctx.fillRect(23, Math.round(py), 44, Math.max(2, Math.ceil(pH * 0.85)));
         }
-        // Top cap of bellows
+
         ctx.fillStyle = (st.fault === "disconnect") ? "#d62a2e" : "#2cba60";
         ctx.fillRect(22, bTop - 3, 46, 3);
     } else {
-        // Manual Bag or Spontaneous circuit reservoir bag + APL stem
         var inf = (mode === "bagControl")
             ? (synth ? synth.bagInflation : 0.65)
             : (0.45 + st.lungExpand * 0.35);
         if (st.fault === "disconnect") inf = 0.12;
 
-        // Metal mount & APL stem at top
         ctx.fillStyle = "#748498";
         ctx.fillRect(36, 8, 18, 12);
         ctx.fillStyle = "#3e4c62";
         ctx.fillRect(32, 16, 26, 6);
 
-        // Flexible charcoal/slate reservoir bag
         var bw = Math.round(12 + inf * 18);
         var bh = Math.round(28 + inf * 10);
         var bGrad = ctx.createRadialGradient(41, 52, 3, 45, 56, 30);
@@ -773,7 +732,6 @@ function RenderBagVentWidget(canvas) {
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        // Ribbed tail loop
         ctx.fillStyle = "#222c3d";
         ctx.fillRect(42, 58 + bh - 2, 6, 8);
     }
@@ -796,9 +754,9 @@ function RenderBagVentWidget(canvas) {
     }
 }
 
-// ============================================================================
+
 // 6. 9 BAYER-DITHERED CIRCULAR SCOPE VIEWS (120x120)
-// ============================================================================
+
 
 function RenderScopeView(canvas, viewKey) {
     if (!canvas) return;
@@ -817,7 +775,6 @@ function RenderScopeView(canvas, viewKey) {
     ctx.arc(60, 60, 56, 0, Math.PI * 2);
     ctx.clip();
 
-    // Mucosa ambient background
     var bgGrad = ctx.createRadialGradient(56, 52, 8, 60, 60, 58);
     bgGrad.addColorStop(0, "#ec7c84");
     bgGrad.addColorStop(0.5, "#c64852");
@@ -826,13 +783,11 @@ function RenderScopeView(canvas, viewKey) {
     ctx.fillRect(0, 0, W, H);
 
     if (viewKey === "lary_1" || viewKey === "lary_3" || viewKey === "lary_4") {
-        // Epiglottis crescent at top
         ctx.fillStyle = "#dca88c";
         ctx.beginPath();
         ctx.ellipse(60, 20, 32, 12, 0, 0, Math.PI);
         ctx.fill();
 
-        // Dark tracheal inlet behind cords
         ctx.fillStyle = "#090d12";
         ctx.beginPath();
         ctx.moveTo(60, 34);
@@ -841,7 +796,6 @@ function RenderScopeView(canvas, viewKey) {
         ctx.closePath();
         ctx.fill();
 
-        // Pearly white V-shaped vocal cords
         ctx.strokeStyle = "#d8e2ee";
         ctx.lineWidth = 5;
         ctx.beginPath();
@@ -849,13 +803,11 @@ function RenderScopeView(canvas, viewKey) {
         ctx.moveTo(60, 34); ctx.lineTo(80, 82);
         ctx.stroke();
 
-        // Arytenoid cartilages at base
         ctx.fillStyle = "#ec7c84";
         ctx.beginPath(); ctx.arc(40, 84, 7, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.arc(80, 84, 7, 0, Math.PI * 2); ctx.fill();
 
         if (viewKey === "lary_3") {
-            // ETT passing cleanly BETWEEN vocal cords
             ctx.strokeStyle = "#68e0f0";
             ctx.lineWidth = 10;
             ctx.beginPath(); ctx.moveTo(76, 114); ctx.quadraticCurveTo(66, 80, 60, 56); ctx.stroke();
@@ -863,7 +815,6 @@ function RenderScopeView(canvas, viewKey) {
             ctx.lineWidth = 5;
             ctx.beginPath(); ctx.moveTo(76, 114); ctx.quadraticCurveTo(66, 80, 60, 56); ctx.stroke();
         } else if (viewKey === "lary_4") {
-            // ETT misdirected POSTERIORLY into esophagus below arytenoids
             ctx.fillStyle = "#602434";
             ctx.beginPath(); ctx.ellipse(60, 96, 16, 8, 0, 0, Math.PI * 2); ctx.fill();
             ctx.strokeStyle = "#68e0f0";
@@ -874,7 +825,6 @@ function RenderScopeView(canvas, viewKey) {
             ctx.beginPath(); ctx.moveTo(76, 116); ctx.lineTo(62, 95); ctx.stroke();
         }
     } else if (viewKey === "lary_2") {
-        // Poor Grade 3-4 / Spasm view: overhanging swollen epiglottis + clamped slit
         ctx.fillStyle = "#b83e54";
         ctx.beginPath(); ctx.ellipse(60, 42, 42, 22, 0, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#d62a2e";
@@ -882,7 +832,6 @@ function RenderScopeView(canvas, viewKey) {
         ctx.beginPath(); ctx.moveTo(58, 52); ctx.lineTo(54, 88); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(62, 52); ctx.lineTo(66, 88); ctx.stroke();
     } else if (viewKey === "fo_carina") {
-        // Concentric tracheal rings + carinal bifurcation
         ctx.fillStyle = "#090d12";
         ctx.beginPath(); ctx.arc(60, 60, 44, 0, Math.PI * 2); ctx.fill();
         for (var r = 46; r >= 22; r -= 8) {
@@ -890,15 +839,12 @@ function RenderScopeView(canvas, viewKey) {
             ctx.lineWidth = 2.5;
             ctx.beginPath(); ctx.arc(60, 60, r, 0, Math.PI * 2); ctx.stroke();
         }
-        // Left & right mainstem dark openings
         ctx.fillStyle = "#090d12";
         ctx.beginPath(); ctx.ellipse(42, 62, 13, 18, 0, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.ellipse(78, 62, 13, 18, 0, 0, Math.PI * 2); ctx.fill();
-        // Sharp vertical carinal ridge
         ctx.fillStyle = "#dca88c";
         ctx.fillRect(57, 36, 6, 48);
     } else if (viewKey === "fo_rightmainstem") {
-        // Off-center carina pressed left + right upper lobe spur
         ctx.fillStyle = "#090d12";
         ctx.beginPath(); ctx.arc(60, 60, 42, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#d8e2ee";
@@ -909,20 +855,17 @@ function RenderScopeView(canvas, viewKey) {
         ctx.fillStyle = "#dca88c";
         ctx.fillRect(36, 32, 7, 56);
     } else if (viewKey === "fo_lma") {
-        // LMA mask aperture bars + vocal cords beyond
         ctx.fillStyle = "#090d12";
         ctx.beginPath(); ctx.arc(60, 56, 30, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#d8e2ee";
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(60, 38); ctx.lineTo(48, 72); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(60, 38); ctx.lineTo(72, 72); ctx.stroke();
-        // Vertical silicone LMA aperture bars
         ctx.strokeStyle = "#d6a634";
         ctx.lineWidth = 6;
         ctx.beginPath(); ctx.moveTo(46, 16); ctx.lineTo(46, 104); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(74, 16); ctx.lineTo(74, 104); ctx.stroke();
     } else if (viewKey === "fo_esophagus") {
-        // Collapsed wet pink longitudinal mucosal rugae folds
         ctx.fillStyle = "#882c34";
         ctx.fillRect(0, 0, W, H);
         ctx.strokeStyle = "#c64852";
@@ -937,7 +880,6 @@ function RenderScopeView(canvas, viewKey) {
         ctx.fillStyle = "#090d12";
         ctx.beginPath(); ctx.ellipse(60, 60, 7, 4, 0, 0, Math.PI * 2); ctx.fill();
     } else {
-        // fo_secretions: frothy amber bubbles occluding lumen
         ctx.fillStyle = "#805444";
         ctx.fillRect(0, 0, W, H);
         var bubbles = [[38, 42, 16], [76, 48, 18], [52, 74, 20], [82, 82, 14], [32, 76, 12], [60, 36, 13]];
@@ -952,7 +894,6 @@ function RenderScopeView(canvas, viewKey) {
 
     ctx.restore();
 
-    // Circular scope vignette ring
     ctx.strokeStyle = "#3e4c62";
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -966,9 +907,9 @@ function RenderScopeView(canvas, viewKey) {
     disp.drawImage(scratch.canvas, 0, 0, W, H);
 }
 
-// ============================================================================
+
 // 7. THROTTLED FRAME DISPATCHER (CALLED FROM WAVEFORMSYNTH & UIPANELS)
-// ============================================================================
+
 
 function RenderAirwayAndBellows(now, force) {
     var t = now || performance.now();

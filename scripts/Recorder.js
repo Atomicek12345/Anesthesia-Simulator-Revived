@@ -1,8 +1,8 @@
 "use strict";
 
-// ============================================================================
-// 1. SIMSTATE EXTENSION & LEGACY GLOBAL BRIDGE
-// ============================================================================
+
+// 1. SIMSTATE EXTENSION + LEGACY GLOBAL BRIDGE
+
 
 function CreateDefaultRecorderState() {
     return {
@@ -49,9 +49,9 @@ function EnsureRecorderState() {
     }
 })();
 
-// ============================================================================
-// 2. DATA CAPTURE & AIMS LOGGING
-// ============================================================================
+
+// 2. DATA CAPTURE + AIMS LOGGING
+
 
 function RefreshTrendChartIfVisible() {
     if (typeof RefreshQuickDockTicker === "function") RefreshQuickDockTicker();
@@ -244,9 +244,9 @@ function DownloadCaseLog() {
     URL.revokeObjectURL(url);
 }
 
-// ============================================================================
+
 // 3. AIMS TREND CHART RENDERER (HIGH-DPI + INTERACTIVE HOVER)
-// ============================================================================
+
 
 function ShortEventLabel(ev) {
     var txt = String(ev.label || "").trim();
@@ -293,7 +293,7 @@ function RenderTrendChart(canvas) {
     function yAt(v) { return padT + ph - (Math.max(0, Math.min(yMax, v)) / yMax) * ph; }
     function yMac(m) { return padT + ph - (Math.max(0, Math.min(3.0, m)) / 3.0) * ph; }
 
-    // Horizontal gridlines & left Y-axis
+    // Horizontal gridlines + left Y-axis
     ctx.font = "10px 'IBM Plex Sans', sans-serif";
     for (var yv = 0; yv <= yMax; yv += 25) {
         var gy = yAt(yv);
@@ -426,7 +426,7 @@ function RenderTrendChart(canvas) {
         }
     }
 
-    // Hover crosshair & tooltip state
+    // Hover crosshair + tooltip state
     canvas._aimsState = {
         padL: padL, padR: padR, padT: padT, padB: padB,
         pw: pw, ph: ph, maxT: maxT, yMax: yMax,

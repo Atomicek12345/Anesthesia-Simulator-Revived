@@ -1,8 +1,6 @@
 "use strict";
 
-// ============================================================================
 // 1. SIMSTATE ALARM STATE & LEGACY BRIDGE
-// ============================================================================
 
 var _fallbackAlarmState = null;
 var _activeAlarmBurst = null;
@@ -18,6 +16,9 @@ function CreateDefaultAlarmState() {
         cachedBpSys: NaN,
         cachedBpMean: NaN,
         noPerfusionSec: 0,
+        abpNoPulseSec: 0,
+        spo2NoPerfConfirmed: false,
+        abpNoPulseConfirmed: false,
         simPausedAtMs: 0,
         loopStopped: false,
         burstEndCtxTime: 0,
@@ -62,9 +63,9 @@ function ReadMonitorNum(id) {
     return isFinite(v) ? v : NaN;
 }
 
-// ============================================================================
+
 // 2. IEC 60601-1-8 MELODIC ALARM AUDIO SYNTHESIZER
-// ============================================================================
+
 
 var IEC_NOTES = {
     C4: 261.63, D4: 293.67, E4: 329.63, F4: 349.23,
@@ -110,6 +111,19 @@ function StopActiveAlarmBurst(immediate) {
     } catch (e) {}
 }
 
+function UpdateEcgArrBadge(code, prio) {
+    if (typeof SimState !== "undefined" && SimState && SimState.monitor) {
+        SimState.monitor.ecgArrCode = code || "";
+        SimState.monitor.ecgArrPrio = prio || "";
+    }
+    var badge = (typeof $ === "function") ? $("txtArrCode") : null;
+    if (!badge) return;
+    badge.textContent = code || "";
+    badge.classList.remove("arr-high", "arr-medium");
+    if (prio === "high") badge.classList.add("arr-high");
+    else if (prio === "medium") badge.classList.add("arr-medium");
+}
+
 function ResetAlarms() {
     StopActiveAlarmBurst(false);
     var prev = (typeof SimState !== "undefined" && SimState && SimState.alarms)
@@ -126,6 +140,7 @@ function ResetAlarms() {
     } else {
         _fallbackAlarmState = fresh;
     }
+    UpdateEcgArrBadge("", "");
     ClearAlarmClasses();
     UpdateAlarmHeaderUi();
 }
@@ -137,7 +152,7 @@ function ToggleAlarmPause() {
     if (al.pausedUntilSec > CaseTimeInSec) {
         al.pausedUntilSec = 0;
     } else {
-        al.pausedUntilSec = CaseTimeInSec + 120; // 2-minute Dräger Audio Pause
+        al.pausedUntilSec = CaseTimeInSec + 120;
         StopActiveAlarmBurst(false);
     }
     UpdateAlarmHeaderUi();
@@ -233,9 +248,9 @@ function PlayIecAlarmBurst(category, priority) {
     return false;
 }
 
-// ============================================================================
+
 // 3. ALARM THRESHOLDS & EVALUATION ENGINE
-// ============================================================================
+
 
 function GetAlarmLimits() {
     var lbm = (CurrentCase && CurrentCase.leanBodyMass) ? CurrentCase.leanBodyMass : 70;
@@ -301,7 +316,30 @@ function EvaluateAlarms(uiOnly) {
     var al = EnsureAlarmState();
     var rhythm = CurrentState.rhythm || "Sinus1";
     var dispHr = ReadMonitorNum("txtHr");
-    var isArrest = (rhythm === "Asystole1" || rhythm === "Vfib2" || dispHr === 0 || PddHr < 11);
+    var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
+    var arr = (typeof DynamicArrhythmia !== "undefined" && DynamicArrhythmia) ? DynamicArrhythmia : null;
+    var synth = (typeof SimState !== "undefined" && SimState && SimState.monitor && SimState.monitor.synth) ? SimState.monitor.synth : null;
+    var latches = (synth && synth.arrLatches) ? synth.arrLatches : { RUN: 0, CPT: 0, BGM: 0, PAUSE: 0, ARTF: 0 };
+    var isDead = Boolean(hemo && hemo.dead);
+    var isPea = Boolean(hemo && hemo.peaActive && !isDead && rhythm !== "Asystole1" && rhythm !== "Vfib2" && rhythm !== "Vtach3");
+    var isPulselessVt = Boolean(hemo && hemo.pulselessVtach && rhythm === "Vtach3" && !isDead);
+    var pauseElapsed = Math.max(
+        (arr && arr.pauseActive) ? (arr.pauseSec || 0) : 0,
+        (hemo && hemo.adenosinePauseSec > 0) ? hemo.adenosinePauseSec : 0,
+        (synth && typeof synth.noQrsSec === "number") ? synth.noQrsSec : 0
+    );
+    var isTransientPause = Boolean(
+        !isDead &&
+        rhythm !== "Asystole1" &&
+        rhythm !== "Vfib2" &&
+        !isPea &&
+        !isPulselessVt &&
+        ((arr && arr.pauseActive && pauseElapsed < 4.5) ||
+         (hemo && hemo.adenosinePauseSec > 0 && hemo.adenosinePauseSec < 4.5) ||
+         (pauseElapsed >= 1.8 && pauseElapsed < 4.5))
+    );
+    var isEcgArrest = (isDead || rhythm === "Asystole1" || rhythm === "Vfib2" || (!isTransientPause && (dispHr === 0 || PddHr < 11 || pauseElapsed >= 4.5)));
+    var isMechanicalArrest = (isEcgArrest || isPea || isPulselessVt);
     var lim = GetAlarmLimits();
     var isVentPaused = (typeof UserVentPausedSec === "number" && UserVentPausedSec > 0);
 
@@ -319,43 +357,81 @@ function EvaluateAlarms(uiOnly) {
     }
 
     // 1. GENERAL
-    if (!isVentPaused && !UserConnectedFlag && CaseTimeInSec > 45 && PddDoa > 0.8) {
+    if (!isDead && !isVentPaused && !UserConnectedFlag && CaseTimeInSec > 45 && PddDoa > 0.8) {
         list.push({ cat: "general", prio: "medium", box: "fieldsetAgm", msg: "CIRCUIT DISCONNECTED" });
     }
 
-    // 2. CARDIAC
-    var isLethalRhythm = (rhythm === "Asystole1" || rhythm === "Vfib2" || rhythm === "Vtach3" || dispHr === 0);
-    if (rhythm === "Asystole1") {
-        list.push({ cat: "cardiac", prio: "high", box: "fieldsetEcg", msg: "*** ASYSTOLE ***" });
+    // 2. CARDIAC (Drager 1–12 ECG Arrhythmia Priority Ladder)
+    // 1. ASY -> 2. VF -> 3. VTACH -> 4. RUN -> 5. AIVR -> 6. SVT -> 7. CPT -> 8. BGM -> 9. TACH -> 10. BRADY -> 11. PAUSE -> 12. ARTF
+    var arrAlerts = [];
+    var isAsy = Boolean(isDead || rhythm === "Asystole1" || (rhythm !== "Vfib2" && !isTransientPause && (dispHr === 0 || PddHr < 11 || pauseElapsed >= 4.5)));
+    var isLethalEcgRhythm = (isAsy || rhythm === "Vfib2" || rhythm === "Vtach3");
+
+    if (isAsy) {
+        arrAlerts.push({ cat: "cardiac", prio: "high", arrRank: 1, arrCode: "ASY", box: "fieldsetEcg", msg: "*** ASY ***" });
     } else if (rhythm === "Vfib2") {
-        list.push({ cat: "cardiac", prio: "high", box: "fieldsetEcg", msg: "*** VENT FIB ***" });
+        arrAlerts.push({ cat: "cardiac", prio: "high", arrRank: 2, arrCode: "VF", box: "fieldsetEcg", msg: "*** VF ***" });
     } else if (rhythm === "Vtach3") {
-        list.push({ cat: "cardiac", prio: "high", box: "fieldsetEcg", msg: "*** VENT TACH ***" });
-    } else if (dispHr === 0) {
-        list.push({ cat: "cardiac", prio: "high", box: "fieldsetEcg", msg: "*** ASYSTOLE ***" });
-    } else if (!isNaN(dispHr)) {
-        if (dispHr > lim.hrHighHigh) {
-            list.push({ cat: "cardiac", prio: "high", box: "fieldsetEcg", msg: "*** HR HIGH " + dispHr.toFixed(0) + " ***" });
-        } else if (dispHr < lim.hrLowHigh) {
-            list.push({ cat: "cardiac", prio: "high", box: "fieldsetEcg", msg: "*** HR LOW " + dispHr.toFixed(0) + " ***" });
-        } else if (dispHr > lim.hrHighMed) {
-            list.push({ cat: "cardiac", prio: "medium", box: "fieldsetEcg", msg: "HR HIGH " + dispHr.toFixed(0) });
-        } else if (dispHr < lim.hrLowMed) {
-            list.push({ cat: "cardiac", prio: "medium", box: "fieldsetEcg", msg: "HR LOW " + dispHr.toFixed(0) });
+        arrAlerts.push({ cat: "cardiac", prio: "high", arrRank: 3, arrCode: "VTACH", box: "fieldsetEcg", msg: "*** VTACH ***" });
+    }
+
+    if (!isAsy && rhythm !== "Vfib2") {
+        var hasRun = Boolean((synth && synth.consecPvcCount >= 3) || latches.RUN > 0);
+        var hasCpt = Boolean(!hasRun && ((synth && synth.consecPvcCount === 2) || latches.CPT > 0));
+        var hasBgm = Boolean(rhythm === "Bigeminy" || rhythm === "Sinus3" || latches.BGM > 0);
+
+        if (hasRun) {
+            arrAlerts.push({ cat: "cardiac", prio: "medium", arrRank: 4, arrCode: "RUN", box: "fieldsetEcg", msg: "RUN" });
+        }
+        if (rhythm === "AIVR" || (arr && arr.aivrActive)) {
+            arrAlerts.push({ cat: "cardiac", prio: "medium", arrRank: 5, arrCode: "AIVR", box: "fieldsetEcg", msg: "AIVR" });
+        }
+        if (rhythm === "SVT" || (arr && arr.svtActive)) {
+            arrAlerts.push({ cat: "cardiac", prio: "medium", arrRank: 6, arrCode: "SVT", box: "fieldsetEcg", msg: "SVT" });
+        }
+        if (hasCpt) {
+            arrAlerts.push({ cat: "cardiac", prio: "medium", arrRank: 7, arrCode: "CPT", box: "fieldsetEcg", msg: "CPT" });
+        }
+        if (hasBgm) {
+            arrAlerts.push({ cat: "cardiac", prio: "medium", arrRank: 8, arrCode: "BGM", box: "fieldsetEcg", msg: "BGM" });
+        }
+
+        if (!isLethalEcgRhythm && !isNaN(dispHr) && dispHr > 0 && rhythm !== "SVT" && rhythm !== "AIVR" && !isTransientPause) {
+            if (dispHr > lim.hrHighHigh) {
+                arrAlerts.push({ cat: "cardiac", prio: "high", arrRank: 9, arrCode: "TACH", box: "fieldsetEcg", msg: "*** TACH " + dispHr.toFixed(0) + " ***" });
+            } else if (dispHr > lim.hrHighMed) {
+                arrAlerts.push({ cat: "cardiac", prio: "medium", arrRank: 9, arrCode: "TACH", box: "fieldsetEcg", msg: "TACH " + dispHr.toFixed(0) });
+            } else if (dispHr < lim.hrLowHigh) {
+                arrAlerts.push({ cat: "cardiac", prio: "high", arrRank: 10, arrCode: "BRADY", box: "fieldsetEcg", msg: "*** BRADY " + dispHr.toFixed(0) + " ***" });
+            } else if (dispHr < lim.hrLowMed) {
+                arrAlerts.push({ cat: "cardiac", prio: "medium", arrRank: 10, arrCode: "BRADY", box: "fieldsetEcg", msg: "BRADY " + dispHr.toFixed(0) });
+            }
+        }
+
+        if ((isTransientPause && pauseElapsed >= 1.0) || (arr && arr.pauseActive) || latches.PAUSE > 0) {
+            arrAlerts.push({ cat: "cardiac", prio: "medium", arrRank: 11, arrCode: "PAUSE", box: "fieldsetEcg", msg: "PAUSE" });
         }
     }
 
-    if (!isLethalRhythm && !isNaN(dispHr)) {
+    if (!isDead && ((arr && arr.artfActive) || latches.ARTF > 0)) {
+        arrAlerts.push({ cat: "cardiac", prio: "medium", arrRank: 12, arrCode: "ARTF", box: "fieldsetEcg", msg: "ARTF" });
+    }
+
+    for (var ai = 0; ai < arrAlerts.length; ai++) {
+        list.push(arrAlerts[ai]);
+    }
+
+    if (!isLethalEcgRhythm && !isNaN(dispHr)) {
         if (rhythm === "Afib6") {
-            list.push({ cat: "cardiac", prio: "medium", box: "fieldsetEcg", msg: "ATRIAL FIB" });
-        } else if (rhythm === "Bigeminy" || rhythm === "Trigeminy" || rhythm === "Sinus3" || rhythm === "Sinus2" || rhythm === "PVC") {
-            list.push({ cat: "cardiac", prio: "medium", box: "fieldsetEcg", msg: "PVC / ECTOPY" });
+            list.push({ cat: "cardiac", prio: "medium", arrRank: 13, box: "fieldsetEcg", msg: "ATRIAL FIB" });
+        } else if ((rhythm === "Trigeminy" || rhythm === "Sinus2" || rhythm === "PVC") && !(latches.RUN > 0 || latches.CPT > 0 || latches.BGM > 0)) {
+            list.push({ cat: "cardiac", prio: "medium", arrRank: 13, box: "fieldsetEcg", msg: "PVC" });
         }
     }
 
     var stMax = Math.max(Math.abs(CurrentState.stSegII || 0), Math.abs(CurrentState.stSegV5 || 0));
-    if (stMax >= 1.5 && !isArrest && !isNaN(dispHr)) {
-        list.push({ cat: "cardiac", prio: "medium", box: "fieldsetEcg", msg: "ST DEVIATION" });
+    if (stMax >= 1.2 && !isEcgArrest && !isNaN(dispHr)) {
+        list.push({ cat: "cardiac", prio: "medium", arrRank: 14, box: "fieldsetEcg", msg: "ST DEVIATION" });
     }
 
     if (UserMonitorDisplayStr === "abp" || (UserMonitorDisplayStr === "nbp" && UserNbpModeStr !== "inflating")) {
@@ -367,7 +443,10 @@ function EvaluateAlarms(uiOnly) {
                 al.cachedBpSys = sVal;
                 al.cachedBpMean = mVal;
             }
-        } else if (UserMonitorDisplayStr === "abp" && !UserInsertedArtLineFlag) {
+        } else if (UserMonitorDisplayStr === "nbp" && sdEl && sdEl.textContent === "====") {
+            al.cachedBpSys = NaN;
+            al.cachedBpMean = NaN;
+        } else if (UserMonitorDisplayStr === "abp" && (!UserInsertedArtLineFlag || (sdEl && sdEl.textContent.indexOf("---") >= 0))) {
             al.cachedBpSys = NaN;
             al.cachedBpMean = NaN;
         }
@@ -379,7 +458,23 @@ function EvaluateAlarms(uiOnly) {
         al.cachedBpMean = NaN;
     }
 
-    if (!isArrest && !isNaN(al.cachedBpSys) && !isNaN(al.cachedBpMean)) {
+    var p1NoPulse = Boolean(
+        isDead ||
+        (!UserDoingCprFlag && (isPea || isPulselessVt || rhythm === "Asystole1" || rhythm === "Vfib2" || PddAbpM < 25 || (PddAbpS - PddAbpD) < 5))
+    );
+    var artFlatline = Boolean(UserInsertedArtLineFlag && p1NoPulse);
+    if (!p1NoPulse) {
+        al.abpNoPulseConfirmed = false;
+        if (!uiOnly) { al.abpNoPulseSec = 0; }
+    } else if (!uiOnly) {
+        al.abpNoPulseSec += dtSec;
+        al.abpNoPulseConfirmed = Boolean(isDead || al.abpNoPulseSec >= 4);
+    } else if (isDead) {
+        al.abpNoPulseConfirmed = true;
+    }
+    if (artFlatline && (isDead || al.abpNoPulseConfirmed)) {
+        list.push({ cat: "cardiac", prio: "high", box: "fieldsetP1", msg: "*** ART NO PULSE ***" });
+    } else if (!isMechanicalArrest && !isNaN(al.cachedBpSys) && !isNaN(al.cachedBpMean)) {
         if (al.cachedBpSys < lim.sbpLowHigh || al.cachedBpMean < lim.mapLowHigh) {
             list.push({ cat: "cardiac", prio: "high", box: "fieldsetP1", msg: "*** BP LOW " + al.cachedBpSys.toFixed(0) + " ***" });
         } else if (al.cachedBpSys > lim.sbpHighHigh || al.cachedBpMean > lim.mapHighHigh) {
@@ -391,17 +486,24 @@ function EvaluateAlarms(uiOnly) {
         }
     }
 
-    // 3. OXYGEN & NO-PERFUSION SpO2 BLANKING (--- after 7s)
-    var noPerfusion = (isArrest && !UserDoingCprFlag) || (!UserDoingCprFlag && CurrentState.spSignal === 0);
-    if (!uiOnly) {
-        al.noPerfusionSec = noPerfusion ? (al.noPerfusionSec + dtSec) : 0;
+    // 3. OXYGEN & NO-PERFUSION SpO2 BLANKING (--- after 6s)
+    var noPerfusion = isDead || (isMechanicalArrest && !UserDoingCprFlag) || (!UserDoingCprFlag && CurrentState.spSignal === 0);
+    if (!noPerfusion) {
+        al.spo2NoPerfConfirmed = false;
+        if (!uiOnly) { al.noPerfusionSec = 0; }
+    } else if (!uiOnly) {
+        al.noPerfusionSec += dtSec;
+        al.spo2NoPerfConfirmed = Boolean(isDead || al.noPerfusionSec >= 6);
+    } else if (isDead) {
+        al.spo2NoPerfConfirmed = true;
     }
 
-    if (noPerfusion && al.noPerfusionSec >= 7) {
+    if (noPerfusion && (isDead || al.spo2NoPerfConfirmed)) {
         if ($("txtSpo2Sat"))    { $("txtSpo2Sat").innerHTML = "---"; }
         if ($("txtSpo2Hr"))     { $("txtSpo2Hr").innerHTML = "Rate ---"; }
         if ($("txtSpo2signal")) { $("txtSpo2signal").innerHTML = ""; }
-    } else if (UserDoingCprFlag && isArrest) {
+        list.push({ cat: "perfusion", prio: "high", box: "fieldsetSpo2", msg: "*** SpO2 NO PULSE ***" });
+    } else if (!isDead && UserDoingCprFlag && isMechanicalArrest) {
         if ($("txtSpo2Sat") && typeof PrpSpO2 === "number") { $("txtSpo2Sat").innerHTML = PrpSpO2.toFixed(0); }
         if ($("txtSpo2Hr"))     { $("txtSpo2Hr").innerHTML = "Rate 100"; }
         if ($("txtSpo2signal")) { $("txtSpo2signal").innerHTML = "*"; }
@@ -491,11 +593,9 @@ function EvaluateAlarms(uiOnly) {
     }
 
     // 6. PERFUSION
-    if (noPerfusion && al.noPerfusionSec >= 7) {
-        list.push({ cat: "perfusion", prio: "medium", box: "fieldsetSpo2", msg: "SpO2 NO PULSE" });
-    } else if (UserDoingCprFlag && isArrest) {
+    if (!noPerfusion && !isDead && UserDoingCprFlag && isMechanicalArrest) {
         list.push({ cat: "perfusion", prio: "medium", box: "fieldsetSpo2", msg: "SpO2 LOW PERFUSION" });
-    } else if (!isArrest && CurrentState.spSignal === 1) {
+    } else if (!noPerfusion && !isMechanicalArrest && CurrentState.spSignal === 1) {
         list.push({ cat: "perfusion", prio: "medium", box: "fieldsetSpo2", msg: "LOW PERFUSION" });
     }
 
@@ -553,8 +653,38 @@ function UpdateAlarms(uiOnly) {
 
     var al = EnsureAlarmState();
     al.activeAlarms = EvaluateAlarms(uiOnly);
+    for (var mi = 0; mi < al.activeAlarms.length; mi++) {
+        var am = al.activeAlarms[mi];
+        var mk = (am.prio === "high") ? "!!!" : ((am.prio === "medium") ? "!!" : "!");
+        var txt = String(am.msg || "").replace(/^[!*]+\s*|\s*[!*]+$/g, "");
+        am.msg = mk + " " + txt + " " + mk;
+    }
     var rank = { high: 3, medium: 2, low: 1 };
-    al.activeAlarms.sort(function (a, b) { return rank[b.prio] - rank[a.prio]; });
+    al.activeAlarms.sort(function (a, b) {
+        var prioDiff = rank[b.prio] - rank[a.prio];
+        if (prioDiff !== 0) return prioDiff;
+        var aHasArr = (typeof a.arrRank === "number");
+        var bHasArr = (typeof b.arrRank === "number");
+        if (aHasArr && bHasArr) return a.arrRank - b.arrRank;
+        if (aHasArr !== bHasArr) return aHasArr ? -1 : 1;
+        return 0;
+    });
+
+    // Update dedicated ECG box arrhythmia code
+    var bestEcgArr = null;
+    for (var ai = 0; ai < al.activeAlarms.length; ai++) {
+        var item = al.activeAlarms[ai];
+        if (item.arrCode && item.arrRank >= 1 && item.arrRank <= 12) {
+            if (!bestEcgArr || item.arrRank < bestEcgArr.arrRank) {
+                bestEcgArr = item;
+            }
+        }
+    }
+    if (bestEcgArr) {
+        UpdateEcgArrBadge(bestEcgArr.arrCode, bestEcgArr.prio);
+    } else {
+        UpdateEcgArrBadge("", "");
+    }
 
     ClearAlarmClasses();
     var boxTop = {};
@@ -578,7 +708,7 @@ function UpdateAlarms(uiOnly) {
         return;
     }
 
-    if (!uiOnly && CaseTimeInSec >= al.pausedUntilSec) {
+    if (!uiOnly && CurrentState && CurrentState.finalState === 0 && CaseTimeInSec >= al.pausedUntilSec) {
         var burstActive = Boolean(
             typeof SynthAudioCtx !== "undefined" &&
             SynthAudioCtx &&

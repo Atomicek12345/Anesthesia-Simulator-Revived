@@ -1,8 +1,8 @@
 "use strict";
 
-// ============================================================================
+
 // 1. PERSISTENT CAREER LOGBOOK (localStorage)
-// ============================================================================
+
 
 var CAREER_STORAGE_KEY = "anesthSimCareerStats_v1";
 
@@ -56,9 +56,9 @@ function RecordCareerOutcome(passed, incidents) {
     return stats;
 }
 
-// ============================================================================
-// 2. PATIENT DEMOGRAPHICS (imageSet 1..8) & SURGICAL ARCHETYPES
-// ============================================================================
+
+// 2. PATIENT DEMOGRAPHICS
+
 
 function randInt(lo, hi) { return lo + Math.floor(Math.random() * (hi - lo + 1)); }
 function randPick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
@@ -123,9 +123,9 @@ var CAREER_DEMOGRAPHICS = {
     }
 };
 
-// ============================================================================
-// 3. CAREER CASE GENERATOR & RUNTIME DIRECTOR
-// ============================================================================
+
+// 3. CAREER CASE GENERATOR + RUNTIME DIRECTOR
+
 
 function BuildCareerDebrief(ctx, isPreview) {
     var lines = [];
@@ -137,10 +137,11 @@ function BuildCareerDebrief(ctx, isPreview) {
         ctx.savedStats = RecordCareerOutcome(passed, ctx.incidents);
     }
 
+    var deathReasonFallback = (typeof SimState !== "undefined" && SimState && SimState.hemo && SimState.hemo.deathReason) ? SimState.hemo.deathReason : "UNRESOLVED CRISIS";
     var outcomeLine = passed
         ? "OUTCOME: PATIENT SURVIVED & RECOVERED (PASS)"
         : (failed
-            ? ("OUTCOME: CRITICAL FAILURE / ARREST (" + (ctx.failReason || "UNRESOLVED CRISIS") + ")")
+            ? ("OUTCOME: CRITICAL FAILURE / PATIENT EXPIRED (" + (ctx.failReason || deathReasonFallback) + ")")
             : (isPreview ? "OUTCOME: IN PROGRESS (ACTIVE CASE)" : "OUTCOME: CASE ENDED EARLY / INCOMPLETE"));
 
     lines.push("====================================================");
@@ -237,8 +238,6 @@ function PickEligibleComplications(ctx) {
     var surgDur = ctx.surgDuration || 200;
     var latestMaint = Math.max(30, surgDur - 55); // Guarantees >= 55s of operating + 60s closing
 
-    // 20% routine baseline case (tests clean technique & emergence),
-    // 55% 1 primary complication, 25% 2 non-conflicting complications
     var roll = Math.random();
     if (roll < 0.20) {
         return scheduled;
@@ -457,7 +456,6 @@ function GenerateCareerCase() {
             }
 
             if (def.trigger && def.trigger(ctx)) {
-                // Roll once per high-dose opioid bolus (4% chance) instead of every second
                 if (def.id === "C20_wooden_chest") {
                     var bolusKey = "wc_" + Math.floor(CaseTimeInSec / 5);
                     if (ctx.checkedBolusKeys[bolusKey]) continue;
@@ -595,10 +593,8 @@ function GenerateCareerCase() {
                 }
             }
 
-            // 2. Watch for iatrogenic / user-triggered complications
             checkIatrogenicComplications();
 
-            // 3. Tick & check resolution for all active incidents
             var activeCount = 0;
             for (var i = 0; i < ctx.incidents.length; i++) {
                 var inc = ctx.incidents[i];
@@ -611,16 +607,14 @@ function GenerateCareerCase() {
                 }
             }
 
-            // 4. Mortality / Critical Failure Check
-            var isArrest = (CurrentState.rhythm === "Asystole1" || CurrentState.rhythm === "Vfib2" || PddHr < 11);
+            var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
+            var isArrest = Boolean((hemo && (hemo.peaActive || hemo.pulselessVtach || hemo.dead)) || CurrentState.rhythm === "Asystole1" || CurrentState.rhythm === "Vfib2" || PddHr < 11);
             ctx.arrestSec = isArrest ? (ctx.arrestSec + dt) : 0;
             ctx.hypoxiaSec = (PrpSpO2 < 65) ? (ctx.hypoxiaSec + dt) : Math.max(0, ctx.hypoxiaSec - dt);
             ctx.shockSec = (!isArrest && PddAbpM < 35) ? (ctx.shockSec + dt) : Math.max(0, ctx.shockSec - dt);
 
-            if (ctx.arrestSec >= 180 || ctx.hypoxiaSec >= 120 || ctx.shockSec >= 150) {
-                ctx.failReason = ctx.arrestSec >= 180
-                    ? "Sustained cardiac arrest (>3 min without ROSC)"
-                    : (ctx.hypoxiaSec >= 120 ? "Prolonged lethal hypoxemia (SpO2 < 65%)" : "Prolonged refractory shock (MAP < 35 mmHg)");
+            if (hemo && hemo.dead && CurrentState.finalState === 0) {
+                ctx.failReason = hemo.deathReason || "Irreversible hypoxic-ischemic cardiac arrest";
                 CurrentState.finalState = -1;
                 GradeStr = "Fail";
                 ctx.outcomeRecorded = true;
@@ -628,7 +622,6 @@ function GenerateCareerCase() {
                 return;
             }
 
-            // 5. Successful Case Completion (Awake, Reversed, Extubated, Stable after surgery done)
             var allResolved = (activeCount === 0);
             var extubated = (UserAirwayStr === "none" || UserAirwayStr === "mask");
             var minHr = (demo.cat === "neonatal") ? 85 : ((demo.cat === "pediatric") ? 65 : 45);

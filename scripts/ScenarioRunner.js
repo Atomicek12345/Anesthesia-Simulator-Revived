@@ -181,23 +181,77 @@ function ConsumeBolusConditions(conditions) {
 }
 
 function UpdateModernExam() {
-    if (!CurrentCase || !CurrentState || CurrentState._customMental) return;
-    if (PddDoa >= 0.9) {
-        CurrentState.mentalStatusMsg = "The patient is unconscious and unresponsive.";
+    if (!CurrentCase || !CurrentState) return;
+    var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
+    var rhythm = CurrentState.rhythm || "Sinus1";
+    var isDead = Boolean(hemo && hemo.dead);
+    var isPea = Boolean(hemo && hemo.peaActive && !isDead);
+    var isPulselessVt = Boolean(hemo && hemo.pulselessVtach && rhythm === "Vtach3" && !isDead);
+    var isArrest = (isDead || isPea || isPulselessVt || rhythm === "Asystole1" || rhythm === "Vfib2" || PddHr < 11);
+
+    if (isDead) {
+        CurrentState.mentalStatusMsg = "Patient expired — unresponsive, no spontaneous movement or respiration.";
         CurrentState.lidReflexMsg = "The lid reflex is absent.";
-        CurrentState.pupilsMsg = "The pupils are small and non-reactive.";
-    } else if (PddDoa >= 0.3) {
-        CurrentState.mentalStatusMsg = "The patient is sedated with slowed response to voice.";
-        CurrentState.lidReflexMsg = "There is mild ptosis; lid reflex is sluggish.";
-        CurrentState.pupilsMsg = "The pupils are equal and reactive.";
-    } else if (PddNmb > 0.7) {
-        CurrentState.mentalStatusMsg = "The patient is unable to move but appears awake and distressed!";
-        CurrentState.lidReflexMsg = "The lid reflex is abolished by neuromuscular blockade.";
-        CurrentState.pupilsMsg = "The pupils are dilated and reactive.";
+        CurrentState.pupilsMsg = "The pupils are fixed and dilated.";
+        CurrentState.heartSoundsMsg = "Heart sounds are absent.";
+        CurrentState.pulseMsg = "No palpable central or peripheral pulse.";
+        CurrentState.skinMsg = "Skin is cold, pale, and cyanotic.";
+        return;
+    }
+
+    if (isArrest) {
+        if (!CurrentState._customMental) {
+            CurrentState.mentalStatusMsg = "The patient is unconscious and unresponsive.";
+            CurrentState.lidReflexMsg = "The lid reflex is absent.";
+            CurrentState.pupilsMsg = "The pupils are dilated and sluggish/fixed.";
+        }
+        CurrentState.heartSoundsMsg = "Heart sounds are absent (cardiac arrest!).";
+        CurrentState.pulseMsg = UserDoingCprFlag
+            ? "Weak femoral/carotid pulse felt only with chest compressions."
+            : "No palpable pulse (cardiac arrest!).";
+        if (CurrentState.skinMsg.indexOf("rash") === -1 && CurrentState.skinMsg.indexOf("urticaria") === -1 && CurrentState.skinMsg.indexOf("erythema") === -1) {
+            CurrentState.skinMsg = "Skin is mottled, pale, and cyanotic.";
+        }
+        return;
+    }
+
+    if (!CurrentState._customMental) {
+        if (PddDoa >= 0.9) {
+            CurrentState.mentalStatusMsg = "The patient is unconscious and unresponsive.";
+            CurrentState.lidReflexMsg = "The lid reflex is absent.";
+            CurrentState.pupilsMsg = "The pupils are small and non-reactive.";
+        } else if (PddDoa >= 0.3) {
+            CurrentState.mentalStatusMsg = "The patient is sedated with slowed response to voice.";
+            CurrentState.lidReflexMsg = "There is mild ptosis; lid reflex is sluggish.";
+            CurrentState.pupilsMsg = "The pupils are equal and reactive.";
+        } else if (PddNmb > 0.7) {
+            CurrentState.mentalStatusMsg = "The patient is unable to move but appears awake and distressed!";
+            CurrentState.lidReflexMsg = "The lid reflex is abolished by neuromuscular blockade.";
+            CurrentState.pupilsMsg = "The pupils are dilated and reactive.";
+        } else {
+            CurrentState.mentalStatusMsg = "The patient is awake and alert.";
+            CurrentState.lidReflexMsg = "The lid reflex is present.";
+            CurrentState.pupilsMsg = "The pupils are equal, round, and reactive to light.";
+        }
+    }
+
+    if (PddAbpM < 45 || CurrentState.spSignal === 0) {
+        CurrentState.pulseMsg = "Peripheral pulses absent; central pulse weak and thready.";
+        CurrentState.heartSoundsMsg = "Heart sounds are distant and muffled.";
+        if (CurrentState.skinMsg.indexOf("rash") === -1 && CurrentState.skinMsg.indexOf("urticaria") === -1 && CurrentState.skinMsg.indexOf("erythema") === -1) {
+            CurrentState.skinMsg = (PrpSpO2 < 85)
+                ? "Skin is pale, cool, and cyanotic with delayed capillary refill."
+                : "Skin is pale, cool, and clammy with delayed capillary refill.";
+        }
+    } else if (PddAbpM < 60) {
+        CurrentState.pulseMsg = "Pulses are weak and thready.";
+        CurrentState.heartSoundsMsg = StateDefault.heartSoundsMsg;
     } else {
-        CurrentState.mentalStatusMsg = "The patient is awake and alert.";
-        CurrentState.lidReflexMsg = "The lid reflex is present.";
-        CurrentState.pupilsMsg = "The pupils are equal, round, and reactive to light.";
+        CurrentState.pulseMsg = StateDefault.pulseMsg;
+        CurrentState.heartSoundsMsg = StateDefault.heartSoundsMsg;
+        if (CurrentState.skinMsg.indexOf("rash") === -1 && CurrentState.skinMsg.indexOf("urticaria") === -1 && CurrentState.skinMsg.indexOf("erythema") === -1) {
+            CurrentState.skinMsg = StateDefault.skinMsg;
+        }
     }
 }
 
@@ -249,14 +303,18 @@ function UpdateEhrHeader() {
             done:                { t: "CLOSED",         c: "phase-done" },
             stopped:             { t: "SURG STOPPED",   c: "phase-stopped" }
         };
-        var pInfo = phaseMap[UserSurgeonModeStr] || { t: "PREOP", c: "phase-preop" };
+        var isDeadHdr = Boolean(typeof SimState !== "undefined" && SimState && SimState.hemo && SimState.hemo.dead);
+        var pInfo = isDeadHdr
+            ? { t: "EXPIRED", c: "phase-stopped" }
+            : (phaseMap[UserSurgeonModeStr] || { t: "PREOP", c: "phase-preop" });
         phaseEl.textContent = pInfo.t;
         phaseEl.className = "phase-pill " + pInfo.c;
     }
 
     if (resusBtn) {
         var rhythm = CurrentState ? CurrentState.rhythm : "Sinus1";
-        var isCrisis = (rhythm === "Asystole1" || rhythm === "Vfib2" || rhythm === "Vtach3" || (typeof PddHr === "number" && PddHr < 11));
+        var isPea = Boolean(typeof SimState !== "undefined" && SimState && SimState.hemo && SimState.hemo.peaActive);
+        var isCrisis = (isPea || rhythm === "Asystole1" || rhythm === "Vfib2" || rhythm === "Vtach3" || (typeof PddHr === "number" && PddHr < 11));
         resusBtn.classList.toggle("crisis-pulse", Boolean(isCrisis && (!CurrentState || CurrentState.finalState === 0)));
     }
 
@@ -272,8 +330,11 @@ function FinalizeCaseOutcome() {
     }
     UpdateEhrHeader();
     if (typeof RefreshQuickDock === "function") RefreshQuickDock();
-    if (CurrentCase.autoDebrief) {
+    if (CurrentCase.autoDebrief || CurrentState.finalState === -1) {
         if (typeof DisableMgmtOptions === "function") DisableMgmtOptions();
+        if (typeof SwitchWorkspaceTab === "function") {
+            SwitchWorkspaceTab("chart", "trend");
+        }
         if (typeof ShowDebriefOverlay === "function") {
             ShowDebriefOverlay();
         } else if (typeof ShowCaseLogScreen === "function") {

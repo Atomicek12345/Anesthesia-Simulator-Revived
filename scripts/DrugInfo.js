@@ -546,20 +546,20 @@ var DrugInfo = {
     }
 })();
 
-// ============================================================================
+
 // ISO 26825:2020 User-Applied Syringe Label Color & Text Contrast Standard
-// ============================================================================
+
 var ISO_DRUG_STYLES = {
-    // 1. Induction Agents — ISO Yellow (#FCE300) + Black Text
+    // 1. Induction Agents - ISO Yellow (#FCE300) + Black Text
     "Propofol":        { color: "#FCE300", border: "#9A8700", text: "#0B0F14", stripe: false, label: "Induction" },
     "Etomidate":       { color: "#FCE300", border: "#9A8700", text: "#0B0F14", stripe: false, label: "Induction" },
     "Ketamine":        { color: "#FCE300", border: "#9A8700", text: "#0B0F14", stripe: false, label: "Induction" },
 
-    // 2. Benzodiazepines — ISO Orange (#FF7900) + Black Text; Antagonist — Orange/White Diagonal Stripes
+    // 2. Benzodiazepines - ISO Orange (#FF7900) + Black Text; Antagonist - Orange/White Diagonal Stripes
     "Midazolam":       { color: "#FF7900", border: "#A84E00", text: "#0B0F14", stripe: false, label: "Benzodiazepine" },
     "Flumazenil":      { color: "#FF7900", border: "#A84E00", text: "#0B0F14", stripe: true,  label: "Benzo Antagonist" },
 
-    // 3. Opioids — ISO Blue (#62B5E5) + Black Text; Antagonist — Blue/White Diagonal Stripes
+    // 3. Opioids - ISO Blue (#62B5E5) + Black Text; Antagonist - Blue/White Diagonal Stripes
     "Fentanyl":        { color: "#62B5E5", border: "#256D99", text: "#0B0F14", stripe: false, label: "Opioid" },
     "Remifentanil":    { color: "#62B5E5", border: "#256D99", text: "#0B0F14", stripe: false, label: "Opioid" },
     "Sufentanil":      { color: "#62B5E5", border: "#256D99", text: "#0B0F14", stripe: false, label: "Opioid" },
@@ -567,8 +567,8 @@ var ISO_DRUG_STYLES = {
     "Hydromorphone":   { color: "#62B5E5", border: "#256D99", text: "#0B0F14", stripe: false, label: "Opioid" },
     "Naloxone":        { color: "#62B5E5", border: "#256D99", text: "#0B0F14", stripe: true,  label: "Opioid Antagonist" },
 
-    // 4. Neuromuscular Blockers — ISO Fluorescent Red (#F04E37) + Black Text;
-    //    Succinylcholine — Black top bar; Reversals — Red/White Diagonal Stripes
+    // 4. Neuromuscular Blockers - ISO Fluorescent Red (#F04E37) + Black Text;
+    //    Succinylcholine - Black top bar; Reversals - Red/White Diagonal Stripes
     "Rocuronium":      { color: "#F04E37", border: "#992616", text: "#0B0F14", stripe: false, label: "NMB" },
     "Vecuronium":      { color: "#F04E37", border: "#992616", text: "#0B0F14", stripe: false, label: "NMB" },
     "Cisatracurium":   { color: "#F04E37", border: "#992616", text: "#0B0F14", stripe: false, label: "NMB" },
@@ -576,7 +576,7 @@ var ISO_DRUG_STYLES = {
     "Neostigmine":     { color: "#F04E37", border: "#992616", text: "#0B0F14", stripe: true,  label: "NMB Reversal" },
     "Sugammadex":      { color: "#F04E37", border: "#992616", text: "#0B0F14", stripe: true,  label: "NMB Reversal" },
 
-    // 5. Vasopressors — ISO Violet (#B980D0) + Black Text; Epinephrine — Black top bar
+    // 5. Vasopressors - ISO Violet (#B980D0) + Black Text; Epinephrine - Black top bar
     "Epinephrine":     { color: "#B980D0", border: "#0B0F14", text: "#0B0F14", stripe: false, safetyBlack: true, label: "Vasopressor" },
     "Norepinephrine":  { color: "#B980D0", border: "#6B3880", text: "#0B0F14", stripe: false, label: "Vasopressor" },
     "Phenylephrine":   { color: "#B980D0", border: "#6B3880", text: "#0B0F14", stripe: false, label: "Vasopressor" },
@@ -584,7 +584,7 @@ var ISO_DRUG_STYLES = {
     "Dobutamine":      { color: "#B980D0", border: "#6B3880", text: "#0B0F14", stripe: false, label: "Inotrope" },
     "Vasopressin":     { color: "#B980D0", border: "#6B3880", text: "#0B0F14", stripe: false, label: "Vasopressor" },
 
-    // 6. Hypotensives / Vasodilators / Beta & Ca Blockers — Violet/White Diagonal Stripes + Black Text
+    // 6. Hypotensives / Vasodilators / Beta & Ca Blockers - Violet/White Diagonal Stripes + Black Text
     "Esmolol":         { color: "#B980D0", border: "#6B3880", text: "#0B0F14", stripe: true,  label: "Beta Blocker" },
     "Metoprolol":      { color: "#B980D0", border: "#6B3880", text: "#0B0F14", stripe: true,  label: "Beta Blocker" },
     "Labetalol":       { color: "#B980D0", border: "#6B3880", text: "#0B0F14", stripe: true,  label: "Alpha/Beta Blocker" },
@@ -593,20 +593,20 @@ var ISO_DRUG_STYLES = {
     "Nitroglycerin":   { color: "#B980D0", border: "#6B3880", text: "#0B0F14", stripe: true,  label: "Vasodilator" },
     "Milrinone":       { color: "#B980D0", border: "#6B3880", text: "#0B0F14", stripe: true,  label: "Inodilator" },
 
-    // 7. Anticholinergics — ISO Green (#6ECEB2) + Black Text
+    // 7. Anticholinergics - ISO Green (#6ECEB2) + Black Text
     "Atropine":        { color: "#6ECEB2", border: "#2B7A63", text: "#0B0F14", stripe: false, label: "Anticholinergic" },
     "Glycopyrrolate":  { color: "#6ECEB2", border: "#2B7A63", text: "#0B0F14", stripe: false, label: "Anticholinergic" },
 
-    // 8. Local Anesthetics — ISO Grey (#B2B4B2) + Black Text
+    // 8. Local Anesthetics - ISO Grey (#B2B4B2) + Black Text
     "Lidocaine":       { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Local Anesthetic" },
 
-    // 9. Antiemetics — ISO Salmon (#F4A27E) + Black Text
+    // 9. Antiemetics - ISO Salmon (#F4A27E) + Black Text
     "Ondansetron":     { color: "#F4A27E", border: "#A35432", text: "#0B0F14", stripe: false, label: "Antiemetic" },
 
-    // 10. Anticoagulant Reversal — Diagonal Stripes + Black Text
+    // 10. Anticoagulant Reversal - Diagonal Stripes + Black Text
     "Protamine":       { color: "#64748B", border: "#334155", text: "#0B0F14", stripe: true,  label: "Heparin Reversal" },
 
-    // 11. Miscellaneous Agents — ISO White (#F1F5F9) + Black Text & Dark Outline
+    // 11. Miscellaneous Agents - ISO White (#F1F5F9) + Black Text & Dark Outline
     "Adenosine":       { color: "#F1F5F9", border: "#334155", text: "#0B0F14", stripe: false, label: "Antiarrhythmic" },
     "Amiodarone":      { color: "#F1F5F9", border: "#334155", text: "#0B0F14", stripe: false, label: "Antiarrhythmic" },
     "Heparin":         { color: "#F1F5F9", border: "#334155", text: "#0B0F14", stripe: false, label: "Anticoagulant" },

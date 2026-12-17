@@ -1,8 +1,8 @@
 "use strict";
 
-// ============================================================================
+
 // COMPLICATION CATALOG FOR CAREER MODE & DYNAMIC CRISIS DIRECTOR
-// ============================================================================
+
 
 function CcDrugCe(name) {
     try {
@@ -44,7 +44,7 @@ function CcRestoreState(inst) {
 }
 
 var ComplicationCatalog = [
-    // ==================== REACTIVE / IATROGENIC COMPLICATIONS ====================
+    // REACTIVE / IATROGENIC COMPLICATIONS
     {
         id: "C11_cefazolin_anaph",
         name: "Cefazolin Anaphylaxis",
@@ -545,7 +545,7 @@ var ComplicationCatalog = [
         fixSummary: "Head tilt / jaw thrust, CPAP with 100% O2, deepen briefly with Propofol or give low-dose Succinylcholine."
     },
 
-    // ==================== SCHEDULED CASE COMPLICATIONS ====================
+    // SCHEDULED CASE COMPLICATIONS
     {
         id: "C17_mh_volatile",
         name: "Malignant Hyperthermia (Volatile-Triggered)",

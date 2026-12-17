@@ -1,8 +1,8 @@
 "use strict";
 
-// ============================================================================
-// 1. GLOBAL REGISTRIES & STATIC REFERENCE TABLES
-// ============================================================================
+
+// 1. GLOBAL REGISTRIES + STATIC REFERENCE TABLES
+
 
 var CaseData = [];
 var DrugInfo = { Drugs: [] };
@@ -101,7 +101,7 @@ var StateDefault = {
     temperature: 36.9
 };
 
-// Monitor geometry & runtime configuration constants
+// Monitor geometry + runtime configuration constants
 var HemoX0 = 3;
 var SweepWidth = 315;
 var TimeoutInterval = 10;
@@ -118,9 +118,9 @@ var SpO2Baseline = 250, SpO2Limit1 = 188, SpO2Limit2 = 263;
 
 var CoHt = [], CprHt = [], ZapHt = [];
 
-// ============================================================================
-// 2. UNIFIED SIMULATION STATE TREE & DETERMINISTIC RESET FACTORY
-// ============================================================================
+
+// 2. UNIFIED SIMULATION STATE TREE + DETERMINISTIC RESET FACTORY
+
 
 function createDefaultSimState() {
     return {
@@ -337,7 +337,9 @@ function createDefaultSimState() {
             connectedThisCaseFlag: false,
             insertedArtLineFlag: false,
             insertedCvpFlag: false,
-            insertedPaCathFlag: false
+            insertedPaCathFlag: false,
+            ecgArrCode: "",
+            ecgArrPrio: ""
         },
         ui: {
             scroll: null,
@@ -427,9 +429,9 @@ function resetSimState(options) {
     return SimState;
 }
 
-// ============================================================================
+
 // 3. BACKWARD-COMPATIBLE GLOBAL ALIASES (ZERO-BREAKAGE BRIDGE)
-// ============================================================================
+
 
 (function bindLegacyGlobals() {
     var globalRoot = typeof window !== "undefined"
@@ -437,12 +439,12 @@ function resetSimState(options) {
         : (typeof globalThis !== "undefined" ? globalThis : self);
 
     var aliases = [
-        // Canvas & UI handles
+        // Canvas + UI handles
         ["HemoContext", ["canvas", "hemoContext"]],
         ["RespContext", ["canvas", "respContext"]],
         ["MyScroll", ["ui", "scroll"]],
 
-        // Case & loop state
+        // Case + loop state
         ["CurrentCase", ["case", "currentCase"]],
         ["CurrentCaseIndex", ["case", "currentCaseIndex"]],
         ["CurrentState", ["case", "currentState"]],
@@ -460,7 +462,7 @@ function resetSimState(options) {
         ["CaseLogStr1", ["ui", "caseLogStr1"]],
         ["CaseLogStr2", ["ui", "caseLogStr2"]],
 
-        // Monitor & waveform sweep state
+        // Monitor + waveform sweep state
         ["CurrentHemoWave", ["monitor", "currentHemoWave"]],
         ["NextHemoWave", ["monitor", "nextHemoWave"]],
         ["CurrentRespWave", ["monitor", "currentRespWave"]],
@@ -493,7 +495,7 @@ function resetSimState(options) {
         ["NbpD", ["monitor", "nbpD"]],
         ["NbpM", ["monitor", "nbpM"]],
 
-        // Physiology & PD (Pdd*)
+        // Physiology + PD (Pdd*)
         ["PddAddedBicarb", ["abg", "addedBicarb"]],
         ["PddDeltaGlucose", ["abg", "deltaGlucose"]],
         ["PddDeltaPot", ["abg", "deltaPot"]],
@@ -541,7 +543,7 @@ function resetSimState(options) {
         ["PddTuo", ["fluids", "totalUo"]],
         ["PddTebl", ["fluids", "totalEbl"]],
 
-        // Respiratory, Gas & ABG (Prp*)
+        // Respiratory, Gas + ABG (Prp*)
         ["PrpGlucose", ["abg", "glucose"]],
         ["PrpTemperature", ["hemo", "temperature"]],
         ["PrpHct", ["abg", "hct"]],
@@ -588,7 +590,7 @@ function resetSimState(options) {
         ["PrpTotalFlow", ["vent", "totalFlow"]],
         ["PrpTubeStatusStr", ["airway", "tubeStatusStr"]],
 
-        // User inputs & flags (User*)
+        // User inputs + flags (User*)
         ["UserNbpInterval", ["monitor", "nbpInterval"]],
         ["UserSoundFlag", ["ui", "soundFlag"]],
         ["UserVaporizerStr", ["vent", "vaporizerStr"]],

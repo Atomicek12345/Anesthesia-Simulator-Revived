@@ -10,9 +10,9 @@ var A500_O2_STEPS_N2O = [25, 26, 28, 30, 32, 34, 36, 38, 40, 45, 50, 55, 60, 65,
 
 var _a500CleanupFlush = null;
 
-// ============================================================================
+
 // 1. SIMSTATE PAUSE SNAPSHOT
-// ============================================================================
+
 
 function EnsurePauseState() {
     if (typeof SimState === "undefined" || !SimState || !SimState.ui) return null;
@@ -25,9 +25,9 @@ function EnsurePauseState() {
     return SimState.ui.pause;
 }
 
-// ============================================================================
-// 2. MENU, TAB & MACHINE CONTROL STATE HELPERS
-// ============================================================================
+
+// 2. MENU, TAB + MACHINE CONTROL STATE HELPERS
+
 
 function SetBtnEnabled(id, enabled) {
     var el = $(id);
@@ -112,9 +112,9 @@ function EnableSideMenu() {
     SetWorkflowTabsDisabled(false, false);
 }
 
-// ============================================================================
-// 3. MONITOR NBP & AUDIO CONTROLS
-// ============================================================================
+
+// 3. MONITOR NBP + AUDIO CONTROLS
+
 
 function GoNbp() {
     if ($("txtM")) $("txtM").innerHTML = "";
@@ -160,9 +160,9 @@ function PlaySound() {
     SyncToneUiLabels();
 }
 
-// ============================================================================
-// 4. DRÄGER PERSEUS A500 ELECTRONIC GAS MIXER & VIRTUAL FLOWMETERS
-// ============================================================================
+
+// 4. DRAGER PERSEUS A500 ELECTRONIC GAS MIXER + VIRTUAL FLOWMETERS
+
 
 function InjectA500MixerStyles() {
     if ($("a500MixerStyles")) return;
@@ -536,9 +536,9 @@ function RefreshBobbin() {
     RefreshVirtualFlowmeters();
 }
 
-// ============================================================================
+
 // 5. DARK-MODE ISO-26825 VAPORIZER CANISTER RENDERER
-// ============================================================================
+
 
 var VAPORIZER_CODES = {
     Desflurane: "DSF",
@@ -668,9 +668,9 @@ function SetVaporizerValues() {
     }
 }
 
-// ============================================================================
-// 6. NON-DESTRUCTIVE SIMULATION PAUSE & RESUME OVERLAY
-// ============================================================================
+
+// 6. NON-DESTRUCTIVE SIMULATION PAUSE + RESUME OVERLAY
+
 
 function SuspendSimulation(msg, logNote) {
     if (!UserCaseRunning) return;

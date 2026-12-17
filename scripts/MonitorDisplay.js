@@ -1,8 +1,8 @@
 "use strict";
 
-// ============================================================================
-// 1. SIMSTATE MONITOR CACHE & LEGACY BRIDGE
-// ============================================================================
+
+// 1. SIMSTATE MONITOR CACHE + LEGACY BRIDGE
+
 
 function EnsureMonitorDisplayState() {
     if (typeof SimState === "undefined" || !SimState || !SimState.monitor) return null;
@@ -46,9 +46,9 @@ function EnsureMonitorDisplayState() {
     }
 })();
 
-// ============================================================================
+
 // 2. STATIC WAVEFORM LUT INITIALIZATION
-// ============================================================================
+
 
 function InitializeHemoWaveforms() {
     ZapHt = [];
@@ -71,7 +71,7 @@ function InitializeHemoWaveforms() {
             CoHt.push(0);
         } else {
             var tau = (i - 58) / 56;
-            CoHt.push(Math.round(-25 * tau * tau * Math.exp(2 * (1 - tau))));
+            CoHt.push(-25 * tau * tau * Math.exp(2 * (1 - tau)));
         }
     }
 }
@@ -84,9 +84,9 @@ function MakeTimeStr() {
     return (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss;
 }
 
-// ============================================================================
-// 3. NUMERIC MONITOR & HEADER REFRESH
-// ============================================================================
+
+// 3. NUMERIC MONITOR + HEADER REFRESH
+
 
 function IsBreathDataValid() {
     return !(UserConnectedFlag && SimState && SimState.resp && SimState.resp.agmExpiredValid === false);
@@ -180,7 +180,19 @@ function UpdateNumberDisplay() {
         }
     }
 
-    if (forceAll || PddHr < 15) {
+    var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
+    var arr = (typeof DynamicArrhythmia !== "undefined" && DynamicArrhythmia) ? DynamicArrhythmia : null;
+    var curRhythm = CurrentState.rhythm || "Sinus1";
+    var isPea = Boolean(hemo && hemo.peaActive && !hemo.dead);
+    var isPulselessVt = Boolean(hemo && hemo.pulselessVtach && curRhythm === "Vtach3" && !hemo.dead);
+    var isDead = Boolean(hemo && hemo.dead);
+    var isPauseWindow = Boolean(!isDead && ((arr && arr.pauseActive) || (hemo && hemo.adenosinePauseSec > 0 && hemo.adenosinePauseSec < 4.5)) && curRhythm !== "Asystole1" && curRhythm !== "Vfib2");
+
+    if (isDead || curRhythm === "Asystole1" || curRhythm === "Vfib2") {
+        $("txtHr").innerHTML = "0";
+    } else if (isPauseWindow) {
+        $("txtHr").innerHTML = "---";
+    } else if (forceAll || PddHr < 15) {
         $("txtHr").innerHTML = PddHr.toFixed(0);
     }
     if (forceAll || CaseTimeInSec >= MonNextStTime) {
@@ -216,7 +228,7 @@ function UpdateNumberDisplay() {
                 NbpD = Math.round(PddAbpD + (4 * Math.random() - 2));
                 NbpM = Math.max(0, Math.round(PddAbpM + (4 * Math.random() - 2)));
                 NbpD = Math.max(0, Math.min(NbpD, NbpS));
-                if (NbpS < 30) {
+                if (isDead || ((isPea || isPulselessVt) && !UserDoingCprFlag) || NbpS < 28 || (NbpS - NbpD) < 5) {
                     $("txtS-D").innerHTML = "====";
                     $("txtM").innerHTML = "";
                 } else {
@@ -231,12 +243,36 @@ function UpdateNumberDisplay() {
         $("txtS-D").show();
         $("txtM").show();
         $("txtMin").show();
+    } else if (UserMonitorDisplayStr == "abp") {
+        var abpAl = (typeof SimState !== "undefined" && SimState) ? SimState.alarms : null;
+        var abpConfirmed = Boolean(abpAl && abpAl.abpNoPulseConfirmed);
+        var abpRawNoPulse = Boolean(
+            !UserDoingCprFlag && (
+                isPea ||
+                isPulselessVt ||
+                curRhythm === "Asystole1" ||
+                curRhythm === "Vfib2" ||
+                PddAbpM < 25 ||
+                (PddAbpS - PddAbpD) < 5
+            )
+        );
+        if (isDead || (abpRawNoPulse && abpConfirmed)) {
+            $("txtS-D").innerHTML = "---/---";
+            $("txtM").innerHTML = "---";
+        }
     }
 
     if (forceAll || CaseTimeInSec >= MonNextSpo2Time) {
         var rhythm = CurrentState.rhythm || "Sinus1";
-        var isArrest = (rhythm === "Asystole1" || rhythm === "Vfib2" || PddHr < 11);
-        if (isArrest && UserDoingCprFlag) {
+        var isArrest = (isDead || isPea || isPulselessVt || rhythm === "Asystole1" || rhythm === "Vfib2" || PddHr < 11);
+        var spAl = (typeof SimState !== "undefined" && SimState) ? SimState.alarms : null;
+        var spo2Confirmed = Boolean(spAl && spAl.spo2NoPerfConfirmed);
+        var spo2Empty = (!$("txtSpo2Sat") || $("txtSpo2Sat").textContent.trim() === "");
+        if (isDead) {
+            $("txtSpo2Sat").innerHTML = "---";
+            $("txtSpo2Hr").innerHTML = "Rate ---";
+            $("txtSpo2signal").innerHTML = "";
+        } else if (isArrest && UserDoingCprFlag) {
             $("txtSpo2Sat").innerHTML = PrpSpO2.toFixed(0);
             $("txtSpo2Hr").innerHTML = "Rate 100";
             $("txtSpo2signal").innerHTML = "*";
@@ -244,10 +280,10 @@ function UpdateNumberDisplay() {
             $("txtSpo2Sat").innerHTML = PrpSpO2.toFixed(0);
             $("txtSpo2Hr").innerHTML = "Rate " + PddSpRate.toFixed(0);
             $("txtSpo2signal").innerHTML = "*".repeat(Math.max(1, Math.min(3, CurrentState.spSignal)));
-        } else {
+        } else if (spo2Confirmed || spo2Empty) {
             $("txtSpo2Sat").innerHTML = "---";
             $("txtSpo2Hr").innerHTML = "Rate ---";
-            $("txtSpo2signal").innerHTML = "---";
+            $("txtSpo2signal").innerHTML = "";
         }
         MonNextSpo2Time = CaseTimeInSec + 2 + Math.floor(Math.random() * 2);
     }
@@ -276,9 +312,9 @@ function UpdateNumberDisplay() {
     }
 }
 
-// ============================================================================
-// 4. CANVAS SCALING, SCROLLING & CUSTOM SELECT WIDGETS
-// ============================================================================
+
+// 4. CANVAS SCALING, SCROLLING + CUSTOM SELECT WIDGETS
+
 
 function MakeSharpContext(id) {
     var c = $(id);
@@ -488,9 +524,9 @@ function InitCustomSelects() {
     window.addEventListener("resize", closePopup);
 }
 
-// ============================================================================
-// 5. BOOTSTRAP & WORKSTATION EVENT WIRING
-// ============================================================================
+
+// 5. BOOTSTRAP + WORKSTATION EVENT WIRING
+
 
 function CloseOverflowMenu() {
     var m = $("divOverflowMenu");
@@ -588,7 +624,7 @@ function BootAnesthSim() {
         }
     });
 
-    // Quick Dock View Log & Bag button
+    // Quick Dock View Log + Bag button
     if ($("btnDockViewLog")) {
         $("btnDockViewLog").observe("click", function () {
             if (!UserCaseRunning) return;
@@ -610,7 +646,7 @@ function BootAnesthSim() {
         });
     }
 
-    // Monitor & Gas Controls
+    // Monitor + Gas Controls
     $("btnGo").observe("click", GoNbp);
     $("selNbpInterval").observe("change", SetNbpInterval);
     UserNbpInterval = parseFloat($("selNbpInterval").value) || 0;

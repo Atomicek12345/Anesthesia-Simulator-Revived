@@ -1,8 +1,6 @@
 "use strict";
 
-// ============================================================================
 // 1. DOM & CONTROL BUILDERS
-// ============================================================================
 
 function uiEl(tag, opts, children) {
     var node = document.createElement(tag);
@@ -100,9 +98,7 @@ function GetPedsScale() {
     return 1;
 }
 
-// ============================================================================
 // 2. WORKSPACE TAB & OVERLAY ROUTER
-// ============================================================================
 
 function SyncWorkflowTabStyles() {
     var active = (SimState && SimState.ui) ? SimState.ui.activeTab : "airway";
@@ -251,9 +247,7 @@ function ShowCaseHelpScreen() { OpenOverlay("help"); }
 function ClickBtnNewCase() { OpenOverlay("newcase"); }
 function ShowDebriefOverlay() { OpenOverlay("debrief"); }
 
-// ============================================================================
 // 3. TAB 1: AIRWAY & VENT (2-Column Unified Layout + Canvas Views)
-// ============================================================================
 
 function GetAirwayTofAssessment() {
     if (typeof PddNmb !== "number" || PddNmb <= 0.12) {
@@ -925,9 +919,7 @@ function ClickBtnLaryngoscopy() {
     ]);
 }
 
-// ============================================================================
 // 4. VENTILATOR CONTROLS INSIDE TAB 1
-// ============================================================================
 
 function RenderVentControls() {
     var modeBar = $("divBreathModeBar");
@@ -1189,9 +1181,7 @@ function SetBagAndVent() {
     RefreshAirwayStatusText();
 }
 
-// ============================================================================
 // 5. TAB 2: DRUGS & IVs (ISO 26825 + Always-Visible Infusions + IVs/I&O)
-// ============================================================================
 
 function GetPreparedDrugState() {
     if (typeof SimState !== "undefined" && SimState && SimState.drugs) {
@@ -1511,7 +1501,6 @@ function ShowDrugsAndIvsTab() {
         uiEl("div", { id: "drugInfusionsScroller", cls: "desktopScroll" })
     ]);
 
-    // Fluids & I/O Split
     var peds = GetPedsScale();
     var rateOpts = [], bolusOpts = [];
     for (var r = 0; r < 20; r++) {
@@ -1744,6 +1733,7 @@ function ApplyDrugBolusImmediateEffects(d, bAmt) {
 }
 
 function ClickBtnConfirmDrugOrder() {
+    if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0)) return;
     var prep = GetPreparedDrugState();
     var bAmt = parseFloat($("selDrugBolus").value) || 0;
     $("selDrugBolus").value = 0;
@@ -1929,9 +1919,7 @@ function FilterDrugList(text, keepClosed) {
     dd.style.display = "block";
 }
 
-// ============================================================================
 // 6. TAB 3: CHART & LABS (5 Sub-Pills: PreOp, Exam & Temp, Labs, Log, Trend)
-// ============================================================================
 
 function ShowChartTab(subTab) {
     ResetCenterScreen();
@@ -2131,9 +2119,7 @@ function RenderChartTrend(body) {
     }, 0);
 }
 
-// ============================================================================
 // 7. TAB 4: OR & SETUP (Surgeon + Invasive Monitors + Nerve Stimulator)
-// ============================================================================
 
 function SetSurgeonMode(mode) {
     UserSurgeonModeStr = mode;
@@ -2313,39 +2299,66 @@ function DisplayTetanus() {
     CaseLogStr2 += MakeTimeStr() + "  Tetanus: " + res + "\n";
 }
 
-// ============================================================================
 // 8. NON-DESTRUCTIVE OVERLAYS (CRISIS, HELP, DRUG INFO, LOGBOOK, DEBRIEF)
-// ============================================================================
 
 function RenderResusOverlay(layer) {
     layer.appendChild(BuildOverlayHeader("CRISIS - Resuscitation & Defibrillator"));
+    var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
+    var rhythm = CurrentState ? (CurrentState.rhythm || "Sinus1") : "Sinus1";
+    var isDead = Boolean(hemo && hemo.dead);
+    var isPea = Boolean(hemo && hemo.peaActive && !isDead);
+    var isPulselessVt = Boolean(hemo && hemo.pulselessVtach && rhythm === "Vtach3" && !isDead);
+    var isArrest = (isDead || isPea || isPulselessVt || rhythm === "Asystole1" || rhythm === "Vfib2" || PddHr < 11);
+
+    if (isArrest) {
+        var alertTitle = isDead
+            ? ("PATIENT EXPIRED: " + (hemo.deathReason || "Irreversible hypoxic-ischemic arrest"))
+            : (isPea
+                ? ("CODE BLUE: Pulseless Electrical Activity (PEA)" + (hemo.arrestCause ? (" - " + hemo.arrestCause) : ""))
+                : (isPulselessVt
+                    ? ("CODE BLUE: Pulseless Ventricular Tachycardia" + (hemo && hemo.arrestCause ? (" - " + hemo.arrestCause) : ""))
+                    : (rhythm === "Vfib2"
+                        ? ("CODE BLUE: Ventricular Fibrillation" + (hemo && hemo.arrestCause ? (" - " + hemo.arrestCause) : ""))
+                        : ("CODE BLUE: Asystole" + (hemo && hemo.arrestCause ? (" - " + hemo.arrestCause) : "")))));
+        var alertSub = isDead
+            ? "Resuscitation efforts have failed due to prolonged irreversible organ injury."
+            : (UserDoingCprFlag
+                ? "CPR in progress - treat reversible cause, titrate Epinephrine, and defibrillate shockable rhythms."
+                : "NO PERFUSION - Start CPR immediately, administer Epinephrine, and reverse underlying cause!");
+        layer.appendChild(uiEl("div", { cls: "debrief-banner debrief-fail", style: { flexDirection: "column", alignItems: "flex-start", gap: "4px" } }, [
+            uiEl("strong", { text: alertTitle }),
+            uiEl("span", { text: alertSub, style: { fontSize: "12px", opacity: "0.92" } })
+        ]));
+    }
+
     var pMsg = uiEl("p", { id: "pResusMsg", text: "Called for help. Trained assistants have arrived." });
     if (!UserCalledForHelpFlag) pMsg.hide();
 
+    var canResus = !isDead && (!CurrentState || CurrentState.finalState === 0);
     var resusCard = uiEl("div", { id: "divResus1", cls: "ws-card" }, [
         uiEl("span", { cls: "ws-card-title", text: "ACLS / Resuscitation Team" }),
         uiEl("div", { cls: "resus-btn-row" }, [
-            uiBtn("btnCallForHelp", "Call For Help", !UserCalledForHelpFlag, function () {
+            uiBtn("btnCallForHelp", "Call For Help", canResus && !UserCalledForHelpFlag, function () {
                 SetBtnEnabled("btnCallForHelp", false);
                 $("pResusMsg").innerHTML = "Called for help. Assistants have arrived.";
                 $("pResusMsg").show();
                 CaseLogStr2 += MakeTimeStr() + "  Called for help.\n";
                 UserCalledForHelpFlag = true;
             }),
-            uiBtn("btnAspirateCvp", "Aspirate CVP", UserInsertedCvpFlag, function () {
+            uiBtn("btnAspirateCvp", "Aspirate CVP", canResus && UserInsertedCvpFlag, function () {
                 $("pResusMsg").innerHTML = CurrentState.aspirateCvpMsg;
                 $("pResusMsg").show();
                 CaseLogStr2 += MakeTimeStr() + "  " + CurrentState.aspirateCvpMsg + "\n";
                 UserAspiratedCvpFlag = true;
             }),
-            uiBtn("btnStartCpr", "Start CPR", !UserDoingCprFlag, function () {
+            uiBtn("btnStartCpr", "Start CPR", canResus && !UserDoingCprFlag, function () {
                 SetBtnEnabled("btnStartCpr", false); SetBtnEnabled("btnStopCpr", true);
                 CaseLogStr2 += MakeTimeStr() + "  Started CPR.\n";
                 UserDoingCprFlag = true; HemoCprCount = 1;
                 if (typeof RecordEvent === "function") RecordEvent("CPR", "event");
                 if (typeof RefreshQuickDock === "function") RefreshQuickDock();
             }),
-            uiBtn("btnStopCpr", "Stop CPR", UserDoingCprFlag, function () {
+            uiBtn("btnStopCpr", "Stop CPR", canResus && UserDoingCprFlag, function () {
                 SetBtnEnabled("btnStartCpr", true); SetBtnEnabled("btnStopCpr", false);
                 CaseLogStr2 += MakeTimeStr() + "  Stopped CPR.\n";
                 UserDoingCprFlag = false; HemoCprCount = 0;
@@ -2364,7 +2377,7 @@ function RenderResusOverlay(layer) {
             uiEl("span", { text: "Joules", style: { color: "#9aa4b2" } }),
             uiCheck("cbSync", "Synchronize (Cardiovert)", false, null)
         ]),
-        uiBtn("btnDischarge", "All Clear! Discharge Shock", true, function () {
+        uiBtn("btnDischarge", "All Clear! Discharge Shock", canResus, function () {
             UserDefibedEnergy = parseFloat($("selEnergy").value);
             UserSyncedFlag = $("cbSync").checked;
             CaseLogStr2 += MakeTimeStr() + "  " + (UserSyncedFlag ? "Sync:" : "Defib:") + UserDefibedEnergy + " Joules\n";
@@ -2486,8 +2499,14 @@ function RenderDebriefOverlay(layer) {
     layer.appendChild(BuildOverlayHeader("Post-Case Clinical Debriefing"));
 
     var fs = CurrentState ? CurrentState.finalState : 0;
+    var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
+    var isDead = Boolean(hemo && hemo.dead);
     var bannerCls = (fs === 1) ? "debrief-banner debrief-pass" : (fs === -1 ? "debrief-banner debrief-fail" : "debrief-banner debrief-inc");
-    var outcomeTitle = (fs === 1) ? "OUTCOME: PASS (STABLE RECOVERY)" : (fs === -1 ? "OUTCOME: CRITICAL FAILURE" : "CASE REVIEW (IN PROGRESS)");
+    var outcomeTitle = (fs === 1)
+        ? "OUTCOME: PASS (STABLE RECOVERY)"
+        : (fs === -1
+            ? (isDead ? ("OUTCOME: PATIENT EXPIRED - " + (hemo.deathReason || "Irreversible arrest")) : "OUTCOME: CRITICAL FAILURE")
+            : "CASE REVIEW (IN PROGRESS)");
     var scoreText = "Score: " + Score + " / " + (CurrentCase ? CurrentCase.possiblePoints : 1000);
 
     layer.appendChild(uiEl("div", { cls: bannerCls }, [
@@ -2502,6 +2521,9 @@ function RenderDebriefOverlay(layer) {
         bodyTxt = CurrentCase.debrief;
     } else if (CurrentCase) {
         bodyTxt = CurrentCase.debriefMsg || "";
+        if (isDead) {
+            bodyTxt = "CAUSE OF MORTALITY: " + (hemo.deathReason || "Irreversible hypoxic-ischemic cardiac arrest") + "\n\n" + bodyTxt;
+        }
     }
     if (typeof BuildCaseSummaryFooter === "function") {
         bodyTxt += "\n" + BuildCaseSummaryFooter();
@@ -2514,13 +2536,12 @@ function RenderDebriefOverlay(layer) {
     layer.appendChild(uiEl("div", { cls: "debrief-actions" }, [
         uiBtn(null, "AIMS Trend Chart", true, function () { SwitchWorkspaceTab("chart", "trend"); }),
         uiBtn(null, "Download Log", true, DownloadCaseLog),
+        uiBtn(null, "Retry Case", true, function () { CloseOverlay(); if (typeof SetCurrentCase === "function") SetCurrentCase(); }),
         uiBtn(null, "Case Library", true, ClickBtnStartNewCase)
     ]));
 }
 
-// ============================================================================
-// 9. ZONE 4 PERSISTENT QUICK-ACTION DOCK & ADJUSTABLE QUICK MEDS
-// ============================================================================
+// 9. PERSISTENT QUICK-ACTION DOCK & ADJUSTABLE QUICK MEDS
 
 var QUICK_MEDS_STORAGE_KEY = "anesthSimQuickMeds_v3";
 var QUICK_MED_AGE_GROUPS = [
@@ -2692,19 +2713,16 @@ function GetQuickSyringeSlots() {
 
     if (!isCustom && UserCaseRunning && CurrentState) {
         var rhythm = CurrentState.rhythm || "Sinus1";
-        var isArrest = (rhythm === "Asystole1" || rhythm === "Vfib2" || PddHr < 11 || UserDoingCprFlag);
+        var isPea = Boolean(typeof SimState !== "undefined" && SimState && SimState.hemo && (SimState.hemo.peaActive || SimState.hemo.pulselessVtach));
+        var isArrest = (isPea || rhythm === "Asystole1" || rhythm === "Vfib2" || rhythm === "Vtach3" || PddHr < 11 || UserDoingCprFlag);
         var isBrady = (!isArrest && PddHr >= 11 && PddHr < 40);
         var peds = info.pedsScale || 1;
         function sc(v) { return Math.round((v / peds) * 10000) / 10000; }
 
         if (isArrest) {
-            return [
-                { drug: "Epinephrine",   shortName: "Epi",     dose: sc(1000) },
-                { drug: "Sufentanil",    shortName: "Sufenta", dose: sc(2.5) },
-                { drug: "Amiodarone",    shortName: "Amio",    dose: sc(300) },
-                { drug: "Phenylephrine", shortName: "Phenyl",  dose: sc(100) },
-                { drug: "Ephedrine",     shortName: "Ephed",   dose: sc(5) }
-            ];
+            return GetAclsQuickMeds(info.key).map(function (s) {
+                return { drug: s.drug, shortName: GetQuickShortName(s.drug), dose: s.dose };
+            });
         }
         if (isBrady) {
             var base = cfg.groups[info.key] || GetDefaultQuickMeds(info.key);
@@ -3123,9 +3141,7 @@ function RenderQuickEditPopover(groupOverride) {
     host.appendChild(pop);
 }
 
-// ============================================================================
 // 10. CASE LIBRARY SPLASH & RESET WORKFLOW
-// ============================================================================
 
 function ClickBtnStartNewCase() {
     clearTimeout(MyTimeout);
