@@ -654,7 +654,7 @@ function BootAnesthSim() {
 
     $("btnPlaySound").observe("click", PlaySound);
     if ($("btnHeaderTone")) { $("btnHeaderTone").observe("click", PlaySound); }
-    if ($("btnAudioPause")) { $("btnAudioPause").observe("click", ToggleAlarmPause); }
+    if ($("btnAudioPause")) { $("btnAudioPause").observe("click", AcknowledgeAlarms); }
     SyncToneUiLabels();
 
     InitA500GasMixer();

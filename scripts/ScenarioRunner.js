@@ -190,7 +190,7 @@ function UpdateModernExam() {
     var isArrest = (isDead || isPea || isPulselessVt || rhythm === "Asystole1" || rhythm === "Vfib2" || PddHr < 11);
 
     if (isDead) {
-        CurrentState.mentalStatusMsg = "Patient expired — unresponsive, no spontaneous movement or respiration.";
+        CurrentState.mentalStatusMsg = "Patient expired - unresponsive, no spontaneous movement or respiration.";
         CurrentState.lidReflexMsg = "The lid reflex is absent.";
         CurrentState.pupilsMsg = "The pupils are fixed and dilated.";
         CurrentState.heartSoundsMsg = "Heart sounds are absent.";
@@ -267,7 +267,7 @@ function UpdateEhrHeader() {
 
     if (!UserCaseRunning || !CurrentCase) {
         if (titleEl) {
-            titleEl.textContent = "No Active Case — Select Scenario below";
+            titleEl.textContent = "No Active Case - Select Scenario below";
             titleEl.title = "";
         }
         if (phaseEl) {

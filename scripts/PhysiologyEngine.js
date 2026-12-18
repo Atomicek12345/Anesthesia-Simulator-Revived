@@ -121,6 +121,31 @@ function EnsurePhysState() {
     var gas = SimState.gas;
     if (!gas.modelState) gas.modelState = CreateDefaultGasModelState();
 
+    if (!resp.loops) {
+        resp.loops = {
+            livePts: [], lastCyclePts: [], historyCycles: [], refPts: null,
+            complianceScale: 1.0, resistanceFactor: 1.0, leakFraction: 0.0,
+            sputumAmount: 0, bronchospasmFactor: 0, fixedObstructionFactor: 0,
+            disconnected: false, paused: false, mode: "spontaneous", subMode: "VC-CMV",
+            pip: 0, peep: 0, tv: 0, rr: 0, ieFactor: 1.0, spontEffort: 0, lbm: 70
+        };
+    }
+    if (!SimState.neuro) {
+        SimState.neuro = {
+            eegIndex: 96, rawTargetIndex: 96, burstSuppressionPct: 0, spectralState: "awake",
+            emgArtifact: 0, cauteryArtifact: false, ketamineOffset: 0, n2oOpioidSparing: 0,
+            subjectDrift: 0, suppressionPhase: 0, eegWaveSamples: [], eegPhaseAccum: 0
+        };
+    }
+    if (!SimState.alarms) {
+        SimState.alarms = {
+            alarmVolume: 0.8, userLimits: null,
+            behavior: { validationDelaySec: 2, escalatePersistent: true, neonatalO2Warn: null, xMacWarn: true, stAlarmEnabled: true },
+            conditionStartMs: {}, ackedKeys: {}, lastAckAtSec: -1, lastAckPrioRank: 0,
+            lastAckKeys: [], prevActiveMap: {}, alarmHistory: [], ventActiveEver: false, agentActiveEver: false
+        };
+    }
+
     if (SimState.case) {
         if (!Array.isArray(SimState.case.triggeredComplications)) SimState.case.triggeredComplications = [];
         if (!Array.isArray(SimState.case.exposedAllergens))       SimState.case.exposedAllergens = [];
@@ -316,6 +341,14 @@ function EnsureDrugIndexCache() {
         Magnesium:       SafeDrugIndex("Magnesium"),
         Ketamine:        SafeDrugIndex("Ketamine"),
         Dexmedetomidine: SafeDrugIndex("Dexmedetomidine"),
+        Propofol:        SafeDrugIndex("Propofol"),
+        Etomidate:       SafeDrugIndex("Etomidate"),
+        Midazolam:       SafeDrugIndex("Midazolam"),
+        Fentanyl:        SafeDrugIndex("Fentanyl"),
+        Remifentanil:    SafeDrugIndex("Remifentanil"),
+        Sufentanil:      SafeDrugIndex("Sufentanil"),
+        Morphine:        SafeDrugIndex("Morphine"),
+        Hydromorphone:   SafeDrugIndex("Hydromorphone"),
         Succinylcholine: SafeDrugIndex("Succinylcholine"),
         Diphenhydramine: SafeDrugIndex("Diphenhydramine"),
         Hydrocortisone:  SafeDrugIndex("Hydrocortisone"),
@@ -409,6 +442,28 @@ function InitPhysiologyEngine() {
     SimState.hemo.cprPerfFactor = 0.0;
     SimState.hemo.postRoscGraceSec = 0;
     SimState.gas.modelState = CreateDefaultGasModelState();
+
+    SimState.resp.loops = {
+        livePts: [], lastCyclePts: [], historyCycles: [], refPts: null,
+        complianceScale: 1.0, resistanceFactor: 1.0, leakFraction: 0.0,
+        sputumAmount: 0, bronchospasmFactor: 0, fixedObstructionFactor: 0,
+        disconnected: false, paused: false, mode: "spontaneous", subMode: "VC-CMV",
+        pip: 0, peep: 0, tv: 0, rr: 0, ieFactor: 1.0, spontEffort: 0, lbm: 70
+    };
+    SimState.neuro = {
+        eegIndex: 96,
+        rawTargetIndex: 96,
+        burstSuppressionPct: 0,
+        spectralState: "awake",
+        emgArtifact: 0,
+        cauteryArtifact: false,
+        ketamineOffset: 0,
+        n2oOpioidSparing: 0,
+        subjectDrift: (Math.random() - 0.5) * 6.0,
+        suppressionPhase: 0,
+        eegWaveSamples: [],
+        eegPhaseAccum: 0
+    };
 
     if (SimState.case) {
         SimState.case.triggeredComplications = [];
@@ -619,7 +674,7 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
                 if (UserSyncedFlag) {
                     if (typeof CaseLogStr2 === "string") CaseLogStr2 += "Synchronized shock failed: no QRS detected in VFib.\n";
                 } else if (energy < minUnsyncJ) {
-                    if (typeof CaseLogStr2 === "string") CaseLogStr2 += "Insufficient shock energy (" + energy + " J) for VFib — use >= " + minUnsyncJ + " J.\n";
+                    if (typeof CaseLogStr2 === "string") CaseLogStr2 += "Insufficient shock energy (" + energy + " J) for VFib - use >= " + minUnsyncJ + " J.\n";
                 } else {
                     var vfConvertOk = !coldLock && ((netDrive < 1.35) || (antiArrLoad >= 0.45 && netDrive < 2.35));
                     if (vfConvertOk) {
@@ -649,7 +704,7 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
             } else if (r === "Vtach3") {
                 var reqJ = UserSyncedFlag ? minCardioJ : minUnsyncJ;
                 if (energy < reqJ) {
-                    if (typeof CaseLogStr2 === "string") CaseLogStr2 += "Insufficient shock energy (" + energy + " J) for VTach — use >= " + reqJ + " J.\n";
+                    if (typeof CaseLogStr2 === "string") CaseLogStr2 += "Insufficient shock energy (" + energy + " J) for VTach - use >= " + reqJ + " J.\n";
                 } else {
                     var vtConvertOk = !coldLock && ((netDrive < 1.55) || (antiArrLoad >= 0.35 && netDrive < 2.55));
                     if (vtConvertOk) {
@@ -679,7 +734,7 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
                 }
             } else if (r === "Asystole1" || (hemo.peaActive && r !== "SVT")) {
                 if (typeof CaseLogStr2 === "string") {
-                    CaseLogStr2 += "Non-shockable rhythm (" + (r === "Asystole1" ? "Asystole" : "PEA") + "): shock not indicated — continue CPR and treat cause.\n";
+                    CaseLogStr2 += "Non-shockable rhythm (" + (r === "Asystole1" ? "Asystole" : "PEA") + "): shock not indicated - continue CPR and treat cause.\n";
                 }
             } else if (r === "SVT") {
                 var reqSvtJ = UserSyncedFlag ? minCardioJ : minUnsyncJ;
@@ -944,6 +999,7 @@ function StepPhysiologyDrugs(dt) {
         PddHr = 0; PddSpRate = 0;
         PddAbpS = 0; PddAbpD = 0; PddAbpM = 0; PddCo = 0;
         UserDoingCprFlag = false;
+        StepPhysiologyNeuro(dt, true);
         return;
     }
 
@@ -1432,7 +1488,7 @@ function StepPhysiologyDrugs(dt) {
             : (gluNow < 30 ? "Hypoglycemic PEA Arrest" : "Profound Shock PEA Arrest")))));
         RecordComplication("PEA Cardiac Arrest");
         if (typeof CaseLogStr2 === "string") {
-            CaseLogStr2 += MakeTimeStrSafe() + "  CODE BLUE: Pulseless Electrical Activity (PEA) — " + hemo.arrestCause + "! Start CPR, give Epinephrine, and treat cause!\n";
+            CaseLogStr2 += MakeTimeStrSafe() + "  CODE BLUE: Pulseless Electrical Activity (PEA) - " + hemo.arrestCause + "! Start CPR, give Epinephrine, and treat cause!\n";
         }
     }
 
@@ -1714,6 +1770,133 @@ function StepPhysiologyDrugs(dt) {
     if (hemo.organDebt >= 100 && CurrentState.finalState === 0) {
         TriggerPermanentDeath(activeCause || "Irreversible hypoxic-ischemic cardiac arrest");
     }
+
+    StepPhysiologyNeuro(dt, false);
+}
+
+function StepPhysiologyNeuro(dt, hemoDead) {
+    if (!SimState || !SimState.neuro || !CurrentState) return;
+    var neuro = SimState.neuro;
+    var hemo = SimState.hemo || {};
+    var spo2Now = (typeof PrpSpO2 === "number" && isFinite(PrpSpO2)) ? PrpSpO2 : 98;
+    var tempNow = (typeof PrpTemperature === "number" && isFinite(PrpTemperature)) ? PrpTemperature : 36.9;
+    var gluNow = (typeof PrpGlucose === "number" && isFinite(PrpGlucose)) ? PrpGlucose : 100;
+    var mapNow = (typeof PddAbpM === "number" && isFinite(PddAbpM)) ? PddAbpM : 80;
+    var isArrest = Boolean(hemoDead || hemo.peaActive || hemo.pulselessVtach || CurrentState.rhythm === "Asystole1" || CurrentState.rhythm === "Vfib2" || PddHr < 11);
+
+    // Volatile MAC sparing for N2O (N2O deepens clinical anesthesia more than it drops frontal EEG index)
+    var gs = (typeof GasState !== "undefined" && GasState) ? GasState : {};
+    var n2oAlv = gs.alvN2O || 0;
+    var n2oVrg = (gs.vrg && gs.vrg.N2O) ? gs.vrg.N2O : 0;
+    var brainN2OMac = (0.4 * n2oAlv + 0.6 * n2oVrg) / 105.0;
+    var volMac = Math.max(0, (typeof PrpMac === "number" && isFinite(PrpMac)) ? PrpMac : 0);
+    var volatileEegMac = Math.max(0, volMac - brainN2OMac * 0.72);
+
+    var propCe = GetDrugCe(CachedDrugIdx.Propofol);
+    var etomCe = GetDrugCe(CachedDrugIdx.Etomidate);
+    var midCe  = GetDrugCe(CachedDrugIdx.Midazolam);
+    var dexCe  = GetDrugCe(CachedDrugIdx.Dexmedetomidine);
+    var ketCe  = GetDrugCe(CachedDrugIdx.Ketamine);
+    var opiCe  = GetDrugCe(CachedDrugIdx.Fentanyl) +
+                 1.2 * GetDrugCe(CachedDrugIdx.Remifentanil) +
+                 GetDrugCe(CachedDrugIdx.Sufentanil) +
+                 0.45 * GetDrugCe(CachedDrugIdx.Morphine) +
+                 0.45 * GetDrugCe(CachedDrugIdx.Hydromorphone);
+
+    // True cortical hypnotic load (excludes Ketamine paradoxical beta drive & most N2O)
+    var hypLoad = volatileEegMac * 0.95 + propCe * 0.78 + etomCe * 0.80 + midCe * 0.36 + dexCe * 0.28;
+    if (hypLoad > 0.15 && opiCe > 0.1) {
+        hypLoad += Math.min(0.22, opiCe * 0.08);
+    }
+
+    var baseCort = 96.0;
+    if (hypLoad > 0.01) {
+        var hPow = Math.pow(hypLoad, 1.45);
+        baseCort = 96.0 - 88.0 * (hPow / (hPow + Math.pow(0.85, 1.45)));
+    }
+
+    // Cerebral perfusion / hypoxemia / hypothermia / hypoglycemia slowing
+    if (tempNow < 35.0) {
+        baseCort -= Math.min(20.0, (35.0 - tempNow) * 4.5);
+    }
+    if (spo2Now < 80) {
+        baseCort -= Math.min(26.0, (80 - spo2Now) * 0.85);
+    }
+    if (mapNow < 48 && !isArrest) {
+        baseCort -= Math.min(24.0, (48 - mapNow) * 0.85);
+    }
+    if (gluNow < 38) {
+        baseCort -= Math.min(24.0, (38 - gluNow) * 0.9);
+    }
+    if (isArrest) {
+        baseCort = UserDoingCprFlag ? Math.min(baseCort, 22.0) : Math.max(0, 6.0 - Math.min(6.0, (hemo.arrestSec || 0) * 0.25));
+    }
+    baseCort = Math.max(0, Math.min(98, baseCort));
+
+    // Real-world EEG confounders ("not foolproof IRL"):
+    // 1. Ketamine paradoxical fast-wave activation raises processed index
+    var ketOffset = (!isArrest && ketCe > 0.05) ? Math.min(28.0, ketCe * 15.5) : 0;
+
+    // 2. Frontalis EMG contamination when NMB is incomplete + nociception/light plane
+    var emgTarget = 0;
+    if (!isArrest && PddNmb < 0.48 && baseCort > 20) {
+        var nmbProtection = Math.max(0, 1.0 - PddNmb / 0.48);
+        var awakeOrNocicept = (UserSurgeonModeStr === "operating" ? 0.55 : 0.12) +
+                              (PrpLaryngospasm > 0.15 ? 0.45 : 0) +
+                              ((SimState.airway && SimState.airway.awakeStimSec > 0) ? 0.50 : 0);
+        if (baseCort > 70) awakeOrNocicept = Math.max(awakeOrNocicept, 0.35);
+        var analgesicBlunt = Math.max(0.25, 1.0 - Math.min(0.65, opiCe * 0.22));
+        emgTarget = Math.max(0, Math.min(1.0, nmbProtection * awakeOrNocicept * analgesicBlunt));
+    }
+    neuro.emgArtifact += DtAlpha(dt, 2.5) * (emgTarget - neuro.emgArtifact);
+    var emgOffset = neuro.emgArtifact * 14.0;
+
+    // 3. Electrocautery artifact contamination
+    var cauteryOn = Boolean(DynamicArrhythmia && DynamicArrhythmia.artfActive && DynamicArrhythmia.artfReason === "Electrocautery");
+    neuro.cauteryArtifact = cauteryOn;
+    var cauteryOffset = cauteryOn ? 11.0 : 0;
+
+    // 4. Burst Suppression Ratio (0-100%)
+    var srTarget = 0;
+    if (hemoDead) {
+        srTarget = 100;
+    } else if (isArrest) {
+        srTarget = UserDoingCprFlag ? 52 : Math.min(100, 45 + (hemo.arrestSec || 0) * 2.2);
+    } else {
+        if (hypLoad > 1.55) srTarget += Math.min(82, (hypLoad - 1.55) * 44);
+        if (tempNow < 33.8) srTarget += Math.min(40, (33.8 - tempNow) * 14);
+        if (mapNow < 40)    srTarget += Math.min(45, (40 - mapNow) * 1.8);
+        if (spo2Now < 70)   srTarget += Math.min(45, (70 - spo2Now) * 1.4);
+    }
+    srTarget = Math.max(0, Math.min(100, srTarget));
+    neuro.burstSuppressionPct += DtAlpha(dt, isArrest ? 3.5 : 8.5) * (srTarget - neuro.burstSuppressionPct);
+
+    // Suppression lowers true processed index toward 0-20
+    var srIdxCap = Math.max(0, 98 - neuro.burstSuppressionPct * 0.94);
+    var rawIdx = Math.min(srIdxCap, baseCort + ketOffset + emgOffset + cauteryOffset + (neuro.subjectDrift || 0));
+    if (hemoDead) rawIdx = 0;
+    rawIdx = Math.max(0, Math.min(99, rawIdx));
+    neuro.rawTargetIndex = rawIdx;
+    neuro.ketamineOffset = ketOffset;
+    neuro.n2oOpioidSparing = Math.max(0, brainN2OMac * 0.72 + Math.min(0.25, opiCe * 0.08));
+
+    // Real-world ~12-second signal processing lag behind rapid changes
+    neuro.eegIndex += DtAlpha(dt, hemoDead ? 3.0 : 11.5) * (rawIdx - neuro.eegIndex);
+    neuro.eegIndex = Math.max(0, Math.min(99, neuro.eegIndex));
+
+    if (neuro.burstSuppressionPct >= 92 || neuro.eegIndex <= 4) {
+        neuro.spectralState = "flatline";
+    } else if (neuro.burstSuppressionPct >= 10) {
+        neuro.spectralState = "suppression";
+    } else if (neuro.eegIndex < 35) {
+        neuro.spectralState = "deep";
+    } else if (neuro.eegIndex < 62) {
+        neuro.spectralState = "surgical";
+    } else if (neuro.eegIndex < 82) {
+        neuro.spectralState = "sedated";
+    } else {
+        neuro.spectralState = "awake";
+    }
 }
 
 
@@ -1877,7 +2060,7 @@ function StepPhysiologyResp(dt) {
         PrpLaryngospasm = Math.max(PrpLaryngospasm, Math.min(1.0, 0.75 * Math.min(1.35, airwayReact)));
         RecordComplication("Laryngospasm");
         if (typeof CaseLogStr2 === "string") {
-            CaseLogStr2 += "Patient gagged on oral airway as anesthesia lightened — airway expelled / laryngospasm!\n";
+            CaseLogStr2 += "Patient gagged on oral airway as anesthesia lightened - airway expelled / laryngospasm!\n";
         }
     }
 
@@ -2110,7 +2293,7 @@ function StepPhysiologyResp(dt) {
         PrpBaroStrain = 0;
         if (PrePneumoBreathMsg) { CurrentState.breathSoundsMsg = PrePneumoBreathMsg; }
         if (typeof CaseLogStr2 === "string") {
-            CaseLogStr2 += "Chest tube decompressed tension pneumothorax — hemodynamics and oxygenation recovering.\n";
+            CaseLogStr2 += "Chest tube decompressed tension pneumothorax - hemodynamics and oxygenation recovering.\n";
         }
     }
 
@@ -2507,6 +2690,57 @@ function StepPhysiologyResp(dt) {
         PrpMonTv = respState.latchedMonTv !== undefined ? respState.latchedMonTv : PrpMonTv;
         PrpMonPip = respState.latchedMonPip !== undefined ? respState.latchedMonPip : PrpMonPip;
         PrpMonPeep = respState.latchedMonPeep !== undefined ? respState.latchedMonPeep : PrpMonPeep;
+    }
+
+    // Update Spirometry Loop Mechanics for P-V and F-V synthesis
+    if (respState && respState.loops) {
+        var lp = respState.loops;
+        var normPipRef = Math.max(12, CurrentState.contPip || 16);
+        var compScale = normPipRef / Math.max(12, effectiveContPip);
+        if (PrpPneumothorax) compScale *= 0.48;
+        if (PrpTubeStatusStr === "tubeInRightMainstem") compScale *= 0.62;
+        lp.complianceScale = Math.max(0.22, Math.min(1.35, compScale));
+
+        var resFac = 1.0;
+        if (CurrentState.airwayStr === "restricted") resFac += 1.35 * (1.0 - 0.65 * bronchoLvl);
+        if (anaphExtraPip > 1) resFac += (anaphExtraPip / 14.0) * 1.1;
+        resFac += sputumLvl * 0.48;
+        resFac += PrpLaryngospasm * 1.45;
+        resFac += (1.0 - upperPatency) * 1.1;
+        lp.resistanceFactor = Math.max(0.85, Math.min(4.2, resFac));
+
+        var leak = 0.0;
+        var lmaLim = CurrentCase.lmaSealPressure || 24;
+        if (PrpTubeStatusStr === "tubeAboveCords" || PrpTubeStatusStr === "tubeInEsophagus") {
+            leak = 0.65;
+        } else if (UserAirwayStr === "lma") {
+            if (PrpMonPip > lmaLim) {
+                leak = Math.min(0.65, (PrpMonPip - lmaLim) / Math.max(8, PrpMonPip));
+            } else if (PrpMonPip > lmaLim * 0.78) {
+                leak = 0.08;
+            }
+        } else if (UserAirwayStr === "mask" || UserAirwayStr === "none") {
+            leak = (UserBreathModeStr === "spontaneous") ? 0.04 : Math.min(0.45, 0.08 + Math.max(0, PrpMonPip - 14) * 0.018);
+        }
+        lp.leakFraction = Math.max(0, Math.min(0.70, leak));
+        lp.sputumAmount = sputumLvl;
+        var bronchospasmAmt = 0;
+        if (CurrentState.airwayStr === "restricted") bronchospasmAmt += 1.0 * (1.0 - 0.65 * bronchoLvl);
+        if (anaphExtraPip > 1) bronchospasmAmt += Math.min(1.4, anaphExtraPip / 10.0);
+        lp.bronchospasmFactor = Math.max(0, Math.min(2.0, bronchospasmAmt));
+        var fixedObsAmt = Math.max(0, PrpLaryngospasm * 1.2 + (1.0 - upperPatency) * 1.15 + (upperSupraglotticObstruct ? 0.55 : 0));
+        lp.fixedObstructionFactor = Math.max(0, Math.min(1.5, fixedObsAmt));
+        lp.disconnected = Boolean(!UserConnectedFlag || fault === "disconnect");
+        lp.paused = Boolean(UserVentPausedSec > 0);
+        lp.mode = UserBreathModeStr;
+        lp.subMode = UserVentSubMode || "VC-CMV";
+        lp.pip = PrpMonPip;
+        lp.peep = effPeep;
+        lp.tv = PrpMonTv;
+        lp.rr = PrpMonRr;
+        lp.ieFactor = ieFactor;
+        lp.spontEffort = PrpSpontEffort;
+        lp.lbm = lbm;
     }
 }
 

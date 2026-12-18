@@ -345,6 +345,9 @@ function StartWaveformLoop() {
             ApplyMonitorChannelGeometry();
         }
 
+        StepEegSynth(dt);
+        RenderEegCanvas();
+
         SynthHemoAccum += dt * 100;
         var hemoSteps = Math.floor(SynthHemoAccum);
         if (hemoSteps > 0) {
@@ -360,6 +363,7 @@ function StartWaveformLoop() {
             if (typeof RenderAirwayAndBellows === "function") {
                 RenderAirwayAndBellows(now);
             }
+            RenderVentLoops();
         }
     }
     SynthRafId = requestAnimationFrame(tick);
@@ -1042,6 +1046,28 @@ function SynthPawSample(phase, mode, pip, peep, spontEffort, breathIdx, breathVa
     return paw;
 }
 
+function SampleBreathTrajAtPhase(traj, phase) {
+    if (!traj || traj.length === 0) return null;
+    if (phase <= traj[0].phase) return traj[0];
+    var last = traj[traj.length - 1];
+    if (phase >= last.phase) return last;
+    var lo = 0, hi = traj.length - 1;
+    while (hi - lo > 1) {
+        var mid = (lo + hi) >> 1;
+        if (traj[mid].phase <= phase) lo = mid;
+        else hi = mid;
+    }
+    var a = traj[lo], b = traj[hi];
+    var span = b.phase - a.phase;
+    var u = (span > 1e-6) ? Math.max(0, Math.min(1, (phase - a.phase) / span)) : 0;
+    return {
+        phase: phase,
+        paw: a.paw + (b.paw - a.paw) * u,
+        flow: a.flow + (b.flow - a.flow) * u,
+        vol: a.vol + (b.vol - a.vol) * u
+    };
+}
+
 function StepRespSynth(steps, dtPerStep) {
     var st = EnsureSynthState();
     if (!st.breathVar) { st.breathVar = CreateDefaultBreathVar(); }
@@ -1053,12 +1079,29 @@ function StepRespSynth(steps, dtPerStep) {
     var isPausedHold = (typeof UserVentPausedSec === "number" && UserVentPausedSec > 0);
     var hasCircuit = UserConnectedFlag && (UserAirwayStr !== "none");
 
+    var modeKey = String(UserBreathModeStr || "spontaneous") + ":" + String(UserVentSubMode || "VC-CMV");
+    if (st.lastRespModeKey && st.lastRespModeKey !== modeKey) {
+        st.respPhase = 0;
+        st.wavePhase = 0;
+        st.prevWavePhase = 0;
+        st.inActiveWave = false;
+        st.activeBreathTraj = null;
+        st.waveTriggeredSpiro = false;
+        st.waveTriggeredEndExp = false;
+        RollBreathVariation(st, UserBreathModeStr);
+        bv = st.breathVar;
+    }
+    st.lastRespModeKey = modeKey;
+
     if (typeof UserManualBreathPending !== "undefined" && UserManualBreathPending) {
         UserManualBreathPending = false;
         if (!isPausedHold && hasCircuit) {
             RollBreathVariation(st, UserBreathModeStr);
             bv = st.breathVar;
-            st.respPhase = 0.01;
+            st.respPhase = 0.005;
+            st.wavePhase = 0;
+            st.prevWavePhase = 0;
+            st.activeBreathTraj = null;
             st.respTriggeredSpiro = false;
             st.respTriggeredEndExp = false;
             st.waveTriggeredSpiro = false;
@@ -1091,6 +1134,8 @@ function StepRespSynth(steps, dtPerStep) {
     var maxActiveSec = ((UserBreathModeStr === "spontaneous") ? 4.2 : 4.8) * tvWidthScale;
     var activeSec = Math.min(cycleSec, maxActiveSec);
 
+    var lp = (respSt && respSt.loops) ? respSt.loops : null;
+
     for (var i = 0; i < steps; i++) {
         if (hasCircuit && isBreathing) {
             st.respPhase += dtPerStep * freq;
@@ -1102,6 +1147,7 @@ function StepRespSynth(steps, dtPerStep) {
                 st.waveTriggeredSpiro = false;
                 st.waveTriggeredEndExp = false;
                 st.manualBreathActive = false;
+                st.activeBreathTraj = null;
                 RollBreathVariation(st, UserBreathModeStr);
                 bv = st.breathVar;
                 if (!liveActive) {
@@ -1131,7 +1177,9 @@ function StepRespSynth(steps, dtPerStep) {
         if (!hasCircuit) {
             st.respPhase = 0;
             st.wavePhase = 0;
+            st.prevWavePhase = 0;
             st.inActiveWave = false;
+            st.activeBreathTraj = null;
             st.isInsp = false;
             st.circuitMode = "disconnected";
             st.bellowsLevel = 1.0;
@@ -1144,7 +1192,9 @@ function StepRespSynth(steps, dtPerStep) {
             CO2Y2 = CO2Baseline;
         } else if (!isBreathing) {
             st.wavePhase = 0;
+            st.prevWavePhase = 0;
             st.inActiveWave = false;
+            st.activeBreathTraj = null;
             st.isInsp = false;
             st.circuitMode = isPausedHold ? "pause" : UserBreathModeStr;
             st.bellowsLevel = 1.0;
@@ -1155,15 +1205,46 @@ function StepRespSynth(steps, dtPerStep) {
             var localT = st.respPhase * cycleSec;
             var inActiveWave = (localT < activeSec);
             var wavePhase = inActiveWave ? (localT / activeSec) : 0;
+            var wasInWave = Boolean(st.inActiveWave);
 
             st.wavePhase = wavePhase;
             st.inActiveWave = inActiveWave;
             st.circuitMode = UserBreathModeStr;
 
+            var breathTvMl = Math.max(25, (liveTv || (lp && lp.tv) || 400) * bv.tv);
+
             if (!inActiveWave) {
+                st.activeBreathTraj = null;
                 st.waveTriggeredSpiro = false;
                 st.waveTriggeredEndExp = false;
             } else {
+                if (!wasInWave || wavePhase < (st.prevWavePhase || 0) || !st.activeBreathTraj) {
+                    if (wavePhase < 0.16) {
+                        var subM = (UserBreathModeStr === "ventilator" && typeof UserVentSubMode === "string") ? UserVentSubMode : UserBreathModeStr;
+                        st.activeBreathTraj = BuildBreathLoopTrajectory({
+                            sub: subM,
+                            tvMl: breathTvMl,
+                            pipVal: effPip || (lp && lp.pip) || 14,
+                            peepVal: livePeep || (lp && lp.peep) || 0,
+                            spontEffort: spontEffort,
+                            breathCount: st.respBreathCount,
+                            bv: { pawAmp: bv.pawAmp, tv: bv.tv, pipAdd: bv.pipAdd || 0 },
+                            res: lp ? Math.max(0.85, lp.resistanceFactor || 1.0) : 1.0,
+                            comp: lp ? Math.max(0.22, lp.complianceScale || 1.0) : 1.0,
+                            leak: lp ? Math.max(0, Math.min(0.70, lp.leakFraction || 0)) : 0,
+                            activeSec: activeSec,
+                            inspEnd: inspEnd,
+                            lbm: (lp && lp.lbm) ? lp.lbm : 70,
+                            hr: (typeof PddHr === "number" && PddHr > 10) ? PddHr : 72,
+                            beatPhase0: st.beatPhase || 0,
+                            extra: lp ? {
+                                sputumAmount: lp.sputumAmount || 0,
+                                bronchospasmFactor: lp.bronchospasmFactor || 0,
+                                fixedObstructionFactor: lp.fixedObstructionFactor || 0
+                            } : {}
+                        });
+                    }
+                }
                 if (!st.waveTriggeredSpiro && wavePhase >= 0.35) {
                     st.waveTriggeredSpiro = true;
                     if (liveActive || st.manualBreathActive) {
@@ -1181,6 +1262,7 @@ function StepRespSynth(steps, dtPerStep) {
                     }
                 }
             }
+            st.prevWavePhase = wavePhase;
 
             var hemoRespDeadOrPea = Boolean(typeof SimState !== "undefined" && SimState && SimState.hemo && (SimState.hemo.peaActive || SimState.hemo.pulselessVtach || SimState.hemo.dead));
             var hasPerfusion = !(typeof CurrentState !== "undefined" && CurrentState && (CurrentState.rhythm === "Asystole1" || CurrentState.rhythm === "Vfib2"))
@@ -1193,15 +1275,20 @@ function StepRespSynth(steps, dtPerStep) {
             CO2Y2 = inActiveWave
                 ? (CO2Baseline + effCo2Scale * SynthCo2Sample(wavePhase, PrpRespWaveStr, spontEffort, UserBreathModeStr, st.respBreathCount, bv))
                 : CO2Baseline;
-            APY2 = inActiveWave
-                ? (pawBaseY - pxPerCm * SynthPawSample(wavePhase, UserBreathModeStr, effPip, livePeep, spontEffort, st.respBreathCount, bv))
-                : (pawBaseY - pxPerCm * livePeep);
+
+            var trajPt = (inActiveWave && st.activeBreathTraj) ? SampleBreathTrajAtPhase(st.activeBreathTraj, wavePhase) : null;
+            var pawTarget = inActiveWave
+                ? (trajPt ? trajPt.paw : SynthPawSample(wavePhase, UserBreathModeStr, effPip, livePeep, spontEffort, st.respBreathCount, bv))
+                : livePeep;
+            APY2 = pawBaseY - pxPerCm * pawTarget;
 
             var isInsp = inActiveWave && (wavePhase < inspEnd);
             st.isInsp = isInsp;
             if (inActiveWave) {
                 var tvScale = Math.max(0.25, Math.min(1.0, (liveTv || 450) / Math.max(200, refNormalTv)));
-                var inspProgress = isInsp ? (wavePhase / Math.max(0.05, inspEnd)) : Math.max(0, 1.0 - (wavePhase - inspEnd) / Math.max(0.1, 0.96 - inspEnd));
+                var inspProgress = trajPt
+                    ? Math.max(0, Math.min(1.05, trajPt.vol / Math.max(25, breathTvMl)))
+                    : (isInsp ? (wavePhase / Math.max(0.05, inspEnd)) : Math.max(0, 1.0 - (wavePhase - inspEnd) / Math.max(0.1, 0.96 - inspEnd)));
                 st.bellowsLevel = Math.max(0.12, 1.0 - 0.78 * tvScale * inspProgress);
                 st.bagInflation = Math.max(0.25, Math.min(0.95, 0.78 - 0.42 * tvScale * inspProgress));
             } else {
@@ -1210,8 +1297,8 @@ function StepRespSynth(steps, dtPerStep) {
             }
         }
 
-        CO2Y2 = CO2Y1 + 0.50 * (CO2Y2 - CO2Y1);
-        APY2 = APY1 + 0.50 * (APY2 - APY1);
+        CO2Y2 = CO2Y1 + 0.56 * (CO2Y2 - CO2Y1);
+        APY2 = APY1 + 0.78 * (APY2 - APY1);
 
         CO2Y2 = Math.max(CO2Limit1, Math.min(CO2Limit2, CO2Y2));
         APY2 = Math.max(APLimit1, Math.min(APLimit2, APY2));
@@ -1238,5 +1325,815 @@ function StepRespSynth(steps, dtPerStep) {
         RespContext.moveTo(RespX1, APY1);
         RespContext.lineTo(RespX2, APY2);
         RespContext.stroke();
+
+        RecordRespLoopSample(st, hasCircuit, isBreathing, isPausedHold, liveTv, effPip, livePeep, spontEffort, inspEnd, bv);
     }
+}
+
+
+// 5. SPIROMETRY LOOPS (P-V & F-V) + REAL-TIME EEG SYNTHESIS
+
+
+function EnsureHiDpiCanvas(canvas, cssW, cssH) {
+    if (!canvas) return null;
+    var dpr = Math.max(3, Math.min(4, (typeof window !== "undefined" && window.devicePixelRatio) ? window.devicePixelRatio : 3));
+    var targetW = Math.round(cssW * dpr);
+    var targetH = Math.round(cssH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+    }
+    var ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return ctx;
+}
+
+function ArchiveCompletedLoop(lp) {
+    if (!lp || lp._archivedThisCycle || !lp.livePts || lp.livePts.length < 6) return;
+    var snap = lp.livePts.slice();
+    lp.lastCyclePts = snap;
+    if (!Array.isArray(lp.historyCycles)) lp.historyCycles = [];
+    lp.historyCycles.push(snap);
+    while (lp.historyCycles.length > 5) {
+        lp.historyCycles.shift();
+    }
+    lp._archivedThisCycle = true;
+}
+
+function SolvePcCompliance(tvL, deltaP, rPc, tInspSec, tRise) {
+    var tEff = Math.max(0.12, tInspSec - 0.5 * tRise);
+    var lo = 0.001;
+    var hi = 0.35;
+    for (var it = 0; it < 22; it++) {
+        var mid = 0.5 * (lo + hi);
+        var tau = Math.max(0.03, rPc * mid);
+        var vEnd = mid * deltaP * (1.0 - Math.exp(-tEff / tau));
+        if (vEnd < tvL) lo = mid;
+        else hi = mid;
+    }
+    return 0.5 * (lo + hi);
+}
+
+function BuildBreathLoopTrajectory(bs) {
+    var sub = bs.sub;
+    var tvMl = bs.tvMl;
+    var tvL = tvMl / 1000.0;
+    var pipAdd = (bs.bv && bs.bv.pipAdd) ? bs.bv.pipAdd : 0;
+    var effPip = bs.pipVal + (sub === "spontaneous" ? 0 : pipAdd);
+    var livePeep = bs.peepVal;
+    var deltaP = Math.max(3.5, effPip - livePeep);
+    var res = Math.max(0.85, bs.res || 1.0);
+    var comp = Math.max(0.22, bs.comp || 1.0);
+    var leak = Math.max(0, Math.min(0.70, bs.leak || 0));
+    var inspEnd = bs.inspEnd;
+    var activeSec = Math.max(0.6, bs.activeSec || 4.1);
+    var ex = bs.extra || {};
+    var sputumAmt = ex.sputumAmount || 0;
+    var bronchospasm = ex.bronchospasmFactor || 0;
+    var fixedObs = ex.fixedObstructionFactor || 0;
+    var lbm = Math.max(2.5, bs.lbm || 70);
+    var spontEffort = bs.spontEffort || 0;
+    var hrHz = Math.max(0.4, Math.min(3.2, (bs.hr || 72) / 60.0));
+    var beatPhase0 = bs.beatPhase0 || 0;
+
+    var isSpont = (sub === "spontaneous");
+    var isPc = (sub === "PC-CMV" || sub === "PSV");
+    var amp = (0.35 + 0.65 * Math.min(1.0, spontEffort)) * (bs.bv ? bs.bv.pawAmp : 1.0);
+    var bSeed = ((bs.breathCount || 1) * 1.6180339) % 100.0;
+
+    var tInspSec = Math.max(0.20, inspEnd * activeSec);
+    var tExpSec = Math.max(0.35, (0.96 - inspEnd) * activeSec);
+
+    var rExpBase = (isSpont ? 13.5 : 12.0) * Math.pow(70.0 / lbm, 0.45) * res;
+    var cExp = Math.max(0.0025, 0.052 * (lbm / 70.0) * comp);
+    var obsAmt = Math.min(1.0, bronchospasm * 0.75 + Math.max(0, res - 1.15) * 0.45);
+    var cleftPos = 0.67 + 0.04 * Math.sin((bs.breathCount || 0) * 1.7);
+
+    var pts = [];
+    var nInsp = Math.max(70, Math.min(160, Math.round(tInspSec / 0.010)));
+    var dtI = tInspSec / nInsp;
+    var tauInert = 0.045;
+
+    var capFlow = function (flLsec) {
+        if (fixedObs <= 0.38 || flLsec === 0) return flLsec;
+        var cap = Math.max(0.10, (tvL / tInspSec) * 1.45) * Math.max(0.34, 1.0 - (fixedObs - 0.32) * 0.58);
+        return cap * Math.tanh(flLsec / cap);
+    };
+
+    var evalSpontNotch = function (ph) {
+        if (isSpont || sub === "PSV" || spontEffort <= 0.08) return 0;
+        var trigDip = (0.8 + 1.8 * spontEffort) * gauss(ph, 0.96, 0.022);
+        var midDip = (0.6 + 1.4 * spontEffort) * gauss(ph, cleftPos, 0.026);
+        return trigDip + midDip;
+    };
+
+    if (isSpont) {
+        var vSp = 0;
+        var rawSp = [];
+        for (var i = 0; i <= nInsp; i++) {
+            var t = i * dtI;
+            var u = t / tInspSec;
+            var fl = (tvL * Math.PI / (2.0 * tInspSec)) * Math.pow(Math.sin(Math.PI * u), 0.88) * (1.08 - 0.16 * u);
+            fl = capFlow(fl);
+            if (i > 0) vSp += 0.5 * (rawSp[i - 1].fl + fl) * dtI;
+            rawSp.push({ t: t, u: u, fl: fl, v: vSp });
+        }
+        var scSp = tvL / Math.max(0.005, vSp);
+        for (var i2 = 0; i2 < rawSp.length; i2++) {
+            var rSp = rawSp[i2];
+            var phSp = rSp.u * inspEnd;
+            var cardioSp = Math.sin(2.0 * Math.PI * (beatPhase0 + rSp.t * hrHz));
+            var texSp = 0.007 * Math.sin(rSp.u * 19.0 + bSeed) * Math.sin(Math.PI * rSp.u);
+            var pawSp = livePeep - (2.45 + Math.max(0, res - 1.0) * 1.35) * amp * Math.sin(Math.PI * Math.pow(rSp.u, 0.92)) + 0.08 * cardioSp * Math.sin(Math.PI * rSp.u);
+            var flowSp = (rSp.fl * scSp * 60.0) * (1.0 + texSp) + 0.14 * cardioSp * Math.sin(Math.PI * rSp.u);
+            pts.push({ phase: phSp, paw: pawSp, flow: flowSp, vol: rSp.v * scSp * 1000.0 });
+        }
+    } else if (isPc) {
+        var tRise = Math.min(0.26, Math.max(0.15, 0.21 * tInspSec));
+        var tEff = Math.max(0.12, tInspSec - 0.5 * tRise);
+        var rPc = Math.max(12.5 * Math.pow(70.0 / lbm, 0.45) * res, (deltaP * 60.0) / 52.0);
+        rPc = Math.min(rPc, (deltaP * tEff * 0.85) / Math.max(0.005, tvL));
+        var cPc = SolvePcCompliance(tvL, deltaP, rPc, tInspSec, tRise);
+        var trigEnd = (sub === "PSV" && spontEffort > 0.08) ? Math.min(0.10, 0.07 * tInspSec) : 0;
+
+        var evalPcDrive = function (tSec) {
+            if (trigEnd > 0 && tSec < trigEnd) return 0;
+            var tr = Math.min(1.0, Math.max(0, tSec - trigEnd) / Math.max(0.02, tRise));
+            return deltaP * (0.5 - 0.5 * Math.cos(Math.PI * tr));
+        };
+
+        var fSim = 0, vSim = 0, rawPc = [];
+        for (var j = 0; j <= nInsp; j++) {
+            var tj = j * dtI;
+            var uj = tj / tInspSec;
+            var pDrv = evalPcDrive(tj);
+            var fTarget = Math.max(0, (pDrv - vSim / cPc) / Math.max(0.5, rPc));
+            fTarget = capFlow(fTarget);
+            if (uj > 0.90) {
+                var closeU = (uj - 0.90) / 0.10;
+                fTarget *= (0.5 + 0.5 * Math.cos(Math.PI * closeU));
+            }
+            if (j > 0) {
+                fSim += (dtI / (tauInert + dtI)) * (fTarget - fSim);
+                vSim = Math.max(0, vSim + fSim * dtI);
+            }
+            rawPc.push({ tj: tj, uj: uj, f: fSim, v: vSim, pDrv: pDrv });
+        }
+        var scPc = tvL / Math.max(0.005, vSim);
+        for (var k = 0; k < rawPc.length; k++) {
+            var rp = rawPc[k];
+            var phPc = rp.uj * inspEnd;
+            var trK = Math.min(1.0, Math.max(0, rp.tj - trigEnd) / Math.max(0.02, tRise));
+            var cardioPc = Math.sin(2.0 * Math.PI * (beatPhase0 + rp.tj * hrHz));
+            var texPc = 0.006 * Math.sin(rp.uj * 17.0 + bSeed) * Math.sin(Math.PI * rp.uj);
+            var pawPc;
+            if (trigEnd > 0 && rp.tj < trigEnd) {
+                pawPc = livePeep - 1.8 * Math.sin(Math.PI * (rp.tj / trigEnd));
+            } else {
+                pawPc = livePeep + rp.pDrv + 0.03 * deltaP * Math.sin(Math.PI * trK) * (1.0 - rp.uj) + 0.08 * cardioPc * Math.sin(Math.PI * rp.uj);
+            }
+            var flowPc = (rp.f * scPc * 60.0) * (1.0 + texPc) + 0.14 * cardioPc * Math.sin(Math.PI * rp.uj);
+            pts.push({ phase: phPc, paw: pawPc, flow: flowPc, vol: rp.v * scPc * 1000.0 });
+        }
+    } else {
+        // VC-CMV or BAG: smooth constant-flow trapezoid + closed-almond P-V hysteresis
+        var tRampUp = Math.min(0.14, 0.12 * tInspSec);
+        var tRampDn = Math.min(0.10, 0.08 * tInspSec);
+        var fConst = tvL / Math.max(0.05, tInspSec - 0.5 * tRampUp - 0.5 * tRampDn);
+        var pPlatFrac = Math.max(0.55, 0.76 - Math.max(0, res - 1.0) * 0.08);
+        var pPlatDelta = deltaP * pPlatFrac;
+        var vRaw = 0, rawVc = [];
+        for (var m = 0; m <= nInsp; m++) {
+            var tm = m * dtI;
+            var flVc = fConst;
+            if (tm < tRampUp) flVc = fConst * (0.5 - 0.5 * Math.cos(Math.PI * tm / tRampUp));
+            else if (tm > tInspSec - tRampDn) flVc = fConst * (0.5 + 0.5 * Math.cos(Math.PI * (tm - (tInspSec - tRampDn)) / tRampDn));
+            flVc = capFlow(flVc);
+            if (m > 0) vRaw += 0.5 * (rawVc[m - 1].fl + flVc) * dtI;
+            rawVc.push({ tm: tm, um: tm / tInspSec, fl: flVc, v: vRaw });
+        }
+        var scVc = tvL / Math.max(0.005, vRaw);
+        for (var m2 = 0; m2 < rawVc.length; m2++) {
+            var r2 = rawVc[m2];
+            var phVc = r2.um * inspEnd;
+            var vNorm = (r2.v * scVc) / Math.max(0.005, tvL);
+            var pEl = pPlatDelta * (0.88 * vNorm + 0.12 * Math.pow(vNorm, 1.45));
+            var pRes = (deltaP - pPlatDelta) * Math.sin(Math.min(1.0, r2.um / 0.22) * Math.PI * 0.5)
+                * (r2.um > 0.85 ? (0.45 + 0.55 * Math.cos(Math.PI * 0.5 * ((r2.um - 0.85) / 0.15))) : 1.0);
+            var hyst = (0.13 + Math.min(0.07, Math.max(0, res - 1.0) * 0.04)) * deltaP * Math.sin(Math.PI * Math.pow(vNorm, 0.75));
+            var beak = (comp < 0.72 && vNorm > 0.70) ? (0.75 - comp) * 8.5 * Math.pow((vNorm - 0.70) / 0.30, 1.8) : 0;
+            var cardioVc = Math.sin(2.0 * Math.PI * (beatPhase0 + r2.tm * hrHz));
+            var texVc = 0.007 * Math.sin(r2.um * 18.0 + bSeed) * Math.sin(Math.PI * r2.um);
+            var pawVc = Math.max(livePeep, livePeep + pEl + pRes + hyst + beak + 0.09 * cardioVc * Math.sin(Math.PI * r2.um));
+            var flowVc = (r2.fl * scVc * 60.0) * (1.0 + texVc) + 0.14 * cardioVc * Math.sin(Math.PI * r2.um);
+            pts.push({ phase: phVc, paw: pawVc, flow: flowVc, vol: r2.v * scVc * 1000.0 });
+        }
+    }
+
+    // 2. PASSIVE EXPIRATORY PHASE: Single-Compartment RC Physics (tau = R * C)
+    var vStartExp = tvL;
+    var vLeakFloor = vStartExp * leak;
+    var tExpRamp = Math.min(0.14, Math.max(0.08, 0.06 * tExpSec));
+    var nExp = Math.max(90, Math.min(220, Math.round(tExpSec / 0.010)));
+    var dtE = tExpSec / nExp;
+    var vExp = vStartExp;
+    var fExpSim = 0;
+    var pawEndInsp = (pts.length > 0) ? Math.max(0, pts[pts.length - 1].paw - livePeep) : deltaP;
+
+    for (var e = 1; e <= nExp; e++) {
+        var te = e * dtE;
+        var ue = te / tExpSec;
+        var phExp = inspEnd + ue * (0.96 - inspEnd);
+        var valveOpen = (te < tExpRamp) ? (0.5 - 0.5 * Math.cos(Math.PI * te / tExpRamp)) : 1.0;
+        var vFracRem = Math.max(0, vExp / Math.max(0.005, vStartExp));
+        // Obstructive dynamic compression raises R as lung empties -> upward concave scoop
+        var rDyn = rExpBase * (1.0 + obsAmt * 1.45 * Math.pow(Math.max(0, 1.0 - vFracRem), 1.15));
+        var tauDyn = Math.max(0.04, rDyn * cExp);
+        var fExpTarget = -valveOpen * (Math.max(0, vExp - vLeakFloor) / tauDyn);
+        fExpTarget = capFlow(fExpTarget);
+        fExpSim += (dtE / (0.036 + dtE)) * (fExpTarget - fExpSim);
+
+        var nextV = vExp + fExpSim * dtE;
+        if (nextV < vLeakFloor) {
+            fExpSim = (vLeakFloor - vExp) / dtE;
+            vExp = vLeakFloor;
+        } else {
+            vExp = nextV;
+        }
+
+        var cardioExp = Math.sin(2.0 * Math.PI * (beatPhase0 + (tInspSec + te) * hrHz));
+        var expEnv = Math.sin(Math.PI * ue);
+        var flowExpLmin = (fExpSim * 60.0) * (1.0 + 0.006 * Math.sin(ue * 15.0 + bSeed) * expEnv) + 0.14 * cardioExp * expEnv;
+
+        if (sputumAmt >= 0.5 && vExp > vLeakFloor + 0.005) {
+            var relRem = Math.max(0, Math.min(1, (vExp - vLeakFloor) / Math.max(0.005, vStartExp - vLeakFloor)));
+            if (relRem > 0.04 && relRem < 0.94) {
+                var saw = 0.65 * Math.sin(2.0 * Math.PI * relRem * 6.2 + bSeed) + 0.35 * Math.sin(2.0 * Math.PI * relRem * 13.7 + bSeed * 1.7);
+                var sawEnv = Math.sin(Math.PI * Math.pow(relRem, 0.72));
+                var pefRef = (vStartExp / Math.max(0.04, rExpBase * cExp)) * 60.0;
+                flowExpLmin += saw * sawEnv * Math.min(1.0, sputumAmt / 2.0) * pefRef * 0.16;
+            }
+        }
+
+        var notchPaw = evalSpontNotch(phExp);
+        if (notchPaw > 0.05) {
+            flowExpLmin += notchPaw * 1.15;
+        }
+
+        var pawExp;
+        if (isSpont) {
+            pawExp = livePeep + (1.25 + Math.max(0, res - 1.0) * 0.75) * amp * Math.sin(Math.PI * Math.pow(ue, 0.58)) * Math.pow(Math.max(0, 1.0 - ue), 0.45) + 0.07 * cardioExp * expEnv;
+        } else if (isPc) {
+            var vNormExp = Math.max(0, vExp / Math.max(0.005, vStartExp));
+            pawExp = Math.max(livePeep - 2.0, livePeep + pawEndInsp * (0.35 * Math.pow(vNormExp, 1.45) + 0.65 * Math.exp(-te / Math.max(0.08, 0.16 * tExpSec))) - notchPaw + 0.07 * cardioExp * expEnv);
+        } else {
+            var pElExp = deltaP * 0.72 * Math.max(0, vExp / Math.max(0.005, vStartExp));
+            pawExp = Math.max(livePeep - 2.0, livePeep + pElExp * 0.42 * Math.pow(Math.max(0, 1.0 - ue), 0.65) + Math.max(0, pawEndInsp - pElExp * 0.42) * Math.exp(-ue * 11.0) - notchPaw + 0.07 * cardioExp * expEnv);
+        }
+
+        if (ue > 0.94 && obsAmt < 0.28) {
+            var tailFade = Math.max(0, (1.0 - ue) / 0.06);
+            flowExpLmin *= tailFade;
+            if (leak < 0.02) vExp *= tailFade;
+        }
+
+        pts.push({ phase: phExp, paw: pawExp, flow: flowExpLmin, vol: Math.max(0, vExp * 1000.0) });
+    }
+
+    if (pts.length > 0 && Math.abs(pts[pts.length - 1].flow) > 0.2) {
+        pts.push({ phase: 0.96, paw: livePeep, flow: 0, vol: Math.max(0, vExp * 1000.0) });
+    }
+
+    return pts;
+}
+
+function RecordRespLoopSample(st, hasCircuit, isBreathing, isPausedHold, liveTv, effPip, livePeep, spontEffort, inspEnd, bv) {
+    if (!SimState || !SimState.resp || !SimState.resp.loops) return;
+    var lp = SimState.resp.loops;
+
+    var modeKey = String(UserBreathModeStr || "spontaneous") + ":" + String(UserVentSubMode || "VC-CMV");
+    if (lp._lastLoopMode && lp._lastLoopMode !== modeKey) {
+        lp.livePts = [];
+        lp.lastCyclePts = [];
+        lp.historyCycles = [];
+        lp._scaleState = null;
+        lp._breathTraj = null;
+        lp._trajIdx = 0;
+        lp._awaitNextBreath = false;
+        lp._wasInWave = false;
+        lp._archivedThisCycle = false;
+        lp._prevPhase = 0;
+    }
+    lp._lastLoopMode = modeKey;
+
+    if (!hasCircuit || lp.disconnected) {
+        lp.livePts = [];
+        lp.lastCyclePts = [];
+        lp.historyCycles = [];
+        lp._scaleState = null;
+        lp._breathTraj = null;
+        lp._trajIdx = 0;
+        lp._awaitNextBreath = false;
+        lp._wasInWave = false;
+        lp._archivedThisCycle = false;
+        lp._prevPhase = 0;
+        return;
+    }
+
+    if (isPausedHold) {
+        lp.livePts = [];
+        lp._breathTraj = null;
+        lp._trajIdx = 0;
+        lp._awaitNextBreath = false;
+        lp._wasInWave = false;
+        lp._archivedThisCycle = false;
+        lp._prevPhase = 0;
+        return;
+    }
+
+    if (!isBreathing || !st.inActiveWave) {
+        if (lp._wasInWave && !lp._awaitNextBreath && lp._breathTraj) {
+            while (lp._trajIdx < lp._breathTraj.length) {
+                lp.livePts.push(lp._breathTraj[lp._trajIdx++]);
+            }
+            ArchiveCompletedLoop(lp);
+        }
+        lp._wasInWave = false;
+        lp._awaitNextBreath = false;
+        lp._breathTraj = null;
+        lp._trajIdx = 0;
+        lp.livePts = [];
+        lp._archivedThisCycle = false;
+        lp._prevPhase = 0;
+        return;
+    }
+
+    var phase = st.wavePhase;
+    if (!lp._wasInWave || phase < (lp._prevPhase || 0) || (st.activeBreathTraj && lp._breathTraj !== st.activeBreathTraj && phase < 0.16)) {
+        if (lp._wasInWave && !lp._awaitNextBreath && !lp._archivedThisCycle && lp._breathTraj) {
+            while (lp._trajIdx < lp._breathTraj.length) {
+                lp.livePts.push(lp._breathTraj[lp._trajIdx++]);
+            }
+        }
+        if (!lp._awaitNextBreath) {
+            ArchiveCompletedLoop(lp);
+        }
+        lp.livePts = [];
+        lp._archivedThisCycle = false;
+        lp._prevPhase = 0;
+
+        if (phase >= 0.16 || !st.activeBreathTraj) {
+            lp._wasInWave = true;
+            lp._awaitNextBreath = true;
+            lp._breathTraj = null;
+            lp._trajIdx = 0;
+            lp._prevPhase = phase;
+            return;
+        }
+
+        lp._wasInWave = true;
+        lp._awaitNextBreath = false;
+        lp._breathTraj = st.activeBreathTraj;
+        lp._trajIdx = 0;
+    }
+
+    if (lp._awaitNextBreath || !lp._breathTraj) {
+        lp._prevPhase = phase;
+        return;
+    }
+
+    while (lp._trajIdx < lp._breathTraj.length && lp._breathTraj[lp._trajIdx].phase <= phase) {
+        lp.livePts.push(lp._breathTraj[lp._trajIdx]);
+        lp._trajIdx++;
+    }
+    lp._prevPhase = phase;
+
+    if (phase >= 0.96) {
+        while (lp._trajIdx < lp._breathTraj.length) {
+            lp.livePts.push(lp._breathTraj[lp._trajIdx++]);
+        }
+        ArchiveCompletedLoop(lp);
+    }
+}
+
+function ToggleVentRefLoop() {
+    if (!SimState || !SimState.resp || !SimState.resp.loops) return;
+    var lp = SimState.resp.loops;
+    if (lp.refPts) {
+        lp.refPts = null;
+    } else if (lp.lastCyclePts && lp.lastCyclePts.length >= 4) {
+        lp.refPts = lp.lastCyclePts.slice();
+    }
+    RenderVentLoops();
+}
+
+function StrokeLoopTrace(ctx, pts, mapX, mapY) {
+    if (!pts || pts.length < 2) return;
+    ctx.beginPath();
+    ctx.moveTo(mapX(pts[0]), mapY(pts[0]));
+    for (var i = 1; i < pts.length; i++) {
+        ctx.lineTo(mapX(pts[i]), mapY(pts[i]));
+    }
+    ctx.stroke();
+}
+
+function PickStableTier(rawVal, prevTier, tiers) {
+    var chosen = tiers[tiers.length - 1];
+    for (var i = 0; i < tiers.length; i++) {
+        if (tiers[i] >= rawVal) {
+            chosen = tiers[i];
+            break;
+        }
+    }
+    if (prevTier && prevTier > chosen && rawVal > prevTier * 0.62) {
+        return prevTier;
+    }
+    return chosen;
+}
+
+function RenderVentLoops() {
+    var pvCanvas = document.getElementById("canvasLoopPV");
+    var fvCanvas = document.getElementById("canvasLoopFV");
+    if (!pvCanvas || !fvCanvas) return;
+
+    var w = pvCanvas.clientWidth || 100;
+    var h = pvCanvas.clientHeight || 100;
+    var pvCtx = EnsureHiDpiCanvas(pvCanvas, w, h);
+    var fw = fvCanvas.clientWidth || 100;
+    var fh = fvCanvas.clientHeight || 100;
+    var fvCtx = EnsureHiDpiCanvas(fvCanvas, fw, fh);
+    if (!pvCtx || !fvCtx) return;
+
+    var lp = (typeof SimState !== "undefined" && SimState && SimState.resp && SimState.resp.loops)
+        ? SimState.resp.loops
+        : null;
+    var usingLive = Boolean(lp && lp.livePts && lp.livePts.length >= 2);
+    var pts = usingLive
+        ? lp.livePts
+        : ((lp && lp.lastCyclePts && lp.lastCyclePts.length >= 4) ? lp.lastCyclePts : null);
+    var refPts = (lp && lp.refPts && lp.refPts.length >= 4) ? lp.refPts : null;
+    var ghosts = (lp && Array.isArray(lp.historyCycles)) ? lp.historyCycles : [];
+
+    var lbm = (lp && lp.lbm) ? lp.lbm : ((typeof CurrentCase !== "undefined" && CurrentCase && CurrentCase.leanBodyMass) ? CurrentCase.leanBodyMass : 70);
+    var peakTvSeen = Math.max(45, (lp && lp.tv) ? lp.tv * 1.12 : 7.2 * lbm);
+    var maxPawRaw = (lp && lp.mode === "spontaneous") ? 6 : 22;
+    var minPawSeen = -3;
+    var peakFlowSeen = Math.max(8, (lbm < 12) ? 9 : (lbm < 35 ? 16 : 24));
+
+    var scanBounds = function (arr) {
+        if (!arr) return;
+        for (var i = 0; i < arr.length; i++) {
+            if (arr[i].vol > peakTvSeen) peakTvSeen = arr[i].vol;
+            if (arr[i].paw < minPawSeen) minPawSeen = arr[i].paw;
+            if (arr[i].paw > maxPawRaw) maxPawRaw = arr[i].paw;
+            if (Math.abs(arr[i].flow) > peakFlowSeen) peakFlowSeen = Math.abs(arr[i].flow);
+        }
+    };
+    scanBounds(pts);
+    if (lp && lp._breathTraj) scanBounds(lp._breathTraj);
+    scanBounds(refPts);
+    for (var gi = 0; gi < ghosts.length; gi++) scanBounds(ghosts[gi]);
+
+    var volTiers = [60, 100, 150, 200, 250, 300, 400, 500, 600, 750, 1000, 1200];
+    var flowTiers = [10, 15, 20, 30, 45, 60, 75, 90, 120];
+    var pawTiers = [25, 35, 45, 60, 75];
+    var prevScale = (lp && lp._scaleState) ? lp._scaleState : {};
+
+    var maxVol = PickStableTier(peakTvSeen * 1.08, prevScale.maxVol, volTiers);
+    var maxFlow = PickStableTier(peakFlowSeen * 1.10, prevScale.maxFlow, flowTiers);
+    var minPaw = -5;
+    var maxPaw;
+    if (maxPawRaw <= 10 && lp && lp.mode === "spontaneous") {
+        maxPaw = (maxPawRaw <= 6.5) ? 10 : 15;
+    } else {
+        maxPaw = PickStableTier(maxPawRaw * 1.12, (prevScale.maxPaw && prevScale.maxPaw >= 25) ? prevScale.maxPaw : null, pawTiers);
+    }
+    if (minPawSeen < -5) {
+        minPaw = -10;
+    }
+    if (lp) {
+        lp._scaleState = { maxVol: maxVol, maxFlow: maxFlow, maxPaw: maxPaw };
+    }
+
+    var statusLabel = (lp && lp.disconnected) ? "NO FLOW" : ((lp && lp.paused) ? "PAUSED" : "");
+    var snap = function (v) { return Math.round(v) + 0.5; };
+    var ghostAlphas = [0.08, 0.13, 0.19, 0.27, 0.37];
+
+    // Identical margins on both square spirometry canvases for aligned baselines
+    var padL = 10, padR = 6, padT = 14, padB = 12;
+
+    // 1. P-V Loop (X = Paw [minPaw..maxPaw], Y = Vol [0..maxVol])
+    pvCtx.fillStyle = "#000000";
+    pvCtx.fillRect(0, 0, w, h);
+
+    var pw = w - padL - padR, ph = h - padT - padB;
+    var mapPx = function (paw) { return padL + Math.max(0, Math.min(1, (paw - minPaw) / (maxPaw - minPaw))) * pw; };
+    var mapPy = function (vol) { return padT + ph - Math.max(0, Math.min(1, vol / maxVol)) * ph; };
+
+    // Crisp consistent gridlines (4 vertical volume divisions + fixed Paw grid step)
+    pvCtx.strokeStyle = "#15212e";
+    pvCtx.lineWidth = 1;
+    pvCtx.beginPath();
+    pvCtx.moveTo(padL, snap(padT + ph * 0.25)); pvCtx.lineTo(padL + pw, snap(padT + ph * 0.25));
+    pvCtx.moveTo(padL, snap(padT + ph * 0.50)); pvCtx.lineTo(padL + pw, snap(padT + ph * 0.50));
+    pvCtx.moveTo(padL, snap(padT + ph * 0.75)); pvCtx.lineTo(padL + pw, snap(padT + ph * 0.75));
+    var pawGridStep = (maxPaw <= 15) ? 5 : 10;
+    for (var pg = pawGridStep; pg < maxPaw; pg += pawGridStep) {
+        var gx = snap(mapPx(pg));
+        pvCtx.moveTo(gx, padT); pvCtx.lineTo(gx, padT + ph);
+    }
+    pvCtx.stroke();
+
+    // Primary axes: Paw = 0 & Vol = 0
+    pvCtx.strokeStyle = "#293b4f";
+    pvCtx.beginPath();
+    var zeroX = snap(mapPx(0));
+    pvCtx.moveTo(zeroX, padT); pvCtx.lineTo(zeroX, snap(padT + ph));
+    pvCtx.moveTo(padL, snap(padT + ph)); pvCtx.lineTo(padL + pw, snap(padT + ph));
+    pvCtx.stroke();
+
+    if (refPts) {
+        pvCtx.save();
+        pvCtx.setLineDash([2.5, 2.5]);
+        pvCtx.strokeStyle = "#64748b";
+        pvCtx.lineWidth = 1.1;
+        pvCtx.lineCap = "round";
+        pvCtx.lineJoin = "round";
+        StrokeLoopTrace(pvCtx, refPts, function (p) { return mapPx(p.paw); }, function (p) { return mapPy(p.vol); });
+        pvCtx.restore();
+    }
+
+    var pvGhostLimit = usingLive ? ghosts.length : Math.max(0, ghosts.length - 1);
+    for (var g1 = 0; g1 < pvGhostLimit; g1++) {
+        var gPts1 = ghosts[g1];
+        if (!gPts1 || gPts1.length < 4) continue;
+        var aIdx1 = Math.max(0, 5 - (pvGhostLimit - g1));
+        pvCtx.strokeStyle = "rgba(124, 232, 255, " + ghostAlphas[aIdx1] + ")";
+        pvCtx.lineWidth = 1.0;
+        pvCtx.lineCap = "round";
+        pvCtx.lineJoin = "round";
+        StrokeLoopTrace(pvCtx, gPts1, function (p) { return mapPx(p.paw); }, function (p) { return mapPy(p.vol); });
+    }
+
+    if (pts) {
+        pvCtx.strokeStyle = "#7CE8FF";
+        pvCtx.lineWidth = 1.35;
+        pvCtx.lineCap = "round";
+        pvCtx.lineJoin = "round";
+        StrokeLoopTrace(pvCtx, pts, function (p) { return mapPx(p.paw); }, function (p) { return mapPy(p.vol); });
+        if (usingLive && pts.length > 0) {
+            var tipPv = pts[pts.length - 1];
+            pvCtx.fillStyle = "#e0f7ff";
+            pvCtx.beginPath();
+            pvCtx.arc(mapPx(tipPv.paw), mapPy(tipPv.vol), 1.6, 0, Math.PI * 2);
+            pvCtx.fill();
+        }
+    }
+
+    pvCtx.font = "600 8.5px 'IBM Plex Mono', monospace";
+    pvCtx.textBaseline = "top";
+    pvCtx.fillStyle = "#7dd3fc";
+    pvCtx.fillText("P-V", 4, 3);
+    pvCtx.fillStyle = "#64748b";
+    pvCtx.textAlign = "right";
+    pvCtx.fillText(Math.round(maxVol) + "mL", w - 4, 3);
+    pvCtx.textBaseline = "bottom";
+    pvCtx.fillText(Math.round(maxPaw) + "cm", w - 4, h - 2);
+    pvCtx.textAlign = "left";
+    if (refPts) {
+        pvCtx.fillStyle = "#fbbf24";
+        pvCtx.fillText("REF", 4, h - 2);
+    }
+    if (statusLabel) {
+        pvCtx.fillStyle = "#94a3b8";
+        pvCtx.textAlign = "center";
+        pvCtx.textBaseline = "middle";
+        pvCtx.fillText(statusLabel, w * 0.5, h * 0.5);
+        pvCtx.textAlign = "left";
+    }
+
+    // 2. F-V Loop (X = Vol [0..maxVol], Y = Flow [-maxFlow..+maxFlow])
+    fvCtx.fillStyle = "#000000";
+    fvCtx.fillRect(0, 0, fw, fh);
+
+    var fpw = fw - padL - padR, fph = fh - padT - padB;
+    var midY = padT + fph * 0.5;
+    var mapFx = function (vol) { return padL + Math.max(0, Math.min(1, vol / maxVol)) * fpw; };
+    var mapFy = function (flow) { return midY - Math.max(-1, Math.min(1, flow / maxFlow)) * (fph * 0.5); };
+
+    fvCtx.strokeStyle = "#15212e";
+    fvCtx.lineWidth = 1;
+    fvCtx.beginPath();
+    fvCtx.moveTo(snap(padL + fpw * 0.25), padT); fvCtx.lineTo(snap(padL + fpw * 0.25), padT + fph);
+    fvCtx.moveTo(snap(padL + fpw * 0.50), padT); fvCtx.lineTo(snap(padL + fpw * 0.50), padT + fph);
+    fvCtx.moveTo(snap(padL + fpw * 0.75), padT); fvCtx.lineTo(snap(padL + fpw * 0.75), padT + fph);
+    fvCtx.moveTo(padL, snap(padT + fph * 0.25)); fvCtx.lineTo(padL + fpw, snap(padT + fph * 0.25));
+    fvCtx.moveTo(padL, snap(padT + fph * 0.75)); fvCtx.lineTo(padL + fpw, snap(padT + fph * 0.75));
+    fvCtx.stroke();
+
+    // Primary axes: Vol = 0 & Flow = 0
+    fvCtx.strokeStyle = "#293b4f";
+    fvCtx.beginPath();
+    fvCtx.moveTo(snap(padL), padT); fvCtx.lineTo(snap(padL), padT + fph);
+    fvCtx.moveTo(padL, snap(midY)); fvCtx.lineTo(padL + fpw, snap(midY));
+    fvCtx.stroke();
+
+    if (refPts) {
+        fvCtx.save();
+        fvCtx.setLineDash([2.5, 2.5]);
+        fvCtx.strokeStyle = "#64748b";
+        fvCtx.lineWidth = 1.1;
+        fvCtx.lineCap = "round";
+        fvCtx.lineJoin = "round";
+        StrokeLoopTrace(fvCtx, refPts, function (p) { return mapFx(p.vol); }, function (p) { return mapFy(p.flow); });
+        fvCtx.restore();
+    }
+
+    var fvGhostLimit = usingLive ? ghosts.length : Math.max(0, ghosts.length - 1);
+    for (var g2 = 0; g2 < fvGhostLimit; g2++) {
+        var gPts2 = ghosts[g2];
+        if (!gPts2 || gPts2.length < 4) continue;
+        var aIdx2 = Math.max(0, 5 - (fvGhostLimit - g2));
+        fvCtx.strokeStyle = "rgba(124, 232, 255, " + ghostAlphas[aIdx2] + ")";
+        fvCtx.lineWidth = 1.0;
+        fvCtx.lineCap = "round";
+        fvCtx.lineJoin = "round";
+        StrokeLoopTrace(fvCtx, gPts2, function (p) { return mapFx(p.vol); }, function (p) { return mapFy(p.flow); });
+    }
+
+    if (pts) {
+        fvCtx.strokeStyle = "#7CE8FF";
+        fvCtx.lineWidth = 1.35;
+        fvCtx.lineCap = "round";
+        fvCtx.lineJoin = "round";
+        StrokeLoopTrace(fvCtx, pts, function (p) { return mapFx(p.vol); }, function (p) { return mapFy(p.flow); });
+        if (usingLive && pts.length > 0) {
+            var tipFv = pts[pts.length - 1];
+            fvCtx.fillStyle = "#e0f7ff";
+            fvCtx.beginPath();
+            fvCtx.arc(mapFx(tipFv.vol), mapFy(tipFv.flow), 1.6, 0, Math.PI * 2);
+            fvCtx.fill();
+        }
+    }
+
+    fvCtx.font = "600 8.5px 'IBM Plex Mono', monospace";
+    fvCtx.textBaseline = "top";
+    fvCtx.fillStyle = "#7dd3fc";
+    fvCtx.fillText("F-V", 4, 3);
+    fvCtx.fillStyle = "#64748b";
+    fvCtx.textAlign = "right";
+    fvCtx.fillText(Math.round(maxFlow) + "L/m", fw - 4, 3);
+    fvCtx.textBaseline = "bottom";
+    fvCtx.fillText(Math.round(maxVol) + "mL", fw - 4, fh - 2);
+    fvCtx.textAlign = "left";
+    if (refPts) {
+        fvCtx.fillStyle = "#fbbf24";
+        fvCtx.fillText("REF", 4, fh - 2);
+    }
+    if (statusLabel) {
+        fvCtx.fillStyle = "#94a3b8";
+        fvCtx.textAlign = "center";
+        fvCtx.textBaseline = "middle";
+        fvCtx.fillText(statusLabel, fw * 0.5, fh * 0.5);
+        fvCtx.textAlign = "left";
+    }
+}
+
+function StepEegSynth(dt) {
+    if (!SimState || !SimState.neuro) return;
+    var neuro = SimState.neuro;
+    if (!neuro.electrodesPlaced) return;
+    if (!Array.isArray(neuro.eegWaveSamples)) neuro.eegWaveSamples = [];
+
+    neuro.eegPhaseAccum = (neuro.eegPhaseAccum || 0) + dt * 50.0;
+    var count = Math.min(6, Math.floor(neuro.eegPhaseAccum));
+    if (count <= 0) return;
+    neuro.eegPhaseAccum -= count;
+
+    var idx = neuro.eegIndex || 96;
+    var sr = neuro.burstSuppressionPct || 0;
+    var emg = neuro.emgArtifact || 0;
+    var cautery = Boolean(neuro.cauteryArtifact);
+    var ket = neuro.ketamineOffset || 0;
+
+    for (var s = 0; s < count; s++) {
+        neuro.suppressionPhase = (neuro.suppressionPhase || 0) + 0.02;
+        var t = neuro.suppressionPhase;
+
+        // Spectral amplitudes normalized roughly to +/- 1.0 (~ +/- 70 uV full scale)
+        var deltaW = (idx < 70 && sr < 92) ? Math.min(0.68, (75 - idx) * 0.014) : 0.08;
+        var thetaW = (idx >= 35 && idx < 85) ? 0.20 : 0.06;
+        var alphaW = (idx >= 35 && idx < 78) ? (0.28 * Math.exp(-Math.pow((idx - 52) / 20, 2))) : 0.08;
+        var betaW  = (idx > 68) ? Math.min(0.45, (idx - 60) * 0.012) : 0.04;
+        if (ket > 2) betaW += Math.min(0.45, ket * 0.02);
+
+        // Alpha spindle modulation during surgical maintenance
+        var spindleMod = 0.65 + 0.35 * Math.sin(t * 2.1);
+
+        var val =
+            deltaW * (0.65 * Math.sin(t * 9.5 + 0.4 * Math.sin(t * 1.7)) + 0.35 * Math.sin(t * 15.2 + 1.1)) +
+            thetaW * Math.sin(t * 33.0 + 0.7 * Math.cos(t * 2.9)) +
+            alphaW * spindleMod * Math.sin(t * 62.0 + 0.5 * Math.sin(t * 5.0)) +
+            betaW  * (0.6 * Math.sin(t * 118.0 + Math.random() * 0.4) + 0.4 * Math.sin(t * 156.0));
+
+        // Burst suppression flat intervals alternating with bursts
+        if (sr >= 95 || idx <= 3) {
+            val = (Math.random() - 0.5) * 0.03;
+        } else if (sr >= 5) {
+            var bsCycle = (t * 0.32) % 1.0;
+            var suppFrac = Math.min(0.95, sr / 100.0);
+            if (bsCycle < suppFrac) {
+                // Isoelectric suppressed segment
+                val = (Math.random() - 0.5) * 0.035;
+            } else {
+                // High-amplitude slow burst envelope
+                var burstEnv = Math.sin(Math.PI * (bsCycle - suppFrac) / Math.max(0.05, 1.0 - suppFrac));
+                val = val * (0.5 + 0.9 * burstEnv);
+            }
+        }
+
+        // EMG muscle contamination (35-65Hz ragged noise)
+        if (emg > 0.05 && sr < 92) {
+            val += emg * 0.42 * (Math.random() - 0.5) * 2.0;
+        }
+
+        // Electrocautery RF artifact
+        if (cautery) {
+            val += (Math.random() - 0.5) * 1.8;
+        }
+
+        val = Math.max(-1.0, Math.min(1.0, val));
+        neuro.eegWaveSamples.push(val);
+        if (neuro.eegWaveSamples.length > 140) {
+            neuro.eegWaveSamples.shift();
+        }
+    }
+}
+
+function RenderEegCanvas() {
+    if (!SimState || !SimState.neuro) return;
+    var neuro = SimState.neuro;
+    if (!neuro.electrodesPlaced) return;
+
+    var txtIdx = document.getElementById("txtEegIdx");
+    var txtSr = document.getElementById("txtEegSr");
+    var txtArt = document.getElementById("txtEegArt");
+    var idxVal = Math.round(Math.max(0, Math.min(99, neuro.eegIndex || 0)));
+    var srVal = Math.round(Math.max(0, Math.min(100, neuro.burstSuppressionPct || 0)));
+
+    if (txtIdx) {
+        var idxStr = (idxVal < 10 ? "0" : "") + String(idxVal);
+        if (txtIdx.textContent !== idxStr) txtIdx.textContent = idxStr;
+        var idxColor = (idxVal >= 40 && idxVal <= 60) ? "#4ade80" : ((idxVal > 65 || idxVal < 25) ? "#fbbf24" : "#38bdf8");
+        if (txtIdx.style.color !== idxColor) txtIdx.style.color = idxColor;
+    }
+    if (txtSr) {
+        var srStr = "SR " + srVal + "%";
+        if (txtSr.textContent !== srStr) txtSr.textContent = srStr;
+        var srColor = (srVal >= 10) ? "#fbbf24" : "#94a3b8";
+        if (txtSr.style.color !== srColor) txtSr.style.color = srColor;
+    }
+    if (txtArt) {
+        var artStr = neuro.cauteryArtifact ? "CAUT" : (neuro.emgArtifact > 0.18 ? "EMG" : (neuro.ketamineOffset > 4.0 ? "BETA" : ""));
+        if (txtArt.textContent !== artStr) txtArt.textContent = artStr;
+    }
+
+    var canvas = document.getElementById("canvasEeg");
+    if (!canvas) return;
+    var w = canvas.clientWidth || 152;
+    var h = canvas.clientHeight || 50;
+    var ctx = EnsureHiDpiCanvas(canvas, w, h);
+    if (!ctx) return;
+
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, w, h);
+
+    // Zero baseline & +/- 50uV reference rules (pixel snapped)
+    var snapY = function (y) { return Math.round(y) + 0.5; };
+    ctx.strokeStyle = "#16202c";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, snapY(h * 0.5)); ctx.lineTo(w, snapY(h * 0.5));
+    ctx.moveTo(0, snapY(h * 0.22)); ctx.lineTo(w, snapY(h * 0.22));
+    ctx.moveTo(0, snapY(h * 0.78)); ctx.lineTo(w, snapY(h * 0.78));
+    ctx.stroke();
+
+    var samples = neuro.eegWaveSamples || [];
+    if (samples.length < 2) return;
+
+    ctx.strokeStyle = neuro.cauteryArtifact ? "#fbbf24" : ((srVal >= 92 || idxVal <= 3) ? "#64748b" : "#4ade80");
+    ctx.lineWidth = 1.2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    var maxN = 140;
+    var xStep = w / (maxN - 1);
+    var startOffset = Math.max(0, maxN - samples.length);
+    for (var i = 0; i < samples.length; i++) {
+        var x = (startOffset + i) * xStep;
+        var y = (h * 0.5) - samples[i] * (h * 0.42);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
 }

@@ -468,7 +468,7 @@ function GenerateCareerCase() {
     }
 
     return {
-        title: "Career Case: " + ageStr + " " + demo.label + " — " + surgery,
+        title: "Career Case: " + ageStr + " " + demo.label + " - " + surgery,
         format: "modern",
         autoDebrief: true,
         ctx: ctx,

@@ -150,7 +150,7 @@ var ComplicationCatalog = [
         phases: ["maintenance"],
         trigger: function () { return CcDrugActive("Protamine", 0.05); },
         onStart: function (inst) {
-            inst.hint = "ALERT: Protamine reaction — hypotension & elevated PA pressure. Support BP & ventilate with 100% O2.";
+            inst.hint = "ALERT: Protamine reaction - hypotension & elevated PA pressure. Support BP & ventilate with 100% O2.";
             PddBaseAbpS = Math.max(66, PddBaseAbpS - 36);
             PddBaseAbpM = Math.max(45, PddBaseAbpM - 24);
             PddBasePapS += 18;
@@ -231,7 +231,7 @@ var ComplicationCatalog = [
         cat: "Airway",
         phases: ["induction"],
         trigger: function () { return UserAirwayStr === "tube" && PrpTubeStatusStr === "tubeInEsophagus"; },
-        onStart: function (inst) { inst.hint = "CRITICAL: Absent EtCO2 & falling SpO2 — esophageal intubation! Verify by laryngoscopy/FO and re-intubate trachea."; },
+        onStart: function (inst) { inst.hint = "CRITICAL: Absent EtCO2 & falling SpO2 - esophageal intubation! Verify by laryngoscopy/FO and re-intubate trachea."; },
         onTick: function () {},
         isResolved: function () { return UserAirwayStr !== "tube" || PrpTubeStatusStr === "tubeInTrachea"; },
         onResolve: function () {},
@@ -329,7 +329,7 @@ var ComplicationCatalog = [
         phases: ["maintenance"],
         trigger: function () { return PddTprbc >= 900 && (SimState.abg.calciumLoad || 0) < 1; },
         onStart: function (inst) {
-            inst.hint = "Massive transfusion citrate toxicity — hypotension from hypocalcemia! Give IV Calcium.";
+            inst.hint = "Massive transfusion citrate toxicity - hypotension from hypocalcemia! Give IV Calcium.";
             PddBaseAbpS = Math.max(70, PddBaseAbpS - 25);
             PddBaseAbpM = Math.max(48, PddBaseAbpM - 16);
         },
@@ -847,7 +847,7 @@ var ComplicationCatalog = [
         eligible: function (ctx) { return !ctx.demo || ctx.demo.cat === "adult"; },
         trigger: function () { return UserSurgeonModeStr === "operating"; },
         onStart: function (inst) {
-            inst.hint = "CRISIS: Narrow pulse pressure, rising CVP, hypotension — cardiac tamponade physiology! Preload IVF, Epinephrine, reduce PEEP, notify surgeon.";
+            inst.hint = "CRISIS: Narrow pulse pressure, rising CVP, hypotension - cardiac tamponade physiology! Preload IVF, Epinephrine, reduce PEEP, notify surgeon.";
             PddBaseAbpS = Math.max(68, PddBaseAbpS - 42);
             PddBaseAbpD = Math.max(48, PddBaseAbpD - 16);
             PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
@@ -955,7 +955,7 @@ var ComplicationCatalog = [
         eligible: function () { return true; },
         trigger: function () { return UserConnectedFlag && UserBreathModeStr === "ventilator"; },
         onStart: function (inst) {
-            inst.hint = "ALARM: Zero EtCO2 & low airway pressure — breathing circuit disconnected! Click 'Check Circuit' in Airway & Vent tab!";
+            inst.hint = "ALARM: Zero EtCO2 & low airway pressure - breathing circuit disconnected! Click 'Check Circuit' in Airway & Vent tab!";
             if (SimState && SimState.vent) SimState.vent.circuitFault = "disconnect";
         },
         onTick: function () {},

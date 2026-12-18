@@ -182,7 +182,7 @@ function OpenOverlay(name) {
     if (!layer) return;
     if (typeof CloseQuickEditPopover === "function") CloseQuickEditPopover();
 
-    if (name === "resus" || name === "help" || name === "newcase" || name === "debrief" || name === "druginfo") {
+    if (name === "resus" || name === "help" || name === "newcase" || name === "debrief" || name === "druginfo" || name === "alarms") {
         if (!UserCaseRunning && name !== "logbook") return;
     }
 
@@ -205,6 +205,8 @@ function OpenOverlay(name) {
         RenderDebriefOverlay(layer);
     } else if (name === "druginfo") {
         RenderDrugInfoOverlay(layer);
+    } else if (name === "alarms") {
+        RenderAlarmsOverlay(layer);
     }
 }
 
@@ -1097,6 +1099,23 @@ function RenderVentControls() {
             });
         }
     }
+
+    var loopsWrap = uiEl("div", {
+        id: "divVentLoops",
+        title: "P-V and F-V Spirometry Loops (click to freeze/clear reference trace)"
+    }, [
+        uiEl("div", { cls: "vent-loop-box" }, [
+            uiEl("canvas", { id: "canvasLoopPV", width: 100, height: 100 })
+        ]),
+        uiEl("div", { cls: "vent-loop-box" }, [
+            uiEl("canvas", { id: "canvasLoopFV", width: 100, height: 100 })
+        ])
+    ]);
+    loopsWrap.addEventListener("click", function () {
+        if (typeof ToggleVentRefLoop === "function") ToggleVentRefLoop();
+    });
+    panel.appendChild(loopsWrap);
+    if (typeof RenderVentLoops === "function") RenderVentLoops();
 
     var pChk = uiEl("p", { id: "pCircleStatus", text: "" });
     pChk.hide();
@@ -2191,6 +2210,15 @@ function ShowOrSetupTab() {
         uiEl("p", { id: "surgeonMsg3", style: { color: "#fde68a" } })
     ]);
 
+    var alarmCard = uiEl("div", { id: "divAlarmSetup", cls: "ws-card" }, [
+        uiEl("p", { cls: "ws-card-title", text: "Monitor Alarms" }),
+        uiBtn("btnAlarmLimits", "Alarm Limits...", true, function () {
+            OpenOverlay("alarms");
+        })
+    ]);
+
+    var topRightCol = uiEl("div", { cls: "or-top-right" }, [maneuversCard, alarmCard]);
+
     var catCard = uiEl("div", { id: "divMonitors1", cls: "ws-card" }, [
         uiEl("p", { id: "pCatheters", cls: "ws-card-title", text: "Invasive Lines" }),
         uiEl("div", { cls: "mon-btn-list" }, [
@@ -2234,19 +2262,48 @@ function ShowOrSetupTab() {
         ])
     ]);
 
+    var eegPlaced = Boolean(typeof SimState !== "undefined" && SimState && SimState.neuro && SimState.neuro.electrodesPlaced);
+    var eegSection = eegPlaced
+        ? uiEl("div", {
+            id: "divEegBox",
+            title: "Frontal EEG Monitor (0-100 Index & Burst Suppression %. Sensitive to EMG, Ketamine & Cautery)"
+        }, [
+            uiEl("div", { cls: "eeg-hdr" }, [
+                uiEl("span", { cls: "eeg-lbl", text: "EEG" }),
+                uiEl("span", { cls: "eeg-idx-wrap" }, [
+                    uiEl("small", { text: "IDX " }),
+                    uiEl("strong", { id: "txtEegIdx", text: "96" })
+                ]),
+                uiEl("span", { id: "txtEegSr", cls: "eeg-sr", text: "SR 0%" }),
+                uiEl("span", { id: "txtEegArt", cls: "eeg-art", text: "" })
+            ]),
+            uiEl("canvas", { id: "canvasEeg", width: 152, height: 50 })
+        ])
+        : uiBtn("btnPlaceEeg", "Place EEG Electrodes", true, function () {
+            if (typeof SimState !== "undefined" && SimState && SimState.neuro) {
+                SimState.neuro.electrodesPlaced = true;
+                SimState.neuro.eegWaveSamples = [];
+            }
+            CaseLogStr2 += MakeTimeStr() + "  Frontal EEG electrodes applied.\n";
+            if (typeof RecordEvent === "function") RecordEvent("EEG Sensor", "event");
+            ShowOrSetupTab();
+        });
+
     var nerveCard = uiEl("div", { id: "divMonitors3", cls: "ws-card" }, [
-        uiEl("p", { id: "pNerveStim", cls: "ws-card-title", text: "Nerve Stimulator" }),
+        uiEl("p", { id: "pNerveStim", cls: "ws-card-title", text: "Nerve Stimulator & EEG" }),
         uiEl("div", { cls: "nerve-btn-row" }, [
             uiBtn("btnToF", "Train of Four", true, DisplayToF),
             uiBtn("btnTetanus", "Tetanus", true, DisplayTetanus)
         ]),
-        uiEl("p", { id: "pNerveStimResults", text: "Select TOF or Tetanus to assess neuromuscular block." })
+        uiEl("p", { id: "pNerveStimResults", text: "Select TOF or Tetanus." }),
+        eegSection
     ]);
 
-    root.appendChild(uiEl("div", { cls: "or-top-split" }, [surgCard, maneuversCard]));
+    root.appendChild(uiEl("div", { cls: "or-top-split" }, [surgCard, topRightCol]));
     root.appendChild(uiEl("div", { cls: "or-bottom-split" }, [catCard, p1Card, nerveCard]));
 
     SetMonitorButtons();
+    if (eegPlaced && typeof RenderEegCanvas === "function") RenderEegCanvas();
 }
 
 function ClickBtnStopNow() {
@@ -2278,13 +2335,15 @@ function IsDepolarizingBlock() {
 
 function DisplayToF() {
     var depol = IsDepolarizingBlock();
-    var grade = function (v, t1, t2, t3) { return v < t1 ? "Strong" : (v < t2 ? "Moderate" : (v < t3 ? "Weak" : "Absent")); };
+    var grade = function (v, t1, t2, t3) { return v < t1 ? "Strong" : (v < t2 ? "Mod" : (v < t3 ? "Weak" : "Abs")); };
     var t1 = grade(PddNmb, 0.4, 0.6, 0.8);
     var t2 = depol ? t1 : grade(PddNmb, 0.3, 0.5, 0.7);
     var t3 = depol ? t1 : grade(PddNmb, 0.2, 0.4, 0.6);
     var t4 = depol ? t1 : grade(PddNmb, 0.1, 0.3, 0.5);
     if ($("pNerveStimResults")) {
-        $("pNerveStimResults").innerHTML = "T1: " + t1 + "<br>T2: " + t2 + "<br>T3: " + t3 + "<br>T4: " + t4;
+        $("pNerveStimResults").innerHTML =
+            "<span>T1: " + t1 + "</span><span>T2: " + t2 + "</span>" +
+            "<span>T3: " + t3 + "</span><span>T4: " + t4 + "</span>";
     }
     CaseLogStr2 += MakeTimeStr() + "  Train of Four: " + t1 + ", " + t2 + ", " + t3 + ", " + t4 + "\n";
 }
@@ -2539,6 +2598,242 @@ function RenderDebriefOverlay(layer) {
         uiBtn(null, "Retry Case", true, function () { CloseOverlay(); if (typeof SetCurrentCase === "function") SetCurrentCase(); }),
         uiBtn(null, "Case Library", true, ClickBtnStartNewCase)
     ]));
+}
+
+function RenderAlarmsOverlay(layer) {
+    var cat = (typeof GetCurrentPatientAgeCategory === "function") ? GetCurrentPatientAgeCategory() : "adult";
+    var catLabel = cat.charAt(0).toUpperCase() + cat.slice(1);
+    layer.appendChild(BuildOverlayHeader("Alarm Limits & Audio Configuration (" + catLabel + " Baseline)"));
+
+    var activeSub = "limits";
+    var tabBar = uiEl("div", { cls: "help-tab-row" });
+    var bodyHost = uiEl("div", { id: "divAlarmBody", cls: "ws-card desktopScroll alarms-scroll-card" });
+
+    var btnTabLimits = uiBtn("btnAlarmTabLimits", "Limits", true, function () { activeSub = "limits"; renderBody(); });
+    var btnTabBeh = uiBtn("btnAlarmTabBeh", "Behavior & Audio", true, function () { activeSub = "behavior"; renderBody(); });
+    var btnTabHist = uiBtn("btnAlarmTabHist", "Alarm History", true, function () { activeSub = "history"; renderBody(); });
+    tabBar.appendChild(btnTabLimits);
+    tabBar.appendChild(btnTabBeh);
+    tabBar.appendChild(btnTabHist);
+    layer.appendChild(tabBar);
+    layer.appendChild(bodyHost);
+
+    var footer = uiEl("div", { cls: "alarms-footer-row" }, [
+        uiBtn("btnAlarmAutoSet", "Auto-Set Current Vitals", true, function () {
+            if (typeof AutoSetAlarmLimits === "function") AutoSetAlarmLimits();
+            renderBody();
+        }),
+        uiBtn("btnAlarmReset", "Reset " + catLabel + " Defaults", true, function () {
+            if (typeof ResetAlarmLimitsToDefault === "function") ResetAlarmLimitsToDefault();
+            renderBody();
+        }),
+        uiBtn(null, "Done", true, CloseOverlay, "clsModeActive")
+    ]);
+    layer.appendChild(footer);
+
+    function syncTabButtons() {
+        btnTabLimits.className = "clsButtonEnabled" + (activeSub === "limits" ? " clsModeActive" : "");
+        btnTabBeh.className = "clsButtonEnabled" + (activeSub === "behavior" ? " clsModeActive" : "");
+        btnTabHist.className = "clsButtonEnabled" + (activeSub === "history" ? " clsModeActive" : "");
+    }
+
+    function makeNumInput(key, val, step, minV, maxV) {
+        var inp = document.createElement("input");
+        inp.type = "number";
+        inp.className = "alarm-num-inp";
+        inp.step = String(step || 1);
+        inp.min = String(minV !== undefined ? minV : 0);
+        inp.max = String(maxV !== undefined ? maxV : 999);
+        inp.value = String(val);
+        inp.addEventListener("change", function () {
+            var n = parseFloat(inp.value);
+            if (!isFinite(n)) return;
+            n = Math.max(parseFloat(inp.min), Math.min(parseFloat(inp.max), n));
+            inp.value = String(n);
+            if (typeof SetUserAlarmLimit === "function") SetUserAlarmLimit(key, n);
+            if (typeof UpdateAlarms === "function") UpdateAlarms(true);
+        });
+        return inp;
+    }
+
+    function addSectionTitle(title) {
+        bodyHost.appendChild(uiEl("div", { cls: "alarms-sec-hdr", text: title }));
+    }
+
+    function addDualRow(label, unit, lowKey, highKey, lim, step, minV, maxV) {
+        var row = uiEl("div", { cls: "alarms-row" }, [
+            uiEl("span", { cls: "alarms-row-lbl", text: label }),
+            lowKey ? makeNumInput(lowKey, lim[lowKey], step, minV, maxV) : uiEl("span", { cls: "alarms-dash", text: "—" }),
+            highKey ? makeNumInput(highKey, lim[highKey], step, minV, maxV) : uiEl("span", { cls: "alarms-dash", text: "—" }),
+            uiEl("span", { cls: "alarms-row-unit", text: unit || "" })
+        ]);
+        bodyHost.appendChild(row);
+    }
+
+    function renderBody() {
+        syncTabButtons();
+        bodyHost.innerHTML = "";
+        var al = (typeof EnsureAlarmState === "function") ? EnsureAlarmState() : {};
+        var beh = al.behavior || {};
+        var lim = (typeof GetAlarmLimits === "function") ? GetAlarmLimits() : {};
+
+        if (activeSub === "limits") {
+            bodyHost.appendChild(uiEl("div", { cls: "alarms-col-hdr" }, [
+                uiEl("span", { text: "Parameter" }),
+                uiEl("span", { text: "Low" }),
+                uiEl("span", { text: "High" }),
+                uiEl("span", { text: "Unit" })
+            ]));
+
+            addSectionTitle("Ventilation");
+            addDualRow("PIP (Peak Pressure)", "cmH2O", "pawLow", "pawHighMed", lim, 1, 0, 80);
+            addDualRow("PIP Critical High", "cmH2O", null, "pawHighHigh", lim, 1, 10, 90);
+            addDualRow("PEEP (0 = Low Off)", "cmH2O", "peepLow", "peepHigh", lim, 1, 0, 30);
+            addDualRow("Minute Volume (MV)", "L/min", "mvLow", "mvHigh", lim, 0.2, 0, 30);
+            addDualRow("Vent Apnea Delay", "sec", null, "apneaSec", lim, 1, 3, 60);
+
+            addSectionTitle("Oxygen & Gases");
+            addDualRow("FiO2 Low Warning", "%", "fio2LowMed", null, lim, 1, 15, 99);
+            addDualRow("FiO2 Critical Low", "%", "fio2LowHigh", null, lim, 1, 10, 21);
+            addDualRow("xMAC Low (Maint.)", "MAC", "xMacLow", null, lim, 0.1, 0, 2.0);
+
+            addSectionTitle("CO2");
+            addDualRow("EtCO2 Warning", "mmHg", "etco2LowMed", "etco2HighMed", lim, 1, 5, 90);
+            addDualRow("EtCO2 Critical", "mmHg", "etco2LowHigh", "etco2HighHigh", lim, 1, 5, 100);
+            addDualRow("CO2 Apnea Delay", "sec", null, "co2ApneaSec", lim, 1, 3, 60);
+
+            addSectionTitle("Vitals & ST Segment");
+            addDualRow("Heart Rate (HR)", "bpm", "hrLowMed", "hrHighMed", lim, 1, 20, 240);
+            addDualRow("HR Critical", "bpm", "hrLowHigh", "hrHighHigh", lim, 1, 15, 250);
+            addDualRow("Systolic BP (SBP)", "mmHg", "sbpLowMed", "sbpHighMed", lim, 2, 25, 260);
+            addDualRow("Mean BP (MAP)", "mmHg", "mapLowMed", "mapHighMed", lim, 2, 20, 200);
+            addDualRow("SpO2 (100 = High Off)", "%", "spo2LowMed", "spo2High", lim, 1, 50, 100);
+            addDualRow("SpO2 Critical Low", "%", "spo2LowHigh", null, lim, 1, 40, 95);
+            addDualRow("ST II + V5 Dev (±)", "mm", null, "stDevMed", lim, 0.1, 0.1, 4.0);
+            addDualRow("Temperature", "°C", "tempLowMed", "tempHighMed", lim, 0.1, 28, 43);
+
+            bodyHost.appendChild(uiEl("p", {
+                cls: "alarms-note",
+                text: "Active profile: " + catLabel + ". Custom limits and preferences save locally per age group (Neonatal, Pediatric, Adult, Elderly)."
+            }));
+        } else if (activeSub === "behavior") {
+            addSectionTitle("Alarm Audio Volume");
+            var volPct = Math.round((typeof al.alarmVolume === "number" ? al.alarmVolume : 0.8) * 100);
+            var volLbl = uiEl("span", { cls: "alarms-vol-val", text: volPct + "%" });
+            var slider = document.createElement("input");
+            slider.type = "range";
+            slider.min = "10";
+            slider.max = "100";
+            slider.step = "5";
+            slider.value = String(volPct);
+            slider.className = "alarms-vol-slider";
+            slider.addEventListener("input", function () {
+                var pct = parseInt(slider.value, 10) || 80;
+                al.alarmVolume = pct / 100.0;
+                volLbl.textContent = pct + "%";
+                if (typeof SaveAlarmSettings === "function") SaveAlarmSettings();
+            });
+            bodyHost.appendChild(uiEl("div", { cls: "alarms-beh-row" }, [
+                uiEl("span", { text: "Master Volume" }),
+                slider,
+                volLbl,
+                uiBtn(null, "Test", true, function () {
+                    if (typeof EnsureAudioCtx === "function") EnsureAudioCtx();
+                    if (typeof PlayIecAlarmBurst === "function") PlayIecAlarmBurst("cardiac", "medium");
+                })
+            ]));
+
+            addSectionTitle("Priorities, Validation & Mode Rules");
+            var neoEffective = (beh.neonatalO2Warn !== false);
+
+            var addToggle = function (label, currentVal, onToggle) {
+                var chk = document.createElement("input");
+                chk.type = "checkbox";
+                chk.checked = Boolean(currentVal);
+                chk.addEventListener("change", function () {
+                    onToggle(chk.checked);
+                    if (typeof SaveAlarmSettings === "function") SaveAlarmSettings();
+                    if (typeof UpdateAlarms === "function") UpdateAlarms(true);
+                });
+                bodyHost.appendChild(uiEl("label", { cls: "alarms-chk-row" }, [
+                    chk,
+                    uiEl("span", { text: label })
+                ]));
+            };
+
+            addToggle("Neonatal Hyperoxia Warning (SpO2 > 96%, neonates)", neoEffective, function (v) {
+                beh.neonatalO2Warn = v;
+            });
+            addToggle("ECG Lead II + V5 ST Deviation Alarm (±" + (lim.stDevMed || 0.5) + " mm)", beh.stAlarmEnabled !== false, function (v) {
+                beh.stAlarmEnabled = v;
+            });
+            addToggle("Low xMAC Warning During Maintenance", beh.xMacWarn !== false, function (v) {
+                beh.xMacWarn = v;
+            });
+            addToggle("Escalate Persistent Low Alarms to Medium (25s)", beh.escalatePersistent !== false, function (v) {
+                beh.escalatePersistent = v;
+            });
+
+            var delaySel = uiSelect("selAlarmValDelay", [
+                { v: 0, t: "0 s (Instant)" },
+                { v: 2, t: "2 s (Default)" },
+                { v: 4, t: "4 s (Filtered)" },
+                { v: 6, t: "6 s (Strict)" }
+            ], (typeof beh.validationDelaySec === "number" ? beh.validationDelaySec : 2), function () {
+                beh.validationDelaySec = parseFloat(delaySel.value) || 0;
+                if (typeof SaveAlarmSettings === "function") SaveAlarmSettings();
+            }, true);
+            delaySel.className = "breathSel";
+            bodyHost.appendChild(uiEl("div", { cls: "alarms-beh-row" }, [
+                uiEl("span", { text: "Validation Delay (Medium/Low Alarms)" }),
+                delaySel
+            ]));
+
+            bodyHost.appendChild(uiEl("p", {
+                cls: "alarms-note",
+                text: "Drager Mode Gating: PIP Low & PEEP Low are active in mechanical/bag positive-pressure modes and suppressed in SPONT or PAUSE. Acknowledge silences active alarms for 120s and automatically breaks through on new high/medium alarms."
+            }));
+        } else {
+            var hist = Array.isArray(al.alarmHistory) ? al.alarmHistory : [];
+            var histHdr = uiEl("div", { cls: "alarms-hist-top" }, [
+                uiEl("span", { text: hist.length + " recorded events (newest first)" }),
+                uiBtn(null, "Clear Log", hist.length > 0, function () {
+                    al.alarmHistory = [];
+                    renderBody();
+                })
+            ]);
+            bodyHost.appendChild(histHdr);
+
+            if (hist.length === 0) {
+                bodyHost.appendChild(uiEl("p", { cls: "alarms-note", text: "No alarm transitions or acknowledgments recorded yet this case." }));
+            } else {
+                var tbl = uiEl("table", { cls: "alarms-hist-tbl" }, [
+                    uiEl("thead", {}, [
+                        uiEl("tr", {}, [
+                            uiEl("th", { text: "Time" }),
+                            uiEl("th", { text: "Event" }),
+                            uiEl("th", { text: "Prio" }),
+                            uiEl("th", { text: "Message" })
+                        ])
+                    ])
+                ]);
+                var tb = uiEl("tbody");
+                for (var i = 0; i < hist.length; i++) {
+                    var h = hist[i];
+                    tb.appendChild(uiEl("tr", { cls: "hist-prio-" + (h.prio || "low") }, [
+                        uiEl("td", { text: h.timeStr || "--:--" }),
+                        uiEl("td", { text: h.event || "ON" }),
+                        uiEl("td", { text: (h.prio || "").toUpperCase() }),
+                        uiEl("td", { text: h.msg || "" })
+                    ]));
+                }
+                tbl.appendChild(tb);
+                bodyHost.appendChild(tbl);
+            }
+        }
+    }
+
+    renderBody();
 }
 
 // 9. PERSISTENT QUICK-ACTION DOCK & ADJUSTABLE QUICK MEDS

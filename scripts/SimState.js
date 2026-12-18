@@ -195,7 +195,30 @@ function createDefaultSimState() {
             monRr: 0,
             monTv: 0,
             mv: 0,
-            respWaveStr: "nl"
+            respWaveStr: "nl",
+            loops: {
+                livePts: [],
+                lastCyclePts: [],
+                historyCycles: [],
+                refPts: null,
+                complianceScale: 1.0,
+                resistanceFactor: 1.0,
+                leakFraction: 0.0,
+                sputumAmount: 0,
+                bronchospasmFactor: 0,
+                fixedObstructionFactor: 0,
+                disconnected: false,
+                paused: false,
+                mode: "spontaneous",
+                subMode: "VC-CMV",
+                pip: 0,
+                peep: 0,
+                tv: 0,
+                rr: 0,
+                ieFactor: 1.0,
+                spontEffort: 0,
+                lbm: 70
+            }
         },
         gas: {
             alvAgt: 0,
@@ -248,6 +271,41 @@ function createDefaultSimState() {
             preparedInfusion: null,
             searchText: "",
             overdosedFlag: false
+        },
+        neuro: {
+            electrodesPlaced: false,
+            eegIndex: 96,
+            rawTargetIndex: 96,
+            burstSuppressionPct: 0,
+            spectralState: "awake",
+            emgArtifact: 0,
+            cauteryArtifact: false,
+            ketamineOffset: 0,
+            n2oOpioidSparing: 0,
+            subjectDrift: 0,
+            suppressionPhase: 0,
+            eegWaveSamples: [],
+            eegPhaseAccum: 0
+        },
+        alarms: {
+            alarmVolume: 0.8,
+            userLimits: null,
+            behavior: {
+                validationDelaySec: 2,
+                escalatePersistent: true,
+                neonatalO2Warn: null,
+                xMacWarn: true,
+                stAlarmEnabled: true
+            },
+            conditionStartMs: {},
+            ackedKeys: {},
+            lastAckAtSec: -1,
+            lastAckPrioRank: 0,
+            lastAckKeys: [],
+            prevActiveMap: {},
+            alarmHistory: [],
+            ventActiveEver: false,
+            agentActiveEver: false
         },
         fluids: {
             iv: [
@@ -402,6 +460,9 @@ function resetSimState(options) {
     var preservedHemoCtx = SimState.canvas ? SimState.canvas.hemoContext : null;
     var preservedRespCtx = SimState.canvas ? SimState.canvas.respContext : null;
     var preservedScroll = SimState.ui ? SimState.ui.scroll : null;
+    var preservedAlarmVol = (SimState.alarms && typeof SimState.alarms.alarmVolume === "number")
+        ? SimState.alarms.alarmVolume
+        : 0.8;
     var preservedCase = (opts.preserveCase && SimState.case) ? SimState.case.currentCase : null;
     var preservedCaseIndex = (opts.preserveCase && SimState.case) ? SimState.case.currentCaseIndex : 0;
 
@@ -419,6 +480,9 @@ function resetSimState(options) {
     SimState.canvas.hemoContext = preservedHemoCtx;
     SimState.canvas.respContext = preservedRespCtx;
     SimState.ui.scroll = preservedScroll;
+    if (SimState.alarms) {
+        SimState.alarms.alarmVolume = preservedAlarmVol;
+    }
 
     if (opts.preserveCase) {
         SimState.case.currentCase = preservedCase;
