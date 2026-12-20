@@ -212,7 +212,9 @@ function UpdateNumberDisplay() {
             NbpM = 0;
         } else {
             NbpTimer -= 1;
-            $("txtMin").innerHTML = (NbpTimer > 60) ? (Math.round(NbpTimer / 60) + "m") : (NbpTimer + "s");
+            var nbpMin = Math.floor(NbpTimer / 60);
+            var nbpSec = Math.floor(NbpTimer % 60);
+            $("txtMin").innerHTML = nbpMin + ":" + (nbpSec < 10 ? "0" : "") + nbpSec;
         }
 
         if (UserNbpModeStr == "inflating") {
@@ -226,8 +228,8 @@ function UpdateNumberDisplay() {
                 UserNbpModeStr = "waiting";
                 NbpS = Math.round(PddAbpS + (8 * Math.random() - 4));
                 NbpD = Math.round(PddAbpD + (4 * Math.random() - 2));
-                NbpM = Math.max(0, Math.round(PddAbpM + (4 * Math.random() - 2)));
                 NbpD = Math.max(0, Math.min(NbpD, NbpS));
+                NbpM = Math.max(0, Math.round((NbpS + 2 * NbpD) / 3));
                 if (isDead || ((isPea || isPulselessVt) && !UserDoingCprFlag) || NbpS < 28 || (NbpS - NbpD) < 5) {
                     $("txtS-D").innerHTML = "====";
                     $("txtM").innerHTML = "";
@@ -318,7 +320,8 @@ function UpdateNumberDisplay() {
 
 function MakeSharpContext(id) {
     var c = $(id);
-    var dpr = Math.max(window.devicePixelRatio || 1, 3);
+    var uiScale = (typeof CurrentUiScale === "number" && CurrentUiScale > 0) ? CurrentUiScale : 1;
+    var dpr = Math.min(4, Math.max(2, (window.devicePixelRatio || 1) * uiScale));
     var w = c.width;
     var h = c.height;
     c.width = Math.round(w * dpr);
@@ -344,6 +347,9 @@ function FitSimulatorToViewport() {
     CurrentUiScale = Math.max(0.65, Math.min(2.2, Math.min(sx, sy)));
     el.style.transformOrigin = "center center";
     el.style.transform = "scale(" + CurrentUiScale.toFixed(4) + ")";
+    if (typeof MonitorGl !== "undefined" && MonitorGl && typeof MonitorGl.SyncSize === "function") {
+        MonitorGl.SyncSize();
+    }
 }
 
 function EnableWheelScrub(selId) {
@@ -533,19 +539,23 @@ function CloseOverflowMenu() {
     if (m) m.style.display = "none";
 }
 
+/**
+ * Initializes the workstation DOM, canvases, machine controls, and WebGL monitor overlay.
+ */
 function BootAnesthSim() {
     $("divErrorScreen").hide();
     $("divFullScreen").show();
     InitializeHemoWaveforms();
+    FitSimulatorToViewport();
 
     HemoContext = MakeSharpContext("canvasHemo");
-    HemoContext.lineWidth = 1.1;
+    HemoContext.lineWidth = 1.25;
     HemoContext.lineCap = "round";
     HemoContext.lineJoin = "round";
 
     RespContext = MakeSharpContext("canvasResp");
     RespContext.strokeStyle = "#7CE8FF";
-    RespContext.lineWidth = 1.1;
+    RespContext.lineWidth = 1.25;
     RespContext.lineCap = "round";
     RespContext.lineJoin = "round";
 
@@ -673,7 +683,9 @@ function BootAnesthSim() {
     ["pointerdown", "pointerup", "click", "keydown"].forEach(function (evtName) {
         document.addEventListener(evtName, function () {
             if (typeof IsSimPaused === "function" && IsSimPaused()) return;
-            if (typeof EnsureAudioCtx === "function") { EnsureAudioCtx(); }
+            if (typeof EnsureAudioCtx === "function" && (!SynthAudioCtx || SynthAudioCtx.state === "suspended")) {
+                EnsureAudioCtx();
+            }
         }, true);
     });
 
@@ -682,6 +694,12 @@ function BootAnesthSim() {
     $("btnGo").className = "clsButtonEnabled";
 
     FitSimulatorToViewport();
+    if (typeof MonitorGl !== "undefined" && MonitorGl && typeof MonitorGl.Init === "function") {
+        MonitorGl.Init();
+    }
+    if (typeof SyncAnesthesiaMachineUI === "function") {
+        SyncAnesthesiaMachineUI();
+    }
     ShowNewCaseScreen();
 }
 

@@ -272,6 +272,10 @@ function InitA500GasMixer() {
             if (e && e.button !== undefined && e.button !== 0) return;
             if (btnFlush.disabled || !CanRunO2Flush()) return;
             if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
+            if (typeof SimState !== "undefined" && SimState && SimState.ui && SimState.ui.a500FlushTimer) {
+                clearInterval(SimState.ui.a500FlushTimer);
+                SimState.ui.a500FlushTimer = null;
+            }
             flushPressAt = Date.now();
             TriggerO2Flush(1.5);
             holdTimer = setInterval(function () {
@@ -281,12 +285,18 @@ function InitA500GasMixer() {
                 }
                 TriggerO2Flush(1.5);
             }, 100);
+            if (typeof SimState !== "undefined" && SimState && SimState.ui) {
+                SimState.ui.a500FlushTimer = holdTimer;
+            }
         }
 
         function stopFlushHold() {
             if (!holdTimer) return;
             clearInterval(holdTimer);
             holdTimer = null;
+            if (typeof SimState !== "undefined" && SimState && SimState.ui) {
+                SimState.ui.a500FlushTimer = null;
+            }
             var heldMs = Date.now() - flushPressAt;
             if (heldMs < 250 && !btnFlush.disabled && CanRunO2Flush()) {
                 UserO2FlushSec = 1.0;
@@ -319,6 +329,12 @@ function InitA500GasMixer() {
             if (holdTimer) {
                 clearInterval(holdTimer);
                 holdTimer = null;
+            }
+            if (typeof SimState !== "undefined" && SimState && SimState.ui) {
+                if (SimState.ui.a500FlushTimer) {
+                    clearInterval(SimState.ui.a500FlushTimer);
+                    SimState.ui.a500FlushTimer = null;
+                }
             }
             window.removeEventListener("mouseup", stopFlushHold);
             window.removeEventListener("blur", stopFlushHold);
@@ -572,7 +588,9 @@ function RenderDarkVaporizerCanister(agentStr, amountVal) {
     var code = VAPORIZER_CODES[agentStr] || "SEV";
     var amt = Number(amountVal) || 0;
     var isOn = amt > 0;
-    var isFaultEmpty = Boolean(typeof SimState !== "undefined" && SimState.vent && SimState.vent.circuitFault === "vaporizerEmpty");
+    var isFaultEmpty = (typeof HasCircuitFault === "function")
+        ? HasCircuitFault("vaporizerEmpty")
+        : Boolean(typeof SimState !== "undefined" && SimState.vent && SimState.vent.circuitFault === "vaporizerEmpty");
 
     box.style.backgroundColor = "#14171d";
     box.style.borderWidth = "1px";

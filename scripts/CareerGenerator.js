@@ -68,14 +68,14 @@ var CAREER_DEMOGRAPHICS = {
     8: {
         label: "Infant Male", sex: "M", cat: "neonatal",
         age: function () { return randInt(4, 11) + " months"; },
-        lbm: [6, 10], hr: [128, 152], sbp: [72, 86], dbp: [42, 52], rr: [28, 36], tv: [50, 80],
+        lbm: [6, 10], hr: [128, 152], sbp: [72, 86], dbp: [42, 52], rr: [26, 32], tv: [42, 74],
         cords: 8, carina: 12, initDepth: 10, dsp: 18, macFactor: 1.15, vo2Factor: 1.00, react: 1.25,
         surgeries: ["Laparoscopic Pyloromyotomy", "Inguinal Hernia Repair", "Orchiopexy"]
     },
     1: {
         label: "Small Child Male", sex: "M", cat: "pediatric",
         age: function () { return randInt(3, 6) + " years"; },
-        lbm: [14, 19], hr: [96, 118], sbp: [86, 102], dbp: [52, 62], rr: [20, 26], tv: [120, 170],
+        lbm: [14, 19], hr: [96, 118], sbp: [86, 102], dbp: [52, 62], rr: [20, 24], tv: [95, 138],
         cords: 11, carina: 16, initDepth: 14, dsp: 30, macFactor: 1.15, vo2Factor: 1.00, react: 1.20,
         surgeries: ["Tonsillectomy & Adenoidectomy", "Laparoscopic Appendectomy", "Umbilical Hernia Repair"]
     },
@@ -110,7 +110,7 @@ var CAREER_DEMOGRAPHICS = {
     6: {
         label: "Senior Woman", sex: "F", cat: "adult",
         age: function () { return randInt(70, 86) + " years"; },
-        lbm: [44, 58], hr: [62, 82], sbp: [128, 158], dbp: [68, 86], rr: [12, 16], tv: [380, 470],
+        lbm: [44, 58], hr: [62, 82], sbp: [128, 158], dbp: [68, 86], rr: [12, 15], tv: [350, 420],
         cords: 16, carina: 23, initDepth: 20, dsp: 75, macFactor: 0.75, vo2Factor: 0.90, react: 0.95,
         surgeries: ["Hip Hemiarthroplasty", "Open Colectomy", "Carotid Endarterectomy", "Total Knee Arthroplasty"]
     },
@@ -187,6 +187,7 @@ function AreComplicationsCompatible(existing, candidate) {
     var lethalArrest = { C58_vfib: 1, C59_asystole: 1 };
     var shockGroup = { C43_hemorrhage: 1, C44_vasoplegia: 1, C45_cardiogenic: 1, C46_rv_failure: 1, C92_tamponade: 1, C87_pph: 1 };
     var airwayGroup = { C21_cicv: 1, C25_laryngospasm: 1, C27_aspiration: 1, C28_bronchospasm: 1, C81_peds_spasm: 1, C86_ob_difficult_airway: 1 };
+    var mhGroup = { C17_mh_volatile: 1, C18_mh_succ: 1 };
 
     for (var i = 0; i < existing.length; i++) {
         var id = existing[i].def.id;
@@ -194,6 +195,7 @@ function AreComplicationsCompatible(existing, candidate) {
         if (lethalArrest[id] && lethalArrest[candidate.id]) return false;
         if (shockGroup[id] && shockGroup[candidate.id]) return false;
         if (airwayGroup[id] && airwayGroup[candidate.id]) return false;
+        if (mhGroup[id] && mhGroup[candidate.id]) return false;
     }
     return true;
 }
@@ -284,6 +286,10 @@ function PickEligibleComplications(ctx) {
     return scheduled;
 }
 
+/**
+ * Builds a procedural patient scenario with demographics, baseline vitals, and scheduled events.
+ * @return {object} Career case definition compatible with RegisterCase.
+ */
 function GenerateCareerCase() {
     var imgKeys = [1, 2, 3, 4, 5, 6, 7, 8];
     var imageSet = randPick(imgKeys);
@@ -299,7 +305,9 @@ function GenerateCareerCase() {
     var baseAbpD = randInt(demo.dbp[0], demo.dbp[1]);
     var baseAbpM = Math.round((baseAbpS + 2 * baseAbpD) / 3);
     var spontRr = randInt(demo.rr[0], demo.rr[1]);
-    var spontTv = randInt(demo.tv[0], demo.tv[1]);
+    var spontTv = (demo.cat === "neonatal" || demo.cat === "pediatric")
+        ? Math.round(lbm * (6.8 + Math.random() * 0.8))
+        : randInt(demo.tv[0], demo.tv[1]);
     var baseSat = (imageSet === 6 || imageSet === 7) ? randInt(96, 98) : 98;
     var baseHct = randInt(36, 44);
     var basePot = +(4.0 + Math.random() * 0.6).toFixed(1);
@@ -312,6 +320,8 @@ function GenerateCareerCase() {
     var mhSusceptible = randChance(0.06);
     var fullStomach = isPregnant || surgery.indexOf("Exploratory") !== -1 || surgery.indexOf("Appendectomy") !== -1 || randChance(0.12);
     var difficultAirway = randChance(0.12);
+    var vapEmptyArmed = randChance(0.08);
+    var succHyperkSusceptible = (demo.cat === "neonatal" || demo.cat === "pediatric") && randChance(0.10);
 
     var ctx = {
         imageSet: imageSet,
@@ -438,11 +448,14 @@ function GenerateCareerCase() {
         var watchIds = [
             "C11_cefazolin_anaph", "C12_rocuronium_anaph", "C13_succ_anaph",
             "C14_protamine_rxn", "C15_albumin_rxn", "C16_morphine_histamine",
-            "C20_wooden_chest", "C53_neo_brady", "C64_ns_acidosis",
-            "C66_insulin_hypoglycemia", "C70_hypocalcemia", "C71_hypoxic_mix",
-            "C73_apl_barotrauma", "C75_awareness", "C76_overdose",
-            "C77_diffusion_hypoxia", "C80_peep_collapse", "C91_heparin_bleed",
-            "C98_premature_extub", "C99_stage2_extub"
+            "C20_wooden_chest", "C22_esoph_ett", "C24_ett_above",
+            "C30_lma_leak", "C40_psv_apnea", "C53_neo_brady",
+            "C64_ns_acidosis", "C66_insulin_hypoglycemia", "C70_hypocalcemia",
+            "C71_hypoxic_mix", "C73_apl_barotrauma", "C75_awareness",
+            "C76_overdose", "C77_diffusion_hypoxia", "C78_n2o_expansion",
+            "C79_vap_empty", "C80_peep_collapse", "C84_peds_succ_hyperk",
+            "C85_peds_overdose", "C91_heparin_bleed", "C98_premature_extub",
+            "C99_stage2_extub"
         ];
         for (var i = 0; i < catalog.length; i++) {
             var def = catalog[i];
@@ -452,6 +465,13 @@ function GenerateCareerCase() {
             if ((def.id === "C11_cefazolin_anaph" && ctx.allergies.indexOf("Cefazolin") === -1) ||
                 (def.id === "C12_rocuronium_anaph" && ctx.allergies.indexOf("Rocuronium") === -1) ||
                 (def.id === "C13_succ_anaph" && ctx.allergies.indexOf("Succinylcholine") === -1)) {
+                continue;
+            }
+            if (def.eligible && !def.eligible(ctx)) continue;
+            if (def.id === "C79_vap_empty") {
+                if (!vapEmptyArmed || maintStartedAt === -1 || (CaseTimeInSec - maintStartedAt) < 40) continue;
+            }
+            if (def.id === "C84_peds_succ_hyperk" && !succHyperkSusceptible) {
                 continue;
             }
 
@@ -632,10 +652,12 @@ function GenerateCareerCase() {
             ctx.stableRecoverySec = stableAwake ? (ctx.stableRecoverySec + dt) : 0;
             if (ctx.stableRecoverySec >= 10) {
                 Score = Math.min(1000, Score + 400);
+                var reqPoints = (CurrentCase && CurrentCase.possiblePoints) ? (CurrentCase.possiblePoints * 0.7) : 700;
+                var careerPassed = (Score >= reqPoints);
                 CurrentState.finalState = 1;
-                GradeStr = "Pass";
+                GradeStr = careerPassed ? "Pass" : "Fail";
                 ctx.outcomeRecorded = true;
-                ctx.savedStats = RecordCareerOutcome(true, ctx.incidents);
+                ctx.savedStats = RecordCareerOutcome(careerPassed, ctx.incidents);
             }
         },
         debrief: function (isPreview) {

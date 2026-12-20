@@ -43,6 +43,77 @@ function CcRestoreState(inst) {
     }
 }
 
+/**
+ * Returns the active patient lean body mass clamped to a neonatal-safe floor.
+ * @returns {number} Weight in kg.
+ */
+function CcPatientWeight() {
+    return Math.max(3, (CurrentCase && CurrentCase.leanBodyMass) ? CurrentCase.leanBodyMass : 70);
+}
+
+/**
+ * Returns the age-appropriate minimum acceptable MAP target in mmHg.
+ * @returns {number} MAP target in mmHg.
+ */
+function CcMinMapForPatient() {
+    var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
+    if (cat === "neonatal") return 38;
+    if (cat === "pediatric") return 46;
+    return 60;
+}
+
+/**
+ * Scales an adult fluid volume threshold proportionally to patient lean body mass.
+ * @param {number} adultMl Adult reference volume in mL.
+ * @returns {number} Weight-scaled volume in mL.
+ */
+function CcFluidScaled(adultMl) {
+    return Math.max(20, Math.round(adultMl * (CcPatientWeight() / 70)));
+}
+
+/**
+ * Applies a proportional blood pressure drop to CurrentState baselines and records original values.
+ * @param {object} inst Active complication instance.
+ * @param {number} sbpDropFrac Fractional reduction in systolic pressure (0 to 0.7).
+ * @param {number} dbpDropFrac Fractional reduction in diastolic pressure (0 to 0.7).
+ */
+function CcDropBp(inst, sbpDropFrac, dbpDropFrac) {
+    CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM"]);
+    var sFloor = Math.max(38, Math.round(inst.saved.baseAbpS * 0.45));
+    var dFloor = Math.max(22, Math.round(inst.saved.baseAbpD * 0.45));
+    CurrentState.baseAbpS = Math.max(sFloor, Math.round(CurrentState.baseAbpS * (1 - sbpDropFrac)));
+    CurrentState.baseAbpD = Math.max(dFloor, Math.round(CurrentState.baseAbpD * (1 - dbpDropFrac)));
+    CurrentState.baseAbpM = Math.round((CurrentState.baseAbpS + 2 * CurrentState.baseAbpD) / 3);
+}
+
+/**
+ * Ramps CurrentState blood pressure back toward its saved baseline, scaled to patient size.
+ * @param {object} inst Active complication instance.
+ * @param {number} dt Elapsed step in seconds.
+ * @param {number} rateS Adult systolic recovery rate in mmHg/s.
+ * @param {number} rateD Adult diastolic recovery rate in mmHg/s.
+ */
+function CcRecoverBp(inst, dt, rateS, rateD) {
+    if (!inst.saved) return;
+    var scale = Math.max(0.5, (inst.saved.baseAbpS || 110) / 115);
+    CurrentState.baseAbpS = Math.min(inst.saved.baseAbpS, CurrentState.baseAbpS + rateS * scale * dt);
+    CurrentState.baseAbpD = Math.min(inst.saved.baseAbpD, CurrentState.baseAbpD + rateD * scale * dt);
+    CurrentState.baseAbpM = Math.round((CurrentState.baseAbpS + 2 * CurrentState.baseAbpD) / 3);
+}
+
+/**
+ * Raises CurrentState baseline heart rate and spRate, clamped to an age-appropriate ceiling.
+ * @param {object} inst Active complication instance.
+ * @param {number} deltaHr Heart rate increase in bpm.
+ */
+function CcRaiseHr(inst, deltaHr) {
+    CcSaveState(inst, ["baseHr", "spRate"]);
+    var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
+    var maxHr = (cat === "neonatal") ? 195 : ((cat === "pediatric") ? 175 : 160);
+    CurrentState.baseHr = Math.min(maxHr, CurrentState.baseHr + deltaHr);
+    CurrentState.spRate = CurrentState.baseHr;
+}
+
 var ComplicationCatalog = [
     // REACTIVE / IATROGENIC COMPLICATIONS
     {
@@ -52,13 +123,12 @@ var ComplicationCatalog = [
         phases: ["induction", "maintenance"],
         trigger: function () { return CcDrugActive("Cefazolin", 0.05); },
         onStart: function (inst) {
-            CcSaveState(inst, ["contPip", "sat20", "sat40", "sat100", "breathSoundsMsg", "skinMsg"]);
+            CcSaveState(inst, ["baseHr", "spRate", "baseAbpS", "baseAbpD", "baseAbpM", "contPip", "airwayStr", "sat20", "sat40", "sat100", "breathSoundsMsg", "skinMsg"]);
             inst.hint = "CRISIS: Anaphylaxis after Cefazolin! Give Epinephrine, 100% O2, IVF bolus, Hydrocortisone/Diphenhydramine, Albuterol.";
-            PddBaseAbpS = Math.max(55, PddBaseAbpS - 55);
-            PddBaseAbpD = Math.max(32, PddBaseAbpD - 30);
-            PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
-            PddBaseHr = Math.min(155, PddBaseHr + 38);
+            CcDropBp(inst, 0.46, 0.42);
+            CcRaiseHr(inst, 38);
             CurrentState.contPip = 38;
+            CurrentState.airwayStr = "restricted";
             CurrentState.sat20 = 78; CurrentState.sat40 = 86; CurrentState.sat100 = 92;
             CurrentState.breathSoundsMsg = "Diffuse expiratory wheezing; high peak pressures.";
             CurrentState.skinMsg = "Flushed urticarial rash across chest and neck.";
@@ -66,18 +136,20 @@ var ComplicationCatalog = [
         onTick: function (inst, dt) {
             if (CcDrugCe("Epinephrine") >= 0.08) inst.epiGiven = true;
             if (inst.epiGiven) {
-                PddBaseAbpS = Math.min(CurrentCase.patient.baseAbpS, PddBaseAbpS + 2.2 * dt);
-                PddBaseAbpD = Math.min(CurrentCase.patient.baseAbpD, PddBaseAbpD + 1.2 * dt);
-                PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
-                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 0.8 * dt);
+                CcRecoverBp(inst, dt, 2.2, 1.2);
+                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 0.9 * dt);
+                CurrentState.sat20 = Math.min(inst.saved.sat20 || 93, CurrentState.sat20 + 1.2 * dt);
+                CurrentState.sat40 = Math.min(inst.saved.sat40 || 98, CurrentState.sat40 + 1.0 * dt);
+                CurrentState.sat100 = Math.min(inst.saved.sat100 || 100, CurrentState.sat100 + 0.8 * dt);
+            } else if (CcDrugCe("Albuterol") >= 0.08) {
+                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 0.5 * dt);
             }
         },
         isResolved: function (inst) {
-            return Boolean(inst.epiGiven && PddAbpM >= 60 && PrpSpO2 >= 92);
+            return Boolean(inst.epiGiven && PddAbpM >= CcMinMapForPatient() && PrpSpO2 >= 92);
         },
         onResolve: function (inst) {
             CcRestoreState(inst);
-            PddBaseHr = CurrentCase.patient.baseHr;
         },
         explain: "IgE-mediated mast cell degranulation causing profound vasodilation, capillary leak, and bronchospasm.",
         fixSummary: "Administer Epinephrine bolus/infusion, 100% FiO2, aggressive crystalloid, H1/H2 blockers + steroid."
@@ -89,27 +161,30 @@ var ComplicationCatalog = [
         phases: ["induction"],
         trigger: function () { return CcDrugActive("Rocuronium", 0.05); },
         onStart: function (inst) {
-            CcSaveState(inst, ["contPip", "sat20", "sat40", "breathSoundsMsg", "skinMsg"]);
+            CcSaveState(inst, ["baseHr", "spRate", "baseAbpS", "baseAbpD", "baseAbpM", "contPip", "airwayStr", "sat20", "sat40", "sat100", "breathSoundsMsg", "skinMsg"]);
             inst.hint = "CRISIS: Severe anaphylactic shock following Rocuronium! Give Epinephrine + IVF bolus + 100% O2.";
-            PddBaseAbpS = Math.max(52, PddBaseAbpS - 58);
-            PddBaseAbpD = Math.max(30, PddBaseAbpD - 32);
-            PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
-            PddBaseHr = Math.min(160, PddBaseHr + 42);
+            CcDropBp(inst, 0.48, 0.44);
+            CcRaiseHr(inst, 42);
             CurrentState.contPip = 39;
-            CurrentState.sat20 = 76; CurrentState.sat40 = 85;
+            CurrentState.airwayStr = "restricted";
+            CurrentState.sat20 = 76; CurrentState.sat40 = 85; CurrentState.sat100 = 91;
             CurrentState.breathSoundsMsg = "Tight bilateral wheezing, elevated PIP.";
             CurrentState.skinMsg = "Generalized erythema and periorbital edema.";
         },
         onTick: function (inst, dt) {
             if (CcDrugCe("Epinephrine") >= 0.08) inst.epiGiven = true;
             if (inst.epiGiven) {
-                PddBaseAbpS = Math.min(CurrentCase.patient.baseAbpS, PddBaseAbpS + 2.4 * dt);
-                PddBaseAbpD = Math.min(CurrentCase.patient.baseAbpD, PddBaseAbpD + 1.3 * dt);
-                PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
+                CcRecoverBp(inst, dt, 2.4, 1.3);
+                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 0.9 * dt);
+                CurrentState.sat20 = Math.min(inst.saved.sat20 || 93, CurrentState.sat20 + 1.2 * dt);
+                CurrentState.sat40 = Math.min(inst.saved.sat40 || 98, CurrentState.sat40 + 1.0 * dt);
+                CurrentState.sat100 = Math.min(inst.saved.sat100 || 100, CurrentState.sat100 + 0.8 * dt);
+            } else if (CcDrugCe("Albuterol") >= 0.08) {
+                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 0.5 * dt);
             }
         },
-        isResolved: function (inst) { return Boolean(inst.epiGiven && PddAbpM >= 60 && PrpSpO2 >= 92); },
-        onResolve: function (inst) { CcRestoreState(inst); PddBaseHr = CurrentCase.patient.baseHr; },
+        isResolved: function (inst) { return Boolean(inst.epiGiven && PddAbpM >= CcMinMapForPatient() && PrpSpO2 >= 92); },
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Quaternary ammonium epitope anaphylaxis triggered by aminosteroid NMB administration.",
         fixSummary: "Epinephrine titration, rapid IV crystalloid resuscitation, consider Sugammadex, steroids + antihistamines."
     },
@@ -120,26 +195,30 @@ var ComplicationCatalog = [
         phases: ["induction"],
         trigger: function () { return CcDrugActive("Succinylcholine", 0.05); },
         onStart: function (inst) {
-            CcSaveState(inst, ["contPip", "breathSoundsMsg", "skinMsg"]);
+            CcSaveState(inst, ["baseHr", "spRate", "baseAbpS", "baseAbpD", "baseAbpM", "contPip", "airwayStr", "sat20", "sat40", "sat100", "breathSoundsMsg", "skinMsg"]);
             inst.hint = "CRISIS: Anaphylaxis after Succinylcholine! Administer Epinephrine, IVF, 100% O2.";
-            PddBaseAbpS = Math.max(54, PddBaseAbpS - 54);
-            PddBaseAbpD = Math.max(32, PddBaseAbpD - 28);
-            PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
-            PddBaseHr = Math.min(158, PddBaseHr + 40);
+            CcDropBp(inst, 0.45, 0.40);
+            CcRaiseHr(inst, 40);
             CurrentState.contPip = 37;
+            CurrentState.airwayStr = "restricted";
+            CurrentState.sat20 = 78; CurrentState.sat40 = 86; CurrentState.sat100 = 92;
             CurrentState.breathSoundsMsg = "Marked bronchospasm after induction.";
             CurrentState.skinMsg = "Flushed skin and urticaria.";
         },
         onTick: function (inst, dt) {
             if (CcDrugCe("Epinephrine") >= 0.08) inst.epiGiven = true;
             if (inst.epiGiven) {
-                PddBaseAbpS = Math.min(CurrentCase.patient.baseAbpS, PddBaseAbpS + 2.2 * dt);
-                PddBaseAbpD = Math.min(CurrentCase.patient.baseAbpD, PddBaseAbpD + 1.2 * dt);
-                PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
+                CcRecoverBp(inst, dt, 2.2, 1.2);
+                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 0.9 * dt);
+                CurrentState.sat20 = Math.min(inst.saved.sat20 || 93, CurrentState.sat20 + 1.2 * dt);
+                CurrentState.sat40 = Math.min(inst.saved.sat40 || 98, CurrentState.sat40 + 1.0 * dt);
+                CurrentState.sat100 = Math.min(inst.saved.sat100 || 100, CurrentState.sat100 + 0.8 * dt);
+            } else if (CcDrugCe("Albuterol") >= 0.08) {
+                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 0.5 * dt);
             }
         },
-        isResolved: function (inst) { return Boolean(inst.epiGiven && PddAbpM >= 60); },
-        onResolve: function (inst) { CcRestoreState(inst); PddBaseHr = CurrentCase.patient.baseHr; },
+        isResolved: function (inst) { return Boolean(inst.epiGiven && PddAbpM >= CcMinMapForPatient() && PrpSpO2 >= 92); },
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Immediate hypersensitivity reaction to succinylcholine.",
         fixSummary: "Treat promptly with Epinephrine, IVF bolus, 100% O2, and steroids."
     },
@@ -150,20 +229,15 @@ var ComplicationCatalog = [
         phases: ["maintenance"],
         trigger: function () { return CcDrugActive("Protamine", 0.05); },
         onStart: function (inst) {
-            inst.hint = "ALERT: Protamine reaction - hypotension & elevated PA pressure. Support BP & ventilate with 100% O2.";
-            PddBaseAbpS = Math.max(66, PddBaseAbpS - 36);
-            PddBaseAbpM = Math.max(45, PddBaseAbpM - 24);
-            PddBasePapS += 18;
-            PddBasePapM += 12;
+            CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM", "papS", "papD", "papM"]);
+            inst.hint = "ALERT: Protamine reaction - hypotension and elevated PA pressure. Support BP and ventilate with 100% O2.";
+            CcDropBp(inst, 0.30, 0.25);
+            CurrentState.papS = (CurrentState.papS || 24) + 18;
+            CurrentState.papM = (CurrentState.papM || 15) + 12;
         },
         onTick: function () {},
-        isResolved: function (inst) { return (CaseTimeInSec - inst.startTimeSec >= 35) && PddAbpM >= 62; },
-        onResolve: function () {
-            PddBaseAbpS = CurrentCase.patient.baseAbpS;
-            PddBaseAbpM = CurrentCase.patient.baseAbpM;
-            PddBasePapS = StateDefault.papS;
-            PddBasePapM = StateDefault.papM;
-        },
+        isResolved: function (inst) { return (CaseTimeInSec - inst.startTimeSec >= 35) && PddAbpM >= CcMinMapForPatient() + 2; },
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Rapid protamine administration can release thromboxane A2 causing acute RV afterload surge and systemic hypotension.",
         fixSummary: "Stop protamine, support SVR/RV with Epinephrine/vasopressors, 100% O2."
     },
@@ -172,18 +246,15 @@ var ComplicationCatalog = [
         name: "Albumin Infusion Reaction",
         cat: "Allergy",
         phases: ["maintenance"],
-        trigger: function () { return PddTalb >= 250 && PddAbpM < 65; },
+        trigger: function () { return PddTalb >= CcFluidScaled(250) && PddAbpM < CcMinMapForPatient() + 5; },
         onStart: function (inst) {
-            inst.hint = "Hypotension & flushing following Albumin administration. Support BP with vasopressors and Diphenhydramine.";
-            PddBaseAbpS = Math.max(68, PddBaseAbpS - 28);
-            PddBaseAbpM = Math.max(46, PddBaseAbpM - 18);
+            CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM"]);
+            inst.hint = "Hypotension and flushing following Albumin administration. Support BP with vasopressors and Diphenhydramine.";
+            CcDropBp(inst, 0.24, 0.20);
         },
         onTick: function () {},
-        isResolved: function (inst) { return (CaseTimeInSec - inst.startTimeSec >= 30) && PddAbpM >= 65; },
-        onResolve: function () {
-            PddBaseAbpS = CurrentCase.patient.baseAbpS;
-            PddBaseAbpM = CurrentCase.patient.baseAbpM;
-        },
+        isResolved: function (inst) { return (CaseTimeInSec - inst.startTimeSec >= 30) && PddAbpM >= CcMinMapForPatient() + 5; },
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Anaphylactoid vasodilatory reaction to colloid stabilizers.",
         fixSummary: "Hold albumin, give Phenylephrine/Ephedrine and Diphenhydramine."
     },
@@ -194,16 +265,13 @@ var ComplicationCatalog = [
         phases: ["induction", "maintenance"],
         trigger: function () { return CcDrugCe("Morphine") >= 0.45; },
         onStart: function (inst) {
-            inst.hint = "Morphine histamine release: mild hypotension & flushing. Support BP with Phenylephrine/Ephedrine or IVF.";
-            PddBaseAbpS = Math.max(72, PddBaseAbpS - 24);
-            PddBaseAbpM = Math.max(48, PddBaseAbpM - 16);
+            CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM"]);
+            inst.hint = "Morphine histamine release: mild hypotension and flushing. Support BP with Phenylephrine/Ephedrine or IVF.";
+            CcDropBp(inst, 0.20, 0.18);
         },
         onTick: function () {},
-        isResolved: function (inst) { return (CaseTimeInSec - inst.startTimeSec >= 25) && PddAbpM >= 62; },
-        onResolve: function () {
-            PddBaseAbpS = CurrentCase.patient.baseAbpS;
-            PddBaseAbpM = CurrentCase.patient.baseAbpM;
-        },
+        isResolved: function (inst) { return (CaseTimeInSec - inst.startTimeSec >= 25) && PddAbpM >= CcMinMapForPatient() + 2; },
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Non-immunologic mast cell histamine release following rapid large morphine boluses.",
         fixSummary: "Administer small vasopressor bolus and IV fluid."
     },
@@ -282,14 +350,27 @@ var ComplicationCatalog = [
         name: "Neostigmine-Induced Muscarinic Bradycardia",
         cat: "Pharmacology",
         phases: ["emergence"],
-        trigger: function () { return CcDrugCe("Neostigmine") >= 0.25 && CcDrugCe("Glycopyrrolate") < 0.08 && CcDrugCe("Atropine") < 0.08 && PddHr < 52; },
+        trigger: function () {
+            var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
+            var bradyThresh = (cat === "neonatal") ? 85 : ((cat === "pediatric") ? 68 : 52);
+            return CcDrugCe("Neostigmine") >= 0.25 && CcDrugCe("Glycopyrrolate") < 0.08 && CcDrugCe("Atropine") < 0.08 && PddHr < bradyThresh;
+        },
         onStart: function (inst) {
+            CcSaveState(inst, ["baseHr", "spRate"]);
             inst.hint = "Severe bradycardia after unopposed Neostigmine! Administer Glycopyrrolate or Atropine.";
-            PddBaseHr = Math.max(34, PddBaseHr - 28);
+            var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
+            var hrDrop = (cat === "neonatal") ? 40 : ((cat === "pediatric") ? 34 : 28);
+            var hrFloor = (cat === "neonatal") ? 55 : ((cat === "pediatric") ? 45 : 34);
+            CurrentState.baseHr = Math.max(hrFloor, CurrentState.baseHr - hrDrop);
+            CurrentState.spRate = CurrentState.baseHr;
         },
         onTick: function () {},
-        isResolved: function () { return CcDrugCe("Glycopyrrolate") >= 0.08 || CcDrugCe("Atropine") >= 0.08 || PddHr >= 58; },
-        onResolve: function () { PddBaseHr = CurrentCase.patient.baseHr; },
+        isResolved: function () {
+            var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
+            var okHr = (cat === "neonatal") ? 100 : ((cat === "pediatric") ? 82 : 58);
+            return CcDrugCe("Glycopyrrolate") >= 0.08 || CcDrugCe("Atropine") >= 0.08 || PddHr >= okHr;
+        },
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Cholinergic muscarinic stimulation of SA/AV nodes without co-administered anticholinergic.",
         fixSummary: "Administer Glycopyrrolate 0.4 mg or Atropine 0.5 mg."
     },
@@ -298,14 +379,15 @@ var ComplicationCatalog = [
         name: "Hyperchloremic Acidosis (Excessive Normal Saline)",
         cat: "Metabolic",
         phases: ["maintenance"],
-        trigger: function () { return PddTns >= 2500; },
+        trigger: function () { return PddTns >= CcFluidScaled(2500); },
         onStart: function (inst) {
-            inst.hint = "Large Normal Saline volume (>2.5L) causing non-anion gap metabolic acidosis. Switch to LR or Plasma-Lyte.";
-            PddAddedBicarb -= 4.0;
+            inst.hint = "Large Normal Saline volume causing non-anion gap metabolic acidosis. Switch to LR or Plasma-Lyte.";
+            inst.acidShift = 4.0;
+            PddAddedBicarb -= inst.acidShift;
         },
         onTick: function () {},
-        isResolved: function () { return PddTlr + PddTpl >= 500 || PrpArtPh >= 7.32; },
-        onResolve: function () { PddAddedBicarb += 2.0; },
+        isResolved: function () { return PddTlr + PddTpl >= CcFluidScaled(500) || PrpArtPh >= 7.32; },
+        onResolve: function (inst) { PddAddedBicarb += (inst.acidShift || 0); inst.acidShift = 0; },
         explain: "0.9% NaCl supraphysiologic chloride load reduces strong ion difference.",
         fixSummary: "Transition IV maintenance/resuscitation to balanced crystalloid (LR or Plasma-Lyte)."
     },
@@ -327,18 +409,15 @@ var ComplicationCatalog = [
         name: "Citrate-Induced Hypocalcemia (Massive PRBC)",
         cat: "Metabolic",
         phases: ["maintenance"],
-        trigger: function () { return PddTprbc >= 900 && (SimState.abg.calciumLoad || 0) < 1; },
+        trigger: function () { return PddTprbc >= CcFluidScaled(900) && (SimState.abg.calciumLoad || 0) < 1; },
         onStart: function (inst) {
+            CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM"]);
             inst.hint = "Massive transfusion citrate toxicity - hypotension from hypocalcemia! Give IV Calcium.";
-            PddBaseAbpS = Math.max(70, PddBaseAbpS - 25);
-            PddBaseAbpM = Math.max(48, PddBaseAbpM - 16);
+            CcDropBp(inst, 0.22, 0.18);
         },
         onTick: function () {},
         isResolved: function () { return CcDrugCe("Calcium") >= 0.1 || (SimState.abg.calciumLoad || 0) >= 0.5; },
-        onResolve: function () {
-            PddBaseAbpS = CurrentCase.patient.baseAbpS;
-            PddBaseAbpM = CurrentCase.patient.baseAbpM;
-        },
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Banked PRBC citrate chelates ionized calcium, depressing myocardial contractility and SVR.",
         fixSummary: "Administer Calcium Chloride / Gluconate bolus."
     },
@@ -347,7 +426,7 @@ var ComplicationCatalog = [
         name: "Hypoxic Fresh Gas Mixture",
         cat: "Equipment",
         phases: ["induction", "maintenance", "emergence"],
-        trigger: function () { return UserCaseRunning && PrpTotalFlow > 0 && UserSetO2Pct < 21; },
+        trigger: function () { return UserCaseRunning && PrpTotalFlow > 0 && (PrpFiO2 < 21 || (UserCarrierStr === "N2O" && PrpFiO2 < 25)); },
         onStart: function (inst) { inst.hint = "ALARM: Hypoxic inspired O2 mixture! Increase FiO2 / hit O2+ flush."; },
         onTick: function () {},
         isResolved: function () { return PrpFiO2 >= 25; },
@@ -361,7 +440,7 @@ var ComplicationCatalog = [
         cat: "Equipment",
         phases: ["induction", "maintenance"],
         trigger: function () { return Boolean(PrpPneumothorax) && UserBagApl >= 50; },
-        onStart: function (inst) { inst.hint = "CRISIS: High APL pressure caused tension pneumothorax! Lower APL, go to 100% O2, and place Chest Tube (OR & Setup tab)."; },
+        onStart: function (inst) { inst.hint = "CRISIS: High APL pressure caused tension pneumothorax! Lower APL, go to 100% O2, and place Chest Tube (OR and Setup tab)."; },
         onTick: function () {},
         isResolved: function () { return !PrpPneumothorax; },
         onResolve: function () {},
@@ -375,18 +454,17 @@ var ComplicationCatalog = [
         phases: ["maintenance"],
         trigger: function () { return UserSurgeonModeStr === "operating" && PddDoa < 0.42 && PddNmb >= 0.6; },
         onStart: function (inst) {
+            CcSaveState(inst, ["baseHr", "spRate", "baseAbpS", "baseAbpD", "baseAbpM"]);
             inst.hint = "WARNING: Patient paralyzed with inadequate hypnotic depth (DOA low, HR/BP rising)! Increase volatile agent or give Propofol.";
-            PddBaseHr = Math.min(138, PddBaseHr + 24);
-            PddBaseAbpS = Math.min(185, PddBaseAbpS + 32);
-            PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
+            CcRaiseHr(inst, 24);
+            var sScale = Math.max(0.6, CurrentState.baseAbpS / 115);
+            CurrentState.baseAbpS = Math.min(200, Math.round(CurrentState.baseAbpS + 32 * sScale));
+            CurrentState.baseAbpD = Math.min(125, Math.round(CurrentState.baseAbpD + 16 * sScale));
+            CurrentState.baseAbpM = Math.round((CurrentState.baseAbpS + 2 * CurrentState.baseAbpD) / 3);
         },
         onTick: function () {},
         isResolved: function () { return PddDoa >= 0.65 || UserSurgeonModeStr !== "operating"; },
-        onResolve: function () {
-            PddBaseHr = CurrentCase.patient.baseHr;
-            PddBaseAbpS = CurrentCase.patient.baseAbpS;
-            PddBaseAbpM = CurrentCase.patient.baseAbpM;
-        },
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Neuromuscular blockade masks movement while insufficient hypnotic/MAC allows awareness and sympathetic surge.",
         fixSummary: "Deepen volatile anesthetic or give IV hypnotic (Propofol/Midazolam) + analgesia."
     },
@@ -437,28 +515,32 @@ var ComplicationCatalog = [
         eligible: function () { return true; },
         trigger: function () { return UserVaporizerAmount > 0.4 && UserSurgeonModeStr === "operating"; },
         onStart: function (inst) {
-            inst.hint = "ALERT: Delivered agent falling despite dial set! Use 'Check Circuit' on Airway & Vent tab to refill/reseat vaporizer.";
-            if (SimState && SimState.vent) SimState.vent.circuitFault = "vaporizerEmpty";
+            inst.hint = "ALERT: Delivered agent falling despite dial set! Use 'Check Circuit' on Airway and Vent tab to refill/reseat vaporizer.";
+            if (typeof AddCircuitFault === "function") AddCircuitFault("vaporizerEmpty");
+            else if (SimState && SimState.vent) SimState.vent.circuitFault = "vaporizerEmpty";
         },
         onTick: function () {},
-        isResolved: function () { return !SimState || !SimState.vent || SimState.vent.circuitFault !== "vaporizerEmpty"; },
+        isResolved: function () {
+            if (typeof HasCircuitFault === "function") return !HasCircuitFault("vaporizerEmpty");
+            return !SimState || !SimState.vent || SimState.vent.circuitFault !== "vaporizerEmpty";
+        },
         onResolve: function () {
             if (typeof RenderDarkVaporizerCanister === "function") {
                 RenderDarkVaporizerCanister(UserVaporizerStr, UserVaporizerAmount);
             }
         },
         explain: "Depleted or unseated vaporizer drops inspired anesthetic concentration causing light anesthesia.",
-        fixSummary: "Click 'Check Circuit' in Airway & Vent tab to refill and reseat the vaporizer."
+        fixSummary: "Click 'Check Circuit' in Airway and Vent tab to refill and reseat the vaporizer."
     },
     {
         id: "C80_peep_collapse",
         name: "Excessive PEEP Hypotension",
         cat: "Ventilation",
         phases: ["maintenance"],
-        trigger: function () { return UserPeep >= 12.5 && PddAbpM < 58 && PddCvp >= 12; },
-        onStart: function (inst) { inst.hint = "High PEEP reducing venous return & cardiac output! Lower PEEP and give IV fluid bolus."; },
+        trigger: function () { return UserPeep >= 12.5 && PddAbpM < CcMinMapForPatient() && PddCvp >= 12; },
+        onStart: function (inst) { inst.hint = "High PEEP reducing venous return and cardiac output! Lower PEEP and give IV fluid bolus."; },
         onTick: function () {},
-        isResolved: function () { return UserPeep <= 7.5 && PddAbpM >= 60; },
+        isResolved: function () { return UserPeep <= 7.5 && PddAbpM >= CcMinMapForPatient(); },
         onResolve: function () {},
         explain: "High intrathoracic pressure compresses vena cava, lowering preload and cardiac output.",
         fixSummary: "Reduce PEEP and administer IV crystalloid."
@@ -472,17 +554,19 @@ var ComplicationCatalog = [
         trigger: function () { return CcDrugActive("Succinylcholine", 0.05); },
         onStart: function (inst) {
             CcSaveState(inst, ["rhythm"]);
-            inst.hint = "CRISIS: Severe hyperkalemia & peaked T-waves/VT after Succinylcholine! Give Calcium, Insulin+D50, SodiumBicarb, hyperventilate!";
-            PddDeltaPot += 2.3;
+            inst.hint = "CRISIS: Severe hyperkalemia and peaked T-waves/VT after Succinylcholine! Give Calcium, Insulin+D50, SodiumBicarb, hyperventilate!";
+            inst.kAdded = 2.3;
+            PddDeltaPot += inst.kAdded;
             CurrentState.rhythm = "St3";
         },
-        onTick: function (inst) {
+        onTick: function () {
             if (PrpPotassium >= 6.8 && CurrentState.rhythm === "St3") CurrentState.rhythm = "Vtach3";
         },
         isResolved: function () { return PrpPotassium <= 5.5 || CcDrugCe("Calcium") >= 0.15; },
         onResolve: function (inst) {
-            PddDeltaPot = Math.min(PddDeltaPot, 0.4);
-            CurrentState.rhythm = "Sinus1";
+            PddDeltaPot = Math.max(0, PddDeltaPot - (inst.kAdded || 0));
+            inst.kAdded = 0;
+            CcRestoreState(inst);
         },
         explain: "Succinylcholine depolarizes upregulated extrajunctional ACh receptors in occult myopathy, releasing massive K+.",
         fixSummary: "IV Calcium to stabilize myocardium, Insulin + D50, SodiumBicarb, and hyperventilate."
@@ -555,24 +639,34 @@ var ComplicationCatalog = [
         eligible: function (ctx) { return Boolean(ctx.mhSusceptible); },
         trigger: function () { return UserVaporizerAmount > 0.2 && (UserVaporizerStr === "Sevoflurane" || UserVaporizerStr === "Desflurane" || UserVaporizerStr === "Isoflurane"); },
         onStart: function (inst) {
-            CcSaveState(inst, ["hiCo2ProdFlag"]);
+            CcSaveState(inst, ["hiCo2ProdFlag", "baseHr", "spRate"]);
             inst.hint = "CRISIS: Malignant Hyperthermia! Rising EtCO2, tachycardia, hyperthermia! Turn OFF volatile gas, flush 100% O2, give DANTROLENE, cool patient!";
+            inst.kAdded = 0;
             CurrentState.hiCo2ProdFlag = true;
-            PddBaseHr = Math.min(165, PddBaseHr + 48);
+            CcRaiseHr(inst, 48);
         },
         onTick: function (inst, dt) {
             if (CcDrugCe("Dantrolene") < 0.35) {
                 PddDeltaTemp = Math.min(4.5, PddDeltaTemp + 0.04 * dt);
-                PddDeltaPot = Math.min(2.2, PddDeltaPot + 0.025 * dt);
+                var dk = Math.min(0.025 * dt, Math.max(0, 2.2 - (inst.kAdded || 0)));
+                PddDeltaPot += dk;
+                inst.kAdded = (inst.kAdded || 0) + dk;
                 PrpLactate = Math.min(10, PrpLactate + 0.04 * dt);
             } else {
                 inst.dantroleneGiven = true;
                 CurrentState.hiCo2ProdFlag = false;
                 PddDeltaTemp = Math.max(0, PddDeltaTemp - 0.04 * dt);
+                var kDecay = Math.min(0.03 * dt, inst.kAdded || 0);
+                PddDeltaPot = Math.max(0, PddDeltaPot - kDecay);
+                inst.kAdded = Math.max(0, (inst.kAdded || 0) - kDecay);
             }
         },
         isResolved: function (inst) { return Boolean(inst.dantroleneGiven && UserVaporizerAmount === 0 && PrpTemperature < 38.2); },
-        onResolve: function (inst) { CcRestoreState(inst); PddBaseHr = CurrentCase.patient.baseHr; },
+        onResolve: function (inst) {
+            PddDeltaPot = Math.max(0, PddDeltaPot - (inst.kAdded || 0));
+            inst.kAdded = 0;
+            CcRestoreState(inst);
+        },
         explain: "RYR1 calcium channel defect causing uncontrolled sarcoplasmic calcium release and hypermetabolic crisis.",
         fixSummary: "Discontinue volatile agents immediately, high-flow 100% O2, administer Dantrolene, active cooling (Iced IV/Ice Pack), treat hyperkalemia."
     },
@@ -584,22 +678,34 @@ var ComplicationCatalog = [
         eligible: function (ctx) { return Boolean(ctx.mhSusceptible); },
         trigger: function () { return CcDrugActive("Succinylcholine", 0.05); },
         onStart: function (inst) {
-            CcSaveState(inst, ["hiCo2ProdFlag"]);
-            inst.hint = "CRISIS: Masseter spasm & Malignant Hyperthermia after Succinylcholine! Stop volatile gas, 100% O2, give DANTROLENE!";
+            CcSaveState(inst, ["hiCo2ProdFlag", "baseHr", "spRate"]);
+            inst.hint = "CRISIS: Masseter spasm and Malignant Hyperthermia after Succinylcholine! Stop volatile gas, 100% O2, give DANTROLENE!";
+            inst.kAdded = 0;
             CurrentState.hiCo2ProdFlag = true;
-            PddBaseHr = Math.min(165, PddBaseHr + 45);
+            CcRaiseHr(inst, 45);
         },
         onTick: function (inst, dt) {
             if (CcDrugCe("Dantrolene") < 0.35) {
                 PddDeltaTemp = Math.min(4.5, PddDeltaTemp + 0.045 * dt);
-                PddDeltaPot = Math.min(2.2, PddDeltaPot + 0.025 * dt);
+                var dk = Math.min(0.025 * dt, Math.max(0, 2.2 - (inst.kAdded || 0)));
+                PddDeltaPot += dk;
+                inst.kAdded = (inst.kAdded || 0) + dk;
+                PrpLactate = Math.min(10, PrpLactate + 0.04 * dt);
             } else {
                 inst.dantroleneGiven = true;
                 CurrentState.hiCo2ProdFlag = false;
+                PddDeltaTemp = Math.max(0, PddDeltaTemp - 0.04 * dt);
+                var kDecay = Math.min(0.03 * dt, inst.kAdded || 0);
+                PddDeltaPot = Math.max(0, PddDeltaPot - kDecay);
+                inst.kAdded = Math.max(0, (inst.kAdded || 0) - kDecay);
             }
         },
-        isResolved: function (inst) { return Boolean(inst.dantroleneGiven && UserVaporizerAmount === 0); },
-        onResolve: function (inst) { CcRestoreState(inst); PddBaseHr = CurrentCase.patient.baseHr; },
+        isResolved: function (inst) { return Boolean(inst.dantroleneGiven && UserVaporizerAmount === 0 && PrpTemperature < 38.2); },
+        onResolve: function (inst) {
+            PddDeltaPot = Math.max(0, PddDeltaPot - (inst.kAdded || 0));
+            inst.kAdded = 0;
+            CcRestoreState(inst);
+        },
         explain: "Succinylcholine triggers fulminant MH hypermetabolism in susceptible individuals.",
         fixSummary: "Administer Dantrolene immediately, 100% O2, turn off volatiles, cool aggressively."
     },
@@ -612,12 +718,13 @@ var ComplicationCatalog = [
         eligible: function (ctx) { return Boolean(ctx.difficultAirway); },
         trigger: function () { return UserAirwayStr !== "tube" && UserAirwayStr !== "crico"; },
         onStart: function (inst) {
+            CcSaveState(inst, ["laryTubeSuccess"]);
             inst.hint = "DIFFICULT AIRWAY: Standard DL unsuccessful! Attempt Fiberoptic intubation, LMA rescue, or emergency Cricothyroidotomy.";
             CurrentState.laryTubeSuccess = -1;
         },
         onTick: function () {},
         isResolved: function () { return UserAirwayStr === "tube" || UserAirwayStr === "lma" || UserAirwayStr === "crico"; },
-        onResolve: function () {},
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Anatomical difficult airway preventing conventional direct laryngoscopy.",
         fixSummary: "Secure airway via Fiberoptic intubation, LMA rescue, or surgical Crico."
     },
@@ -670,15 +777,19 @@ var ComplicationCatalog = [
         eligible: function () { return true; },
         trigger: function () { return UserConnectedFlag; },
         onStart: function (inst) {
-            CcSaveState(inst, ["contPip", "sat20", "sat40", "breathSoundsMsg"]);
+            CcSaveState(inst, ["contPip", "airwayStr", "sat20", "sat40", "sat100", "breathSoundsMsg"]);
             inst.hint = "CRISIS: Acute Bronchospasm! Rising PIP, shark-fin EtCO2, falling SpO2. Give Albuterol, deepen Sevoflurane, consider Epinephrine/Hydrocortisone.";
             CurrentState.contPip = 40;
-            CurrentState.sat20 = 82; CurrentState.sat40 = 90;
+            CurrentState.airwayStr = "restricted";
+            CurrentState.sat20 = 80; CurrentState.sat40 = 88; CurrentState.sat100 = 92;
             CurrentState.breathSoundsMsg = "Tight expiratory wheezes throughout all lung fields.";
         },
         onTick: function (inst, dt) {
             if (CcDrugCe("Albuterol") >= 0.08 || CcDrugCe("Epinephrine") >= 0.06 || PrpAlvSev >= 2.2) {
                 CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 1.2 * dt);
+                CurrentState.sat20 = Math.min(inst.saved.sat20 || 93, CurrentState.sat20 + 1.4 * dt);
+                CurrentState.sat40 = Math.min(inst.saved.sat40 || 98, CurrentState.sat40 + 1.2 * dt);
+                CurrentState.sat100 = Math.min(inst.saved.sat100 || 100, CurrentState.sat100 + 0.9 * dt);
             }
         },
         isResolved: function (inst) {
@@ -698,25 +809,23 @@ var ComplicationCatalog = [
         eligible: function () { return true; },
         trigger: function () { return UserSurgeonModeStr === "operating"; },
         onStart: function (inst) {
-            CcSaveState(inst, ["rateEbl"]);
-            inst.hint = "CRISIS: Major surgical hemorrhage! Rapid hypotension & falling Hct. Give IVF + PRBC boluses, TranexamicAcid, Vasopressors, ask Surgeon to control bleeding!";
-            CurrentState.rateEbl = Math.round(450 * (CurrentCase.leanBodyMass / 70));
-            PddBaseAbpS = Math.max(64, PddBaseAbpS - 44);
-            PddBaseAbpD = Math.max(38, PddBaseAbpD - 24);
-            PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
-            PddBaseHr = Math.min(148, PddBaseHr + 34);
+            CcSaveState(inst, ["rateEbl", "baseHr", "spRate", "baseAbpS", "baseAbpD", "baseAbpM"]);
+            inst.hint = "CRISIS: Major surgical hemorrhage! Rapid hypotension and falling Hct. Give IVF + PRBC boluses, TranexamicAcid, Vasopressors, ask Surgeon to control bleeding!";
+            CurrentState.rateEbl = Math.round(450 * (CcPatientWeight() / 70));
+            CcDropBp(inst, 0.36, 0.32);
+            CcRaiseHr(inst, 34);
         },
         onTick: function (inst, dt) {
             PrpHct = Math.max(18, PrpHct - 0.14 * dt);
-            if (CcDrugCe("TranexamicAcid") >= 0.1 || PddTfluid >= 600 || PddTprbc >= 250) {
-                CurrentState.rateEbl = Math.max(20, CurrentState.rateEbl - 22 * dt);
-                PddBaseAbpS = Math.min(CurrentCase.patient.baseAbpS, PddBaseAbpS + 1.8 * dt);
-                PddBaseAbpD = Math.min(CurrentCase.patient.baseAbpD, PddBaseAbpD + 1.0 * dt);
-                PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
+            if (CcDrugCe("TranexamicAcid") >= 0.1 || PddTfluid >= CcFluidScaled(600) || PddTprbc >= CcFluidScaled(250)) {
+                CurrentState.rateEbl = Math.max(Math.round(20 * (CcPatientWeight() / 70)), CurrentState.rateEbl - 22 * (CcPatientWeight() / 70) * dt);
+                CcRecoverBp(inst, dt, 1.8, 1.0);
             }
         },
-        isResolved: function (inst) { return (PddTfluid >= 400 || PddTprbc >= 200 || CcDrugCe("TranexamicAcid") >= 0.1) && PddAbpM >= 60; },
-        onResolve: function (inst) { CcRestoreState(inst); PddBaseHr = CurrentCase.patient.baseHr; },
+        isResolved: function () {
+            return (PddTfluid >= CcFluidScaled(400) || PddTprbc >= CcFluidScaled(200) || CcDrugCe("TranexamicAcid") >= 0.1) && PddAbpM >= CcMinMapForPatient();
+        },
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Rapid intravascular blood loss reducing preload, stroke volume, and oxygen-carrying capacity.",
         fixSummary: "Administer balanced crystalloid + PRBCs, Tranexamic Acid, and temporary vasopressor support."
     },
@@ -729,59 +838,49 @@ var ComplicationCatalog = [
         eligible: function () { return true; },
         trigger: function () { return UserSurgeonModeStr === "operating"; },
         onStart: function (inst) {
+            CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM"]);
+            inst.treated = false;
             inst.hint = "Vasoplegic hypotension (ACEi/ARB effect)! Administer Vasopressin, Norepinephrine, or Phenylephrine + IVF.";
-            PddBaseAbpS = Math.max(62, PddBaseAbpS - 42);
-            PddBaseAbpD = Math.max(34, PddBaseAbpD - 26);
-            PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
+            CcDropBp(inst, 0.36, 0.36);
         },
         onTick: function (inst, dt) {
             if (CcDrugCe("Vasopressin") >= 0.04 || CcDrugCe("Norepinephrine") >= 0.05 || CcDrugCe("Phenylephrine") >= 0.2) {
-                PddBaseAbpS = Math.min(CurrentCase.patient.baseAbpS, PddBaseAbpS + 2.0 * dt);
-                PddBaseAbpD = Math.min(CurrentCase.patient.baseAbpD, PddBaseAbpD + 1.2 * dt);
-                PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
+                inst.treated = true;
+                CcRecoverBp(inst, dt, 2.0, 1.2);
             }
         },
-        isResolved: function () { return PddAbpM >= 65 && (CaseTimeInSec > 0); },
-        onResolve: function () {
-            PddBaseAbpS = CurrentCase.patient.baseAbpS;
-            PddBaseAbpD = CurrentCase.patient.baseAbpD;
-            PddBaseAbpM = CurrentCase.patient.baseAbpM;
-        },
+        isResolved: function (inst) { return Boolean(inst.treated && PddAbpM >= CcMinMapForPatient() + 5); },
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Loss of systemic vascular tone refractory to light anesthetic adjustments.",
         fixSummary: "Titrate Norepinephrine, Vasopressin, or Phenylephrine alongside crystalloid preload."
     },
     {
         id: "C45_cardiogenic",
-        name: "Acute Myocardial Ischemia & Cardiogenic Shock",
+        name: "Acute Myocardial Ischemia and Cardiogenic Shock",
         cat: "Hemodynamic",
         phases: ["maintenance"],
         clue: "History of coronary artery disease.",
         eligible: function (ctx) { return !ctx.demo || (ctx.demo.cat !== "neonatal" && ctx.demo.cat !== "pediatric"); },
         trigger: function () { return UserSurgeonModeStr === "operating"; },
         onStart: function (inst) {
-            CcSaveState(inst, ["stSegII", "stSegV5", "rhythm"]);
-            inst.hint = "CRISIS: ST-segment depression & cardiogenic hypotension! Give Dobutamine/Norepinephrine, Nitroglycerin (if BP allows), 100% O2, optimize Hct.";
+            CcSaveState(inst, ["stSegII", "stSegV5", "rhythm", "baseAbpS", "baseAbpD", "baseAbpM", "cardiacOutput"]);
+            inst.hint = "CRISIS: ST-segment depression and cardiogenic hypotension! Give Dobutamine/Norepinephrine, Nitroglycerin (if BP allows), 100% O2, optimize Hct.";
             CurrentState.stSegII = -1.8;
             CurrentState.stSegV5 = -2.4;
             CurrentState.rhythm = "St2";
-            PddBaseAbpS = Math.max(68, PddBaseAbpS - 38);
-            PddBaseAbpM = Math.max(46, PddBaseAbpM - 24);
-            PddBaseCo = Math.max(2.2, PddBaseCo - 2.0);
+            CcDropBp(inst, 0.32, 0.26);
+            CurrentState.cardiacOutput = Math.max(1.2, CurrentState.cardiacOutput * 0.60);
         },
         onTick: function (inst, dt) {
             if (CcDrugCe("Dobutamine") >= 0.05 || CcDrugCe("Epinephrine") >= 0.04 || CcDrugCe("Norepinephrine") >= 0.05 || CcDrugCe("Nitroglycerin") >= 0.05) {
-                PddBaseCo = Math.min(CurrentCase.patient.cardiacOutput, PddBaseCo + 0.12 * dt);
-                PddBaseAbpS = Math.min(CurrentCase.patient.baseAbpS, PddBaseAbpS + 1.5 * dt);
-                PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
+                CurrentState.cardiacOutput = Math.min(inst.saved.cardiacOutput, CurrentState.cardiacOutput + 0.12 * dt);
+                CcRecoverBp(inst, dt, 1.5, 0.9);
             }
         },
-        isResolved: function () { return PddAbpM >= 62 && (CcDrugCe("Dobutamine") >= 0.05 || CcDrugCe("Norepinephrine") >= 0.04 || CcDrugCe("Nitroglycerin") >= 0.05); },
-        onResolve: function (inst) {
-            CcRestoreState(inst);
-            PddBaseAbpS = CurrentCase.patient.baseAbpS;
-            PddBaseAbpM = CurrentCase.patient.baseAbpM;
-            PddBaseCo = CurrentCase.patient.cardiacOutput;
+        isResolved: function () {
+            return PddAbpM >= CcMinMapForPatient() + 2 && (CcDrugCe("Dobutamine") >= 0.05 || CcDrugCe("Norepinephrine") >= 0.04 || CcDrugCe("Nitroglycerin") >= 0.05);
         },
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Supply-demand myocardial ischemia impairs ventricular contractility.",
         fixSummary: "Support contractility/coronary perfusion with Dobutamine/Norepinephrine and Nitroglycerin."
     },
@@ -793,48 +892,40 @@ var ComplicationCatalog = [
         eligible: function () { return true; },
         trigger: function () { return UserSurgeonModeStr === "operating"; },
         onStart: function (inst) {
-            inst.hint = "CRISIS: Sudden EtCO2 drop, elevated CVP/PAP & hypotension (RV strain/embolus)! Ask Surgeon to Flood Field, Aspirate CVP, 100% O2, support RV (Epi/Milrinone)!";
-            PddBaseAbpS = Math.max(66, PddBaseAbpS - 40);
-            PddBaseAbpM = Math.max(46, PddBaseAbpM - 25);
-            PddBaseCvp += 9;
-            PddBasePapS += 20;
-            PddBasePapM += 14;
+            CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM", "cvp", "papS", "papD", "papM"]);
+            inst.hint = "CRISIS: Sudden EtCO2 drop, elevated CVP/PAP and hypotension (RV strain/embolus)! Ask Surgeon to Flood Field, Aspirate CVP, 100% O2, support RV (Epi/Milrinone)!";
+            CcDropBp(inst, 0.34, 0.30);
+            CurrentState.cvp = (CurrentState.cvp || 8) + 9;
+            CurrentState.papS = (CurrentState.papS || 24) + 20;
+            CurrentState.papM = (CurrentState.papM || 15) + 14;
             PddTransientEtco2 -= 12;
         },
         onTick: function () {},
-        isResolved: function () { return (CcDrugCe("Epinephrine") >= 0.04 || CcDrugCe("Milrinone") >= 0.04 || UserAspiratedCvpFlag || UserFloodedFieldFlag) && PddAbpM >= 60; },
-        onResolve: function () {
-            PddBaseAbpS = CurrentCase.patient.baseAbpS;
-            PddBaseAbpM = CurrentCase.patient.baseAbpM;
-            PddBaseCvp = CurrentCase.patient.cvp;
-            PddBasePapS = StateDefault.papS;
-            PddBasePapM = StateDefault.papM;
-        },
+        isResolved: function () { return (CcDrugCe("Epinephrine") >= 0.04 || CcDrugCe("Milrinone") >= 0.04 || UserAspiratedCvpFlag || UserFloodedFieldFlag) && PddAbpM >= CcMinMapForPatient(); },
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Venous air/thromboembolism obstructs RV outflow causing acute cor pulmonale and low EtCO2.",
         fixSummary: "100% O2, discontinue N2O, Flood Field/Aspirate CVP, support RV with Epinephrine or Milrinone."
     },
     {
         id: "C87_pph",
-        name: "Postpartum Uterine Atony & Hemorrhage",
+        name: "Postpartum Uterine Atony and Hemorrhage",
         cat: "Obstetric",
         phases: ["maintenance"],
         eligible: function (ctx) { return Boolean(ctx.isPregnant); },
         trigger: function () { return UserSurgeonModeStr === "operating"; },
         onStart: function (inst) {
-            CcSaveState(inst, ["rateEbl"]);
+            CcSaveState(inst, ["rateEbl", "baseAbpS", "baseAbpD", "baseAbpM"]);
             inst.hint = "OB CRISIS: Postpartum hemorrhage! Resuscitate with PRBCs + LR, TranexamicAcid, and Ephedrine/Phenylephrine.";
-            CurrentState.rateEbl = 550;
-            PddBaseAbpS = Math.max(66, PddBaseAbpS - 40);
-            PddBaseAbpM = Math.max(46, PddBaseAbpM - 24);
+            CurrentState.rateEbl = Math.round(550 * (CcPatientWeight() / 70));
+            CcDropBp(inst, 0.34, 0.30);
         },
         onTick: function (inst, dt) {
-            if (PddTprbc >= 250 || PddTfluid >= 600 || CcDrugCe("TranexamicAcid") >= 0.08) {
+            if (PddTprbc >= CcFluidScaled(250) || PddTfluid >= CcFluidScaled(600) || CcDrugCe("TranexamicAcid") >= 0.08) {
                 CurrentState.rateEbl = Math.max(20, CurrentState.rateEbl - 25 * dt);
-                PddBaseAbpS = Math.min(CurrentCase.patient.baseAbpS, PddBaseAbpS + 2.0 * dt);
-                PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
+                CcRecoverBp(inst, dt, 2.0, 1.1);
             }
         },
-        isResolved: function () { return (PddTprbc >= 200 || PddTfluid >= 500) && PddAbpM >= 62; },
+        isResolved: function () { return (PddTprbc >= CcFluidScaled(200) || PddTfluid >= CcFluidScaled(500)) && PddAbpM >= CcMinMapForPatient() + 2; },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Refractory postpartum uterine bleeding rapidly depletes maternal blood volume.",
         fixSummary: "Transfuse PRBCs, give crystalloid, Tranexamic Acid, and vasopressors."
@@ -847,22 +938,15 @@ var ComplicationCatalog = [
         eligible: function (ctx) { return !ctx.demo || ctx.demo.cat === "adult"; },
         trigger: function () { return UserSurgeonModeStr === "operating"; },
         onStart: function (inst) {
+            CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM", "cvp", "baseHr", "spRate"]);
             inst.hint = "CRISIS: Narrow pulse pressure, rising CVP, hypotension - cardiac tamponade physiology! Preload IVF, Epinephrine, reduce PEEP, notify surgeon.";
-            PddBaseAbpS = Math.max(68, PddBaseAbpS - 42);
-            PddBaseAbpD = Math.max(48, PddBaseAbpD - 16);
-            PddBaseAbpM = Math.round((PddBaseAbpS + 2 * PddBaseAbpD) / 3);
-            PddBaseCvp += 11;
-            PddBaseHr = Math.min(142, PddBaseHr + 30);
+            CcDropBp(inst, 0.35, 0.22);
+            CurrentState.cvp = (CurrentState.cvp || 8) + 11;
+            CcRaiseHr(inst, 30);
         },
         onTick: function () {},
-        isResolved: function () { return (CcDrugCe("Epinephrine") >= 0.04 || PddTfluid >= 500) && PddAbpM >= 60; },
-        onResolve: function () {
-            PddBaseAbpS = CurrentCase.patient.baseAbpS;
-            PddBaseAbpD = CurrentCase.patient.baseAbpD;
-            PddBaseAbpM = CurrentCase.patient.baseAbpM;
-            PddBaseCvp = CurrentCase.patient.cvp;
-            PddBaseHr = CurrentCase.patient.baseHr;
-        },
+        isResolved: function () { return (CcDrugCe("Epinephrine") >= 0.04 || PddTfluid >= CcFluidScaled(500)) && PddAbpM >= CcMinMapForPatient(); },
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Pericardial pressure restricts ventricular diastolic filling, equalizing CVP and reducing stroke volume.",
         fixSummary: "Maintain preload and heart rate, avoid high PEEP, support with Epinephrine."
     },
@@ -891,12 +975,13 @@ var ComplicationCatalog = [
         eligible: function (ctx) { return Boolean(ctx.isPregnant); },
         trigger: function () { return UserAirwayStr !== "tube"; },
         onStart: function (inst) {
-            inst.hint = "OB AIRWAY: Edematous glottis & reduced FRC! Preoxygenate 100% O2, use Fiberoptic or LMA backup if needed.";
+            CcSaveState(inst, ["lmaSuccessFlag"]);
+            inst.hint = "OB AIRWAY: Edematous glottis and reduced FRC! Preoxygenate 100% O2, use Fiberoptic or LMA backup if needed.";
             CurrentState.lmaSuccessFlag = true;
         },
         onTick: function () {},
         isResolved: function () { return UserAirwayStr === "tube" || UserAirwayStr === "lma"; },
-        onResolve: function () {},
+        onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Pregnancy decreases FRC and causes airway mucosal engorgement.",
         fixSummary: "Maintain 100% O2, secure airway smoothly with smaller ETT / Fiberoptic / LMA."
     },
@@ -909,19 +994,24 @@ var ComplicationCatalog = [
         trigger: function () { return UserSurgeonModeStr === "operating"; },
         onStart: function (inst) {
             CcSaveState(inst, ["rhythm"]);
-            inst.hint = "CODE BLUE: Ventricular Fibrillation! Open CRISIS overlay: Call For Help, Start CPR, DEFIBRILLATE (200J), give Epinephrine & Amiodarone!";
+            inst.shockCount = 0;
+            inst.hint = "CODE BLUE: Ventricular Fibrillation! Open CRISIS overlay: Call For Help, Start CPR, DEFIBRILLATE (200J), give Epinephrine and Amiodarone!";
             CurrentState.rhythm = "Vfib2";
         },
         onTick: function (inst) {
-            if (UserDefibedEnergy >= 150 && !UserSyncedFlag && UserDoingCprFlag === false) {
-                inst.shocked = true;
+            var lbm = CcPatientWeight();
+            var minShockJ = (lbm < 40) ? Math.max(4, Math.round(lbm * 2)) : 150;
+            var gotShock = Boolean(UserDefibedEnergy >= minShockJ && !UserSyncedFlag);
+            if (gotShock) {
+                UserDefibedEnergy = 0;
+                inst.shockCount = (inst.shockCount || 0) + 1;
             }
-            if (inst.shocked && (CcDrugCe("Epinephrine") >= 0.05 || CcDrugCe("Amiodarone") >= 0.05 || UserDefibedEnergy >= 150)) {
+            if (inst.shockCount >= 1 && (CcDrugCe("Epinephrine") >= 0.05 || CcDrugCe("Amiodarone") >= 0.05 || inst.shockCount >= 2)) {
                 CurrentState.rhythm = "Sinus1";
             }
         },
         isResolved: function () { return CurrentState.rhythm === "Sinus1" && PddHr >= 45; },
-        onResolve: function () {},
+        onResolve: function () { UserDefibedEnergy = 0; },
         explain: "Chaotic ventricular electrical activity producing zero cardiac output.",
         fixSummary: "Unsynchronized defibrillation (200J), high-quality CPR, Epinephrine 1 mg, Amiodarone 300 mg."
     },
@@ -938,11 +1028,17 @@ var ComplicationCatalog = [
             CurrentState.rhythm = "Asystole1";
         },
         onTick: function () {
-            if ((UserSurgeonModeStr === "stopped" || CcDrugCe("Epinephrine") >= 0.06) && (UserDoingCprFlag || CcDrugCe("Epinephrine") >= 0.06)) {
+            var vagalRemoved = (UserSurgeonModeStr === "stopped" || CcDrugCe("Atropine") >= 0.06 || CcDrugCe("Glycopyrrolate") >= 0.08);
+            var resusActive = (UserDoingCprFlag && (CcDrugCe("Epinephrine") >= 0.06 || CcDrugCe("Atropine") >= 0.06));
+            if (vagalRemoved && resusActive) {
                 CurrentState.rhythm = "Sinus1";
             }
         },
-        isResolved: function () { return CurrentState.rhythm === "Sinus1" && PddHr >= 45; },
+        isResolved: function () {
+            var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
+            var okHr = (cat === "neonatal") ? 85 : ((cat === "pediatric") ? 65 : 45);
+            return CurrentState.rhythm === "Sinus1" && PddHr >= okHr;
+        },
         onResolve: function () {},
         explain: "Unopposed surgical vagal reflex or severe conduction arrest halting cardiac activity.",
         fixSummary: "Stop surgical traction, Start CPR immediately, give IV Epinephrine 1 mg / Atropine."
@@ -955,14 +1051,18 @@ var ComplicationCatalog = [
         eligible: function () { return true; },
         trigger: function () { return UserConnectedFlag && UserBreathModeStr === "ventilator"; },
         onStart: function (inst) {
-            inst.hint = "ALARM: Zero EtCO2 & low airway pressure - breathing circuit disconnected! Click 'Check Circuit' in Airway & Vent tab!";
-            if (SimState && SimState.vent) SimState.vent.circuitFault = "disconnect";
+            inst.hint = "ALARM: Zero EtCO2 and low airway pressure - breathing circuit disconnected! Click 'Check Circuit' in Airway and Vent tab!";
+            if (typeof AddCircuitFault === "function") AddCircuitFault("disconnect");
+            else if (SimState && SimState.vent) SimState.vent.circuitFault = "disconnect";
         },
         onTick: function () {},
-        isResolved: function () { return !SimState || !SimState.vent || SimState.vent.circuitFault !== "disconnect"; },
+        isResolved: function () {
+            if (typeof HasCircuitFault === "function") return !HasCircuitFault("disconnect");
+            return !SimState || !SimState.vent || SimState.vent.circuitFault !== "disconnect";
+        },
         onResolve: function () {},
         explain: "Loose circuit elbow halts alveolar ventilation and capnography.",
-        fixSummary: "Inspect circuit via 'Check Circuit' button in Airway & Vent tab."
+        fixSummary: "Inspect circuit via 'Check Circuit' button in Airway and Vent tab."
     },
     {
         id: "C32_exhausted_absorbent",
@@ -972,11 +1072,15 @@ var ComplicationCatalog = [
         eligible: function () { return true; },
         trigger: function () { return UserConnectedFlag; },
         onStart: function (inst) {
-            inst.hint = "ALERT: Rising baseline inspired & end-tidal CO2! Increase FGF or click 'Check Circuit' to replace CO2 absorbent canister!";
-            if (SimState && SimState.vent) SimState.vent.circuitFault = "exhaustedAbsorbent";
+            inst.hint = "ALERT: Rising baseline inspired and end-tidal CO2! Increase FGF or click 'Check Circuit' to replace CO2 absorbent canister!";
+            if (typeof AddCircuitFault === "function") AddCircuitFault("exhaustedAbsorbent");
+            else if (SimState && SimState.vent) SimState.vent.circuitFault = "exhaustedAbsorbent";
         },
         onTick: function () {},
-        isResolved: function () { return !SimState || !SimState.vent || SimState.vent.circuitFault !== "exhaustedAbsorbent"; },
+        isResolved: function () {
+            if (typeof HasCircuitFault === "function") return !HasCircuitFault("exhaustedAbsorbent");
+            return !SimState || !SimState.vent || SimState.vent.circuitFault !== "exhaustedAbsorbent";
+        },
         onResolve: function () {},
         explain: "Desiccated/exhausted soda lime fails to scrub exhaled CO2, causing hypercapnia.",
         fixSummary: "Click 'Check Circuit' to replace absorbent canister and temporarily raise fresh gas flow."

@@ -1022,7 +1022,7 @@ function RenderVentControls() {
     } else if (UserBreathModeStr === "bagControl") {
         addRow("Tidal Volume:", "selTv", tvOpts, UserBagTv, "mL", SetBagAndVent);
         addRow("Resp Rate:", "selRr", rrOpts, UserBagRr, "BPM", SetBagAndVent);
-        var aplOpts = [10, 20, 30, 40, 50, 60, 70].map(function (v) { return { v: v, t: v }; });
+        var aplOpts = [0, 10, 20, 30, 40, 50, 60, 70].map(function (v) { return { v: v, t: v }; });
         addRow("APL Valve:", "selBagApl", aplOpts, UserBagApl, "cm H2O", function () {
             UserBagApl = parseFloat($("selBagApl").value);
             if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
@@ -1030,6 +1030,7 @@ function RenderVentControls() {
             CaseLogStr2 += "APL valve set to " + UserBagApl + " cm H2O.\n";
         });
         panel.appendChild(uiBtn("btnDeliverBreath", "Deliver Manual Breath", true, function () {
+            if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
             UserManualBreathPending = true;
             CaseLogStr2 += "Manual bag breath delivered.\n";
             if (typeof RecordEvent === "function") RecordEvent("Bag Breath", "vent");
@@ -1078,6 +1079,7 @@ function RenderVentControls() {
                 UserVentPinsp = parseFloat($("selPinsp").value);
                 if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
                 RefreshAirwayStatusText();
+                CaseLogStr2 += MakeTimeStr() + "  Pinsp set to " + UserVentPinsp + " cm H2O.\n";
             });
             addRow("Resp Rate:", "selRr", rrOpts, UserVentRr, "BPM", SetBagAndVent);
             addRow("PEEP:", "selPeep", peepOpts, UserVentPeep, "cm H2O", SetBagAndVent);
@@ -1092,6 +1094,7 @@ function RenderVentControls() {
                 UserVentPs = parseFloat($("selPs").value);
                 if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
                 RefreshAirwayStatusText();
+                CaseLogStr2 += MakeTimeStr() + "  Pressure Support set to " + UserVentPs + " cm H2O.\n";
             });
             addRow("PEEP:", "selPeep", peepOpts, UserVentPeep, "cm H2O", SetBagAndVent);
             addRow("Apnea Bkup:", "selApneaBk", [{ v: "1", t: "On" }, { v: "0", t: "Off" }], UserApneaBackup ? "1" : "0", "", function () {
@@ -1120,25 +1123,39 @@ function RenderVentControls() {
     var pChk = uiEl("p", { id: "pCircleStatus", text: "" });
     pChk.hide();
     footer.appendChild(uiBtn("btnCheckCircuit", "Check Circuit", true, function () {
-        var fault = (typeof SimState !== "undefined" && SimState.vent) ? SimState.vent.circuitFault : null;
-        if (fault === "disconnect") {
+        var fixed = [];
+        var clearedVapEmpty = false;
+        if (typeof ClearAllCircuitFaults === "function") {
+            fixed = ClearAllCircuitFaults();
+        } else if (typeof SimState !== "undefined" && SimState.vent && SimState.vent.circuitFault) {
+            fixed = [SimState.vent.circuitFault];
             SimState.vent.circuitFault = null;
-            $("pCircleStatus").textContent = "FAULT FIXED: Loose circuit elbow reconnected!";
-            $("pCircleStatus").show();
-            CaseLogStr2 += MakeTimeStr() + "  Checked circuit: reconnected loose breathing circuit.\n";
-        } else if (fault === "exhaustedAbsorbent") {
-            SimState.vent.circuitFault = null;
-            $("pCircleStatus").textContent = "FAULT FIXED: CO2 absorbent canister replaced!";
-            $("pCircleStatus").show();
-            CaseLogStr2 += MakeTimeStr() + "  Checked circuit: replaced exhausted CO2 absorbent.\n";
-        } else if (fault === "vaporizerEmpty") {
-            SimState.vent.circuitFault = null;
-            $("pCircleStatus").textContent = "FAULT FIXED: Vaporizer refilled & reseated!";
-            $("pCircleStatus").show();
-            CaseLogStr2 += MakeTimeStr() + "  Checked circuit: refilled/reseated vaporizer.\n";
-            if (typeof RenderDarkVaporizerCanister === "function") {
-                RenderDarkVaporizerCanister(UserVaporizerStr, UserVaporizerAmount);
+            if (SimState.vent.circuitFaults) SimState.vent.circuitFaults = {};
+        }
+        var msgs = [];
+        for (var fi = 0; fi < fixed.length; fi++) {
+            var fn = fixed[fi];
+            if (fn === "disconnect") {
+                msgs.push("reconnected loose circuit elbow");
+                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: reconnected loose breathing circuit.\n";
+            } else if (fn === "exhaustedAbsorbent") {
+                msgs.push("replaced exhausted CO2 absorbent");
+                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: replaced exhausted CO2 absorbent.\n";
+            } else if (fn === "vaporizerEmpty") {
+                clearedVapEmpty = true;
+                msgs.push("refilled and reseated vaporizer");
+                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: refilled and reseated vaporizer.\n";
+            } else if (fn) {
+                msgs.push("corrected " + fn);
+                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: corrected " + fn + ".\n";
             }
+        }
+        if (clearedVapEmpty && typeof RenderDarkVaporizerCanister === "function") {
+            RenderDarkVaporizerCanister(UserVaporizerStr, UserVaporizerAmount);
+        }
+        if (msgs.length > 0) {
+            $("pCircleStatus").textContent = "FAULT FIXED: " + msgs.join("; ") + ".";
+            $("pCircleStatus").show();
         } else {
             $("pCircleStatus").textContent = "";
             $("pCircleStatus").hide();
@@ -1174,21 +1191,27 @@ function SetBreathMode() {}
 
 var VentLogTimer = null;
 function SetBagAndVent() {
+    var uiState = (typeof SimState !== "undefined" && SimState && SimState.ui) ? SimState.ui : null;
     if (UserBreathModeStr === "bagControl") {
         if ($("selTv")) UserBagTv = parseFloat($("selTv").value);
         if ($("selRr")) UserBagRr = parseFloat($("selRr").value);
         if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
         clearTimeout(VentLogTimer);
+        if (uiState && uiState.ventLogTimer) clearTimeout(uiState.ventLogTimer);
         VentLogTimer = setTimeout(function () {
+            if (uiState) uiState.ventLogTimer = null;
             CaseLogStr2 += MakeTimeStr() + "  Bag TV: " + UserBagTv + " mL, RR: " + UserBagRr + " bpm, APL: " + UserBagApl + " cm H2O\n";
         }, 800);
+        if (uiState) uiState.ventLogTimer = VentLogTimer;
     } else if (UserBreathModeStr === "ventilator") {
         if ($("selTv")) UserVentTv = parseFloat($("selTv").value);
         if ($("selRr")) UserVentRr = parseFloat($("selRr").value);
         if ($("selPeep")) { UserVentPeep = parseFloat($("selPeep").value); UserPeep = UserVentPeep; }
         if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
         clearTimeout(VentLogTimer);
+        if (uiState && uiState.ventLogTimer) clearTimeout(uiState.ventLogTimer);
         VentLogTimer = setTimeout(function () {
+            if (uiState) uiState.ventLogTimer = null;
             var settingStr = (UserVentSubMode === "VC-CMV")
                 ? ("TV: " + UserVentTv + " mL, RR: " + UserVentRr)
                 : (UserVentSubMode === "PC-CMV"
@@ -1196,6 +1219,7 @@ function SetBagAndVent() {
                     : ("PS: " + UserVentPs));
             CaseLogStr2 += MakeTimeStr() + "  Vent (" + UserVentSubMode + ") " + settingStr + ", PEEP: " + UserVentPeep + " cm H2O\n";
         }, 800);
+        if (uiState) uiState.ventLogTimer = VentLogTimer;
     }
     RefreshAirwayStatusText();
 }
@@ -1580,6 +1604,7 @@ function ShowDrugsAndIvsTab() {
     ]);
 
     var btnConfIv = uiBtn("btnConfirmIv", "Confirm IV Order", false, function () {
+        if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
         if (IvAdmin.Iv[0].fluidStr === "None") {
             $("selIvRate1").value = 0; $("selIvBolus1").value = 0;
         }
@@ -1708,8 +1733,10 @@ function ChangeDrugSelection(isRestore, restoredBolus, restoredInfusion) {
     var hasInfusion = (d.infusionUnit !== "none" && d.infusionDoses.length);
     if (hasInfusion) {
         $("selDrugInfusion").length = 0;
+        var scaleInf = String(d.infusionUnit || "").indexOf("/kg") === -1;
         d.infusionDoses.forEach(function (v) {
-            $("selDrugInfusion").appendChild(uiEl("option", { text: String(v) })).value = v;
+            var infVal = scaleInf ? (Math.round((v / peds) * 10000) / 10000) : v;
+            $("selDrugInfusion").appendChild(uiEl("option", { text: String(infVal) })).value = infVal;
         });
         $("lblInfusionUnits").innerHTML = d.infusionUnit;
         $("divDrugInfusion").show();
@@ -1752,7 +1779,7 @@ function ApplyDrugBolusImmediateEffects(d, bAmt) {
 }
 
 function ClickBtnConfirmDrugOrder() {
-    if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0)) return;
+    if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
     var prep = GetPreparedDrugState();
     var bAmt = parseFloat($("selDrugBolus").value) || 0;
     $("selDrugBolus").value = 0;
@@ -1760,9 +1787,10 @@ function ClickBtnConfirmDrugOrder() {
     var d = DrugInfo.Drugs[UserDrugIndex];
     if (!d || UserDrugIndex <= 0) return;
 
+    var prevInfActive = Boolean(d.adminInfusionFlag || d.adminInfusionRate > 0);
     d.adminInfusionRate = iAmt;
     d.adminInfusionFlag = (iAmt > 0);
-    RecordMeds(bAmt, iAmt);
+    RecordMeds(bAmt, iAmt, prevInfActive);
 
     if (bAmt > 0) {
         d.adminBolusAmount = bAmt;
@@ -1818,11 +1846,15 @@ function ClickBtnDisplayInfusions() {
                 uiEl("span", { html: drug.nameStr + " <strong>" + drug.adminInfusionRate + "</strong> " + drug.infusionUnit })
             ]);
             var stopBtn = uiBtn(null, "Stop", true, function () {
+                if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
                 drug.adminInfusionRate = 0; drug.adminInfusionFlag = false;
                 CaseLogStr2 += MakeTimeStr() + "  " + drug.nameStr + " infusion stopped.\n";
                 if (UserDrugIndex == drugIdx) {
                     GetPreparedDrugState().preparedInfusion = 0;
                     if ($("selDrugInfusion")) $("selDrugInfusion").value = 0;
+                    if (!($("selDrugBolus") && (parseFloat($("selDrugBolus").value) || 0) > 0)) {
+                        SetBtnEnabled("btnConfirmDrugOrder", false);
+                    }
                 }
                 ClickBtnDisplayInfusions();
                 RefreshQuickDockTicker();
@@ -2057,7 +2089,11 @@ function RenderChartExamTemp(body) {
     ]);
 
     body.appendChild(uiEl("div", { cls: "exam-split" }, [cardPos, cardTemp]));
-    CaseLogStr2 += MakeTimeStr() + "  Assessed the patient.\n";
+    var examUi = (typeof SimState !== "undefined" && SimState && SimState.ui) ? SimState.ui : null;
+    if (!examUi || examUi.lastExamLogSec < 0 || (CaseTimeInSec - examUi.lastExamLogSec) >= 5) {
+        if (examUi) examUi.lastExamLogSec = CaseTimeInSec;
+        CaseLogStr2 += MakeTimeStr() + "  Assessed the patient.\n";
+    }
 }
 
 function RenderChartLabs(body) {
@@ -2595,7 +2631,7 @@ function RenderDebriefOverlay(layer) {
     layer.appendChild(uiEl("div", { cls: "debrief-actions" }, [
         uiBtn(null, "AIMS Trend Chart", true, function () { SwitchWorkspaceTab("chart", "trend"); }),
         uiBtn(null, "Download Log", true, DownloadCaseLog),
-        uiBtn(null, "Retry Case", true, function () { CloseOverlay(); if (typeof SetCurrentCase === "function") SetCurrentCase(); }),
+        uiBtn(null, "Retry Case", true, function () { CloseOverlay(); if (typeof SetCurrentCase === "function") SetCurrentCase(CurrentCaseIndex); }),
         uiBtn(null, "Case Library", true, ClickBtnStartNewCase)
     ]));
 }
@@ -2913,7 +2949,7 @@ function GetDefaultQuickMeds(groupKey) {
             { drug: "Sufentanil",  dose: 0.5 },
             { drug: "Rocuronium",  dose: 5 },
             { drug: "Atropine",    dose: 0.1 },
-            { drug: "Ephedrine",   dose: 2.5 }
+            { drug: "Ephedrine",   dose: 1.0 }
         ];
     }
     if (groupKey === "child") {
@@ -2946,10 +2982,11 @@ function GetDefaultQuickMeds(groupKey) {
 function GetAclsQuickMeds(groupKey) {
     var scale = (groupKey === "infant") ? 10 : (groupKey === "child" ? 4 : 1);
     function r(v) { return Math.round((v / scale) * 10000) / 10000; }
+    var atropineDose = (groupKey === "infant") ? 0.15 : r(0.5);
     return [
         { drug: "Epinephrine",   dose: r(1000) },
         { drug: "Amiodarone",    dose: r(300) },
-        { drug: "Atropine",      dose: r(0.5) },
+        { drug: "Atropine",      dose: atropineDose },
         { drug: "Lidocaine",     dose: r(70) },
         { drug: "Vasopressin",   dose: r(40) }
     ];
@@ -3438,9 +3475,16 @@ function RenderQuickEditPopover(groupOverride) {
 
 // 10. CASE LIBRARY SPLASH & RESET WORKFLOW
 
+/**
+ * Resets the active simulation, clears monitor waveforms, and returns to the Case Library.
+ */
 function ClickBtnStartNewCase() {
     clearTimeout(MyTimeout);
     clearTimeout(VentLogTimer);
+    if (typeof SimState !== "undefined" && SimState && SimState.ui && SimState.ui.ventLogTimer) {
+        clearTimeout(SimState.ui.ventLogTimer);
+        SimState.ui.ventLogTimer = null;
+    }
     StopWaveformLoop();
     CloseQuickEditPopover();
     CloseOverlay();
@@ -3476,6 +3520,7 @@ function ClickBtnStartNewCase() {
     if ($("txtPeep")) $("txtPeep").innerHTML = "";
     if ($("txtTv")) $("txtTv").innerHTML = "";
     if ($("txtRr")) $("txtRr").innerHTML = "";
+    if (typeof ResetWaveformSynth === "function") ResetWaveformSynth();
     if (typeof HemoContext !== "undefined" && HemoContext) HemoContext.clearRect(0, 0, 320, 352);
     if (typeof RespContext !== "undefined" && RespContext) RespContext.clearRect(0, 0, 320, 74);
     ShowNewCaseScreen();

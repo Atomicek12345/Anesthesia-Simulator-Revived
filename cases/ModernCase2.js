@@ -108,19 +108,6 @@ RegisterCase({
             finalState: 1
         }
     ],
-    onTick: function () {
-        if (ModernEventState && ModernEventState.fired["c2_hemorrhage_onset"] && !ModernEventState.fired["c2_hemostasis"]) {
-            PddBaseAbpS = 68;
-            PddBaseAbpD = 40;
-            PddBaseAbpM = 49;
-            PddBaseHr = 132;
-        } else if (ModernEventState && ModernEventState.fired["c2_hemostasis"]) {
-            PddBaseAbpS = 112;
-            PddBaseAbpD = 68;
-            PddBaseAbpM = 83;
-            PddBaseHr = 88;
-        }
-    },
     debriefMsg:
         "Full-stomach trauma requires rapid airway protection (preoxygenation + RSI) and aggressive intravascular resuscitation (balanced crystalloids + PRBCs + TXA) alongside vasopressor bridging until surgical hemostasis."
 });

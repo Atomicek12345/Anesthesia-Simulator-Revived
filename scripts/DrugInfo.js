@@ -275,7 +275,7 @@ var DrugInfo = {
             dose: "5-10 units IV bolus; 1-10 units/hr infusion.",
             risk: "Hypoglycemia, hypokalemia.",
             bDoses: [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20], bE100: 1, bUnit: "units",
-            iDoses: [0, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10], iE100: 0, iUnit: "units/hr",
+            iDoses: [0, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10], iE100: 60, iUnit: "units/hr",
             effect: "none", mag: 0, sec: 1800, od: 1
         }),
         makeDrug({

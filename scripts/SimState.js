@@ -96,8 +96,8 @@ var StateDefault = {
     spontRr: 16,
     spontTv: 640,
     sputumAmount: 0,
-    stSegII: 0.2,
-    stSegV5: -0.3,
+    stSegII: 0.0,
+    stSegV5: 0.0,
     temperature: 36.9
 };
 
@@ -111,8 +111,8 @@ var VersionStr = "modern";
 
 var APBaseline = 62,  APLimit1 = 4,   APLimit2 = 71;
 var CO2Baseline = 338, CO2Limit1 = 272, CO2Limit2 = 348;
-var EcgIIBaseline = 35, EcgIILimit1 = 6, EcgIILimit2 = 48;
-var EcgV5Baseline = 82, EcgV5Limit1 = 52, EcgV5Limit2 = 96;
+var EcgIIBaseline = 34, EcgIILimit1 = 4, EcgIILimit2 = 48;
+var EcgV5Baseline = 81, EcgV5Limit1 = 50, EcgV5Limit2 = 96;
 var P1Baseline = 166,  P1Limit1 = 104, P1Limit2 = 179;
 var SpO2Baseline = 250, SpO2Limit1 = 188, SpO2Limit2 = 263;
 
@@ -185,7 +185,18 @@ function createDefaultSimState() {
             deltaTemp: 0,
             doingCprFlag: false,
             syncedFlag: false,
-            defibedEnergy: 0
+            defibedEnergy: 0,
+            dead: false,
+            peaActive: false,
+            pulselessVtach: false,
+            arrestCause: "",
+            arrestSec: 0,
+            roscSec: 0,
+            organDebt: 0.0,
+            deathReason: "",
+            adenosinePauseSec: 0,
+            cprPerfFactor: 0.0,
+            postRoscGraceSec: 0
         },
         resp: {
             alvRr: 0,
@@ -196,6 +207,20 @@ function createDefaultSimState() {
             monTv: 0,
             mv: 0,
             respWaveStr: "nl",
+            agmExpiredValid: false,
+            agmNoBreathSec: 0,
+            agmHoldFeN2O: 0,
+            agmHoldFeDes: 0,
+            agmHoldFeIso: 0,
+            agmHoldFeSev: 0,
+            agmHoldFeEnf: 0,
+            agmHoldFeHal: 0,
+            pendingFeN2O: 0,
+            pendingFeDes: 0,
+            pendingFeIso: 0,
+            pendingFeSev: 0,
+            pendingFeEnf: 0,
+            pendingFeHal: 0,
             loops: {
                 livePts: [],
                 lastCyclePts: [],
@@ -260,7 +285,10 @@ function createDefaultSimState() {
             deltaGlucose: 0,
             hct: 40,
             potassium: 4.1,
-            deltaPot: 0
+            deltaPot: 0,
+            calciumLoad: 0,
+            lactate: 1.0,
+            baseExcess: 0.0
         },
         drugs: {
             doa: 0,
@@ -305,7 +333,9 @@ function createDefaultSimState() {
             prevActiveMap: {},
             alarmHistory: [],
             ventActiveEver: false,
-            agentActiveEver: false
+            agentActiveEver: false,
+            abpNoPulseConfirmed: false,
+            spo2NoPerfConfirmed: false
         },
         fluids: {
             iv: [
@@ -354,7 +384,10 @@ function createDefaultSimState() {
             ventRr: 10,
             ventTv: 420,
             peep: 0,
-            checkedCircuitFlag: false
+            bagApl: 0,
+            checkedCircuitFlag: false,
+            circuitFault: null,
+            circuitFaults: {}
         },
         monitor: {
             currentHemoWave: null,
@@ -397,7 +430,8 @@ function createDefaultSimState() {
             insertedCvpFlag: false,
             insertedPaCathFlag: false,
             ecgArrCode: "",
-            ecgArrPrio: ""
+            ecgArrPrio: "",
+            synth: null
         },
         ui: {
             scroll: null,
@@ -420,7 +454,11 @@ function createDefaultSimState() {
             chartSubTab: "preop",
             activeOverlay: null,
             examMode: false,
-            orNotification: false
+            orNotification: false,
+            pause: false,
+            ventLogTimer: null,
+            a500FlushTimer: null,
+            lastExamLogSec: -1
         }
     };
 }
@@ -450,6 +488,12 @@ function resetDrugPkCompounds() {
         d.pkC3 = 0;
         d.pkCe = 0;
         d.adminBolusLevel = 0;
+        d.adminBolusTime = 0;
+        d.adminBolusFlag = false;
+        d.adminBolusAmount = 0;
+        d.adminInfusionFlag = false;
+        d.adminInfusionRate = 0;
+        d.effectSiteLevel = 0;
         if (typeof d.infusionRate === "number") d.infusionRate = 0;
         if (typeof d.bolusAmount === "number") d.bolusAmount = 0;
     }
@@ -468,6 +512,14 @@ function resetSimState(options) {
 
     if (opts.clearLoop && SimState.case && SimState.case.timeoutId != null) {
         clearTimeout(SimState.case.timeoutId);
+    }
+    if (SimState.ui && SimState.ui.ventLogTimer != null) {
+        clearTimeout(SimState.ui.ventLogTimer);
+        SimState.ui.ventLogTimer = null;
+    }
+    if (SimState.ui && SimState.ui.a500FlushTimer != null) {
+        clearInterval(SimState.ui.a500FlushTimer);
+        SimState.ui.a500FlushTimer = null;
     }
 
     var fresh = createDefaultSimState();

@@ -84,7 +84,12 @@ RegisterCase({
             points: 300,
             log: "Vagal bradycardia successfully treated; hemodynamics stabilized.",
             whatNext: "Maintain ~1.0 MAC anesthesia during closure, then prepare for reversal and awake extubation.",
-            recordMsg: "Hemodynamics restored after vagal reflex."
+            recordMsg: "Hemodynamics restored after vagal reflex.",
+            effects: {
+                baseHr: 76,
+                spRate: 76,
+                contPip: 20
+            }
         },
         {
             id: "c1_emergence_pass",
@@ -102,13 +107,6 @@ RegisterCase({
             finalState: 1
         }
     ],
-    onTick: function () {
-        if (ModernEventState && ModernEventState.fired["c1_vagal_insufflation"] && !ModernEventState.fired["c1_vagal_treated"]) {
-            PddBaseHr = 42;
-        } else if (ModernEventState && ModernEventState.fired["c1_vagal_treated"]) {
-            PddBaseHr = 76;
-        }
-    },
     debriefMsg:
         "Laparoscopic surgery increases intra-abdominal pressure (raising PIP and reducing venous return) and can trigger abrupt vagal bradycardia on peritoneal insufflation. Prompt anticholinergic therapy and ventilatory adjustment preserve cardiac output."
 });

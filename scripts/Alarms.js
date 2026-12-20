@@ -296,14 +296,17 @@ function AcknowledgeAlarms() {
         al.pausedUntilSec = CaseTimeInSec + 120;
         al.lastAckAtSec = CaseTimeInSec;
         var maxRank = 0;
+        var ackList = [];
         if (hasActive) {
             for (var j = 0; j < al.activeAlarms.length; j++) {
                 var a = al.activeAlarms[j];
                 al.ackedKeys[a.key] = true;
+                ackList.push(a.key);
                 if ((rank[a.prio] || 0) > maxRank) maxRank = rank[a.prio] || 0;
             }
             PushAlarmHistoryEntry(al, "ACK", al.activeAlarms[0].prio, al.activeAlarms[0].msg);
         }
+        al.lastAckKeys = ackList;
         al.lastAckPrioRank = maxRank;
         StopActiveAlarmBurst(false);
     }
@@ -620,7 +623,11 @@ function EvaluateAlarms(uiOnly) {
     var neoO2Warn = (cat === "neonatal" && beh.neonatalO2Warn !== false);
 
     var rhythm = CurrentState.rhythm || "Sinus1";
+    var hrEl = $("txtHr");
     var dispHr = ReadMonitorNum("txtHr");
+    if (isNaN(dispHr) && (!hrEl || hrEl.offsetParent === null)) {
+        dispHr = (typeof PddHr === "number" && isFinite(PddHr)) ? PddHr : NaN;
+    }
     var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
     var arr = (typeof DynamicArrhythmia !== "undefined" && DynamicArrhythmia) ? DynamicArrhythmia : null;
     var synth = (typeof SimState !== "undefined" && SimState && SimState.monitor && SimState.monitor.synth) ? SimState.monitor.synth : null;
@@ -785,6 +792,9 @@ function EvaluateAlarms(uiOnly) {
         } else if (UserMonitorDisplayStr === "nbp" && sdEl && sdEl.textContent === "====") {
             al.cachedBpSys = NaN;
             al.cachedBpMean = NaN;
+        } else if (UserMonitorDisplayStr === "abp" && (!sdEl || sdEl.offsetParent === null) && UserInsertedArtLineFlag && typeof PddAbpS === "number" && PddAbpS > 0 && PddAbpM > 0) {
+            al.cachedBpSys = PddAbpS;
+            al.cachedBpMean = PddAbpM;
         } else if (UserMonitorDisplayStr === "abp" && (!UserInsertedArtLineFlag || (sdEl && sdEl.textContent.indexOf("---") >= 0))) {
             al.cachedBpSys = NaN;
             al.cachedBpMean = NaN;
@@ -848,7 +858,11 @@ function EvaluateAlarms(uiOnly) {
         if ($("txtSpo2signal")) { $("txtSpo2signal").innerHTML = "*"; }
     }
 
+    var spo2El = $("txtSpo2Sat");
     var dispSpo2 = ReadMonitorNum("txtSpo2Sat");
+    if (isNaN(dispSpo2) && !noPerfusion && (!spo2El || spo2El.offsetParent === null) && typeof PrpSpO2 === "number" && isFinite(PrpSpO2)) {
+        dispSpo2 = PrpSpO2;
+    }
     if (!isNaN(dispSpo2)) {
         if (dispSpo2 < lim.spo2LowHigh) {
             pushCand("spo2_low", "oxygen", "high", "fieldsetSpo2", "*** SpO2 LOW " + dispSpo2.toFixed(0) + "% ***", { delaySec: 0 });
@@ -859,7 +873,11 @@ function EvaluateAlarms(uiOnly) {
         }
     }
 
+    var fiO2El = $("txtI-O2");
     var dispFiO2 = ReadMonitorNum("txtI-O2");
+    if (isNaN(dispFiO2) && (!fiO2El || fiO2El.offsetParent === null) && typeof PrpFiO2 === "number" && isFinite(PrpFiO2)) {
+        dispFiO2 = PrpFiO2;
+    }
     if (UserConnectedFlag && !isNaN(dispFiO2)) {
         if (dispFiO2 < lim.fio2LowHigh) {
             pushCand("fio2_low", "oxygen", "high", "fieldsetAgm", "*** FiO2 LOW " + dispFiO2.toFixed(0) + "% ***", { delaySec: 0 });
@@ -869,7 +887,11 @@ function EvaluateAlarms(uiOnly) {
     }
 
     // 4. VENTILATION & CO2 (PIP, PEEP, MV, APNEA, EtCO2)
+    var etco2El = $("txtEtCO2");
     var dispEtCO2 = ReadMonitorNum("txtEtCO2");
+    if (isNaN(dispEtCO2) && (!etco2El || etco2El.offsetParent === null) && typeof PrpEtCO2 === "number" && isFinite(PrpEtCO2)) {
+        dispEtCO2 = PrpEtCO2;
+    }
     var apneaThresh = (typeof lim.apneaSec === "number" && lim.apneaSec > 0) ? lim.apneaSec : 10;
     var co2ApneaThresh = (typeof lim.co2ApneaSec === "number" && lim.co2ApneaSec > 0) ? lim.co2ApneaSec : apneaThresh;
     var engNoBreathSec = (typeof SimState !== "undefined" && SimState && SimState.resp && typeof SimState.resp.agmNoBreathSec === "number")
@@ -906,7 +928,11 @@ function EvaluateAlarms(uiOnly) {
         pushCand("psv_backup", "ventilation", "medium", "fieldsetAwp", "PSV APNEA BACKUP", { delaySec: 0 });
     }
 
+    var pipEl = $("txtPip");
     var dispPip = ReadMonitorNum("txtPip");
+    if (isNaN(dispPip) && (!pipEl || pipEl.offsetParent === null) && typeof PrpMonPip === "number" && isFinite(PrpMonPip)) {
+        dispPip = PrpMonPip;
+    }
     if (UserConnectedFlag && !isVentPaused && !isNaN(dispPip)) {
         if (dispPip > lim.pawHighHigh) {
             pushCand("paw_high", "ventilation", "high", "fieldsetAwp", "*** PAW HIGH " + dispPip.toFixed(0) + " ***", { delaySec: 0 });
@@ -917,8 +943,11 @@ function EvaluateAlarms(uiOnly) {
         }
     }
 
-    // PEEP & Minute Volume (mode-gated)
+    var peepEl = $("txtPeep");
     var dispPeep = ReadMonitorNum("txtPeep");
+    if (isNaN(dispPeep) && (!peepEl || peepEl.offsetParent === null) && typeof PrpMonPeep === "number" && isFinite(PrpMonPeep)) {
+        dispPeep = PrpMonPeep;
+    }
     if (UserConnectedFlag && !isVentPaused && !isNaN(dispPeep)) {
         if (dispPeep > lim.peepHigh) {
             pushCand("peep_high", "ventilation", "medium", "fieldsetAwp", "PEEP HIGH " + dispPeep.toFixed(0), { delaySec: valDelay + 2 });
@@ -927,7 +956,16 @@ function EvaluateAlarms(uiOnly) {
         }
     }
 
-    var dispMv = ReadMonitorNum("txtMv");
+    var dispMv = NaN;
+    if (typeof PrpMonTv === "number" && isFinite(PrpMonTv) && typeof PrpMonRr === "number" && isFinite(PrpMonRr)) {
+        dispMv = (PrpMonTv * PrpMonRr) / 1000.0;
+    } else {
+        var tvFallback = ReadMonitorNum("txtTv");
+        var rrFallback = ReadMonitorNum("txtRr");
+        if (!isNaN(tvFallback) && !isNaN(rrFallback)) {
+            dispMv = (tvFallback * rrFallback) / 1000.0;
+        }
+    }
     if (UserConnectedFlag && !isVentPaused && !isMechanicalArrest && !isApneaAlarm && !isNaN(dispMv) && al.ventActiveEver) {
         if (lim.mvHigh > 0 && dispMv > lim.mvHigh) {
             pushCand("mv_high", "ventilation", "medium", "fieldsetSpiro", "MV HIGH " + dispMv.toFixed(1), { delaySec: valDelay + 3 });
@@ -936,7 +974,7 @@ function EvaluateAlarms(uiOnly) {
         }
     }
 
-    if (UserConnectedFlag && !isNaN(dispEtCO2)) {
+    if (UserConnectedFlag && !isVentPaused && !isNaN(dispEtCO2)) {
         if (dispEtCO2 > lim.etco2HighHigh) {
             pushCand("etco2_high", "ventilation", "high", "fieldsetAgm", "*** EtCO2 HIGH " + dispEtCO2.toFixed(0) + " ***", { delaySec: 0 });
         } else if (!isApneaAlarm && !isCo2ApneaAlarm && dispEtCO2 < lim.etco2LowHigh && (dispEtCO2 > 0 || PrpMonRr >= 1)) {
@@ -950,8 +988,11 @@ function EvaluateAlarms(uiOnly) {
         }
     }
 
-    // 5. ANESTHETIC GASES (xMAC low - mode/phase dependent once anesthetic established)
-    var dispMac = ReadMonitorNum("txtXMac");
+    var macEl = $("txtMac");
+    var dispMac = ReadMonitorNum("txtMac");
+    if (isNaN(dispMac) && (!macEl || macEl.offsetParent === null) && typeof PrpMac === "number" && isFinite(PrpMac)) {
+        dispMac = PrpMac;
+    }
     var isMaintenancePhase = (SimState && SimState.case && SimState.case.surgicalPhase === "operating") || (UserSurgeonModeStr === "operating");
     if (beh.xMacWarn !== false && UserConnectedFlag && !isVentPaused && !isMechanicalArrest && al.agentActiveEver && isMaintenancePhase && !isNaN(dispMac)) {
         if (lim.xMacLow > 0 && dispMac < lim.xMacLow) {
@@ -959,8 +1000,11 @@ function EvaluateAlarms(uiOnly) {
         }
     }
 
-    // 6. TEMPERATURE
+    var tempEl = $("txtTemperature");
     var dispTemp = ReadMonitorNum("txtTemperature");
+    if (isNaN(dispTemp) && (!tempEl || tempEl.offsetParent === null) && typeof PrpTemperature === "number" && isFinite(PrpTemperature)) {
+        dispTemp = PrpTemperature;
+    }
     if (!isNaN(dispTemp)) {
         if (dispTemp >= lim.tempHighHigh) {
             pushCand("temp_high", "temperature", "high", "fieldsetTemp", "*** TEMP HIGH " + dispTemp.toFixed(1) + " ***", { delaySec: 0 });

@@ -174,9 +174,13 @@ function RecordMeds(bAmount, iAmount) {
         msg += d.nameStr + " infusion " + infRate + " " + d.infusionUnit + ".";
         AimsEvents.push({ t: CaseTimeInSec, label: d.nameStr + " inf " + infRate, cat: "drug", count: 1 });
     } else if (bolus === 0 && infRate === 0) {
-        msg += d.nameStr + " infusion stopped.";
+        var wasRunning = (arguments.length >= 3) ? Boolean(arguments[2]) : Boolean(d.adminInfusionFlag || d.adminInfusionRate > 0);
+        if (wasRunning) {
+            msg += d.nameStr + " infusion stopped.";
+        }
     }
 
+    if (!msg) return;
     CaseLogStr2 = CaseLogStr2.concat(FormatTimeStr() + "  " + msg.trim() + "\n");
     RefreshTrendChartIfVisible();
 }
@@ -241,7 +245,7 @@ function DownloadCaseLog() {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
 }
 
 
@@ -253,7 +257,7 @@ function ShortEventLabel(ev) {
     var suffix = (ev.count && ev.count > 1) ? (" x" + ev.count) : "";
     if (ev.cat === "drug") {
         var sp = txt.split(/\s+/);
-        if (sp.length >= 2) return sp[0].slice(0, 4) + " " + sp[1].replace(/[a-zA-Z/]+$/, "") + suffix;
+        if (sp.length >= 2) return sp[0].slice(0, 4) + " " + sp[1] + suffix;
     }
     return txt.slice(0, 7) + suffix;
 }
@@ -439,6 +443,7 @@ function RenderTrendChart(canvas) {
             var st = canvas._aimsState;
             if (!st) return;
             var rect = canvas.getBoundingClientRect();
+            if (!(rect.width > 0)) return;
             var cssW = parseFloat(canvas.style.width) || rect.width;
             st.hoverX = (evt.clientX - rect.left) * (cssW / rect.width);
             RenderTrendChart(canvas);

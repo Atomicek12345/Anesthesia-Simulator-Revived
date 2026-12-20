@@ -70,8 +70,10 @@ RegisterCase({
             recordMsg: "Severe bronchospasm during airway surgery!",
             effects: {
                 contPip: 39,
+                airwayStr: "restricted",
                 sat20: 80,
                 sat40: 88,
+                sat100: 92,
                 breathSoundsMsg: "Tight bilateral expiratory wheezing; markedly elevated peak airway pressure."
             }
         },
@@ -84,8 +86,10 @@ RegisterCase({
             recordMsg: "Airway mechanics normalized.",
             effects: {
                 contPip: 19,
+                airwayStr: "nl",
                 sat20: 93,
                 sat40: 98,
+                sat100: 100,
                 breathSoundsMsg: "Breath sounds clear bilaterally."
             }
         },

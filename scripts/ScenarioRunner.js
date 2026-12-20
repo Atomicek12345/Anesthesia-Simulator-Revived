@@ -25,6 +25,7 @@ function ResetAllDrugAdminFlags() {
         d.adminBolusAmount = 0;
         d.adminBolusFlag = false;
         d.adminBolusLevel = 0;
+        d.adminBolusTime = 0;
         d.effectSiteLevel = 0;
         d.adminInfusionFlag = false;
         d.adminInfusionRate = 0;
@@ -209,7 +210,8 @@ function UpdateModernExam() {
         CurrentState.pulseMsg = UserDoingCprFlag
             ? "Weak femoral/carotid pulse felt only with chest compressions."
             : "No palpable pulse (cardiac arrest!).";
-        if (CurrentState.skinMsg.indexOf("rash") === -1 && CurrentState.skinMsg.indexOf("urticaria") === -1 && CurrentState.skinMsg.indexOf("erythema") === -1) {
+        var skinArrest = String(CurrentState.skinMsg || "");
+        if (skinArrest.indexOf("rash") === -1 && skinArrest.indexOf("urticaria") === -1 && skinArrest.indexOf("erythema") === -1) {
             CurrentState.skinMsg = "Skin is mottled, pale, and cyanotic.";
         }
         return;
@@ -235,10 +237,11 @@ function UpdateModernExam() {
         }
     }
 
+    var skinNow = String(CurrentState.skinMsg || "");
     if (PddAbpM < 45 || CurrentState.spSignal === 0) {
         CurrentState.pulseMsg = "Peripheral pulses absent; central pulse weak and thready.";
         CurrentState.heartSoundsMsg = "Heart sounds are distant and muffled.";
-        if (CurrentState.skinMsg.indexOf("rash") === -1 && CurrentState.skinMsg.indexOf("urticaria") === -1 && CurrentState.skinMsg.indexOf("erythema") === -1) {
+        if (skinNow.indexOf("rash") === -1 && skinNow.indexOf("urticaria") === -1 && skinNow.indexOf("erythema") === -1) {
             CurrentState.skinMsg = (PrpSpO2 < 85)
                 ? "Skin is pale, cool, and cyanotic with delayed capillary refill."
                 : "Skin is pale, cool, and clammy with delayed capillary refill.";
@@ -249,7 +252,7 @@ function UpdateModernExam() {
     } else {
         CurrentState.pulseMsg = StateDefault.pulseMsg;
         CurrentState.heartSoundsMsg = StateDefault.heartSoundsMsg;
-        if (CurrentState.skinMsg.indexOf("rash") === -1 && CurrentState.skinMsg.indexOf("urticaria") === -1 && CurrentState.skinMsg.indexOf("erythema") === -1) {
+        if (skinNow.indexOf("rash") === -1 && skinNow.indexOf("urticaria") === -1 && skinNow.indexOf("erythema") === -1) {
             CurrentState.skinMsg = StateDefault.skinMsg;
         }
     }
@@ -321,12 +324,27 @@ function UpdateEhrHeader() {
     if (menuDebrief) menuDebrief.style.display = "block";
 }
 
+/**
+ * Finalizes the pass/fail outcome, opens APL valve to 0, and triggers debriefing if configured.
+ */
 function FinalizeCaseOutcome() {
     if (!CurrentCase || !CurrentState) return;
+    if (typeof SimState !== "undefined" && SimState && SimState.case) {
+        if (SimState.case._finalizedOutcome) return;
+        SimState.case._finalizedOutcome = true;
+    }
     if (CurrentState.finalState === 1 && Score >= CurrentCase.possiblePoints * 0.7) {
         GradeStr = "Pass";
     } else if (CurrentState.finalState === -1) {
         GradeStr = "Fail";
+    }
+    if (typeof UserBagApl === "number") {
+        UserBagApl = 0;
+        var selApl = (typeof $ === "function") ? $("selBagApl") : null;
+        if (selApl) selApl.value = "0";
+        if (typeof SyncAnesthesiaMachineUI === "function") {
+            SyncAnesthesiaMachineUI();
+        }
     }
     UpdateEhrHeader();
     if (typeof RefreshQuickDock === "function") RefreshQuickDock();
@@ -347,6 +365,8 @@ function ProcessModernEvents() {
     if (!CurrentCase || !CurrentState) return;
     UpdateModernExam();
     var events = CurrentCase.events || [];
+    var pendingBolusConds = [];
+    var usedDefibThisTick = false;
     for (var i = 0; i < events.length; i++) {
         var ev = events[i];
         var evId = (ev.id !== undefined && ev.id !== null) ? ev.id : ("__idx_" + i);
@@ -365,7 +385,10 @@ function ProcessModernEvents() {
 
         ModernEventState.fired[evId] = true;
         ModernEventState.times[evId] = CaseTimeInSec;
-        ConsumeBolusConditions(conds);
+        for (var bc = 0; bc < conds.length; bc++) {
+            if (conds[bc].type == "bDrug") pendingBolusConds.push(conds[bc]);
+            if (conds[bc].type == "defib" || conds[bc].type == "sync") usedDefibThisTick = true;
+        }
 
         if (ev.points) { Score += ev.points; }
         if (ev.log) { CaseLogStr2 = CaseLogStr2.concat(ev.log + (ev.points ? " (" + (ev.points > 0 ? "+" : "") + ev.points + " points)" : "") + "\n"); }
@@ -391,6 +414,13 @@ function ProcessModernEvents() {
             FinalizeCaseOutcome();
             break;
         }
+    }
+
+    if (pendingBolusConds.length > 0) {
+        ConsumeBolusConditions(pendingBolusConds);
+    }
+    if (usedDefibThisTick) {
+        UserDefibedEnergy = 0;
     }
 
     if (CurrentCase && typeof CurrentCase.onTick === "function" && CurrentState.finalState === 0) {
@@ -420,10 +450,11 @@ function InstantiateCaseDefinition(rawCase) {
     return cloned;
 }
 
-function SetCurrentCase() {
+function SetCurrentCase(optIndex) {
     var caseSel = $("caseList");
-    if (!caseSel) return;
-    var tmpIndex = parseInt(caseSel.value, 10);
+    var tmpIndex = (typeof optIndex === "number" && optIndex >= 1)
+        ? optIndex
+        : (caseSel ? parseInt(caseSel.value, 10) : CurrentCaseIndex);
     if (!(tmpIndex >= 1) || !CaseData[tmpIndex]) { return; }
 
     CurrentCaseIndex = tmpIndex;
@@ -515,7 +546,9 @@ function SetCurrentState() {
         PrpPotassium = CurrentState.basePot;
         PrpArtBicarb = CurrentState.baseBicarb;
         PrpMv = CurrentState.spontRr * CurrentState.spontTv;
-        PrpSpO2 = (CurrentCase.initialSat !== undefined) ? CurrentCase.initialSat : CurrentState.initialSat;
+        PrpSpO2 = (CurrentCase.initialSat !== undefined)
+            ? CurrentCase.initialSat
+            : ((typeof CaseDefault !== "undefined" && CaseDefault.initialSat !== undefined) ? CaseDefault.initialSat : 96);
     }
 
     PredictDrugDeltas();
@@ -540,22 +573,38 @@ function SetCurrentState() {
 
 function Update() {
     var currentTime = new Date().getTime();
+    if (typeof IsSimPaused === "function" && IsSimPaused()) {
+        LastOneSecUpdate = currentTime;
+        LastTenSecUpdate = currentTime;
+        MyTimeout = setTimeout(Update, TimeoutInterval);
+        return;
+    }
+    var caseActive = (!CurrentState || CurrentState.finalState == 0);
     if (currentTime - LastOneSecUpdate >= 200) {
         LastOneSecUpdate = currentTime;
-        if (UpdateOneSecCount == 0) { PredictDrugDeltas(); }
-        else if (UpdateOneSecCount == 1) { PredictRespParams(); }
-        else if (UpdateOneSecCount == 2) { UpdateSurgeon(); }
-        else if (UpdateOneSecCount == 3) { if (CurrentState.finalState == 0) { ProcessModernEvents(); } }
-        else if (UpdateOneSecCount == 4) {
-            CaseTimeInSec += 1;
-            RecordSample(false);
+        if (caseActive) {
+            if (UpdateOneSecCount == 0) { PredictDrugDeltas(); }
+            else if (UpdateOneSecCount == 1) { PredictRespParams(); }
+            else if (UpdateOneSecCount == 2) { UpdateSurgeon(); }
+            else if (UpdateOneSecCount == 3) { if (CurrentState.finalState == 0) { ProcessModernEvents(); } }
+            else if (UpdateOneSecCount == 4) {
+                if (CurrentState.finalState == 0) {
+                    CaseTimeInSec += 1;
+                    RecordSample(false);
+                }
+                UpdateNumberDisplay();
+                UpdateEhrHeader();
+                if (typeof RefreshQuickDock === "function") { RefreshQuickDock(); }
+                if (typeof UpdateAlarms === "function") { UpdateAlarms(); }
+                UpdateOneSecCount = -1;
+            }
+            UpdateOneSecCount += 1;
+        } else {
             UpdateNumberDisplay();
             UpdateEhrHeader();
             if (typeof RefreshQuickDock === "function") { RefreshQuickDock(); }
-            if (typeof UpdateAlarms === "function") { UpdateAlarms(); }
-            UpdateOneSecCount = -1;
+            UpdateOneSecCount = 0;
         }
-        UpdateOneSecCount += 1;
     }
     if (currentTime - LastTenSecUpdate >= 10000) { LastTenSecUpdate = currentTime; }
     MyTimeout = setTimeout(Update, TimeoutInterval);

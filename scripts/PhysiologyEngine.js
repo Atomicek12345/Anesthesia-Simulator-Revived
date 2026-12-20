@@ -108,7 +108,7 @@ function EnsurePhysState() {
 
     var vent = SimState.vent;
     if (vent.spontCpap === undefined)           vent.spontCpap = 0;
-    if (vent.bagApl === undefined)              vent.bagApl = 30;
+    if (vent.bagApl === undefined)              vent.bagApl = 0;
     if (vent.subMode === undefined)             vent.subMode = "VC-CMV";
     if (vent.pinsp === undefined)               vent.pinsp = 14;
     if (vent.ps === undefined)                  vent.ps = 10;
@@ -117,6 +117,7 @@ function EnsurePhysState() {
     if (vent.pausedSec === undefined)           vent.pausedSec = 0;
     if (vent.manualBreathPending === undefined) vent.manualBreathPending = false;
     if (vent.ventPeep === undefined)            vent.ventPeep = 0;
+    if (!vent.circuitFaults || typeof vent.circuitFaults !== "object") vent.circuitFaults = {};
 
     var gas = SimState.gas;
     if (!gas.modelState) gas.modelState = CreateDefaultGasModelState();
@@ -169,7 +170,7 @@ function EnsurePhysState() {
         ["PrpAspirated",            ["airway", "aspirated"],          false],
         ["PrpRegurgCooldown",       ["airway", "regurgCooldown"],     0],
         ["UserSpontCpap",           ["vent",   "spontCpap"],          0],
-        ["UserBagApl",              ["vent",   "bagApl"],             30],
+        ["UserBagApl",              ["vent",   "bagApl"],             0],
         ["UserVentSubMode",         ["vent",   "subMode"],            "VC-CMV"],
         ["UserVentPinsp",           ["vent",   "pinsp"],              14],
         ["UserVentPs",              ["vent",   "ps"],                 10],
@@ -356,7 +357,14 @@ function EnsureDrugIndexCache() {
         Heparin:         SafeDrugIndex("Heparin"),
         Protamine:       SafeDrugIndex("Protamine"),
         Nitroglycerin:   SafeDrugIndex("Nitroglycerin"),
+        Nicardipine:     SafeDrugIndex("Nicardipine"),
         Milrinone:       SafeDrugIndex("Milrinone"),
+        Norepinephrine:  SafeDrugIndex("Norepinephrine"),
+        Phenylephrine:   SafeDrugIndex("Phenylephrine"),
+        Ephedrine:       SafeDrugIndex("Ephedrine"),
+        Dobutamine:      SafeDrugIndex("Dobutamine"),
+        Vasopressin:     SafeDrugIndex("Vasopressin"),
+        Labetalol:       SafeDrugIndex("Labetalol"),
         TranexamicAcid:  SafeDrugIndex("TranexamicAcid")
     };
 }
@@ -379,14 +387,104 @@ function RecordComplication(label) {
     if (list.indexOf(label) === -1) list.push(label);
 }
 
+function SyncPrimaryCircuitFault() {
+    if (!SimState || !SimState.vent) return null;
+    var map = SimState.vent.circuitFaults || {};
+    var order = ["disconnect", "exhaustedAbsorbent", "vaporizerEmpty"];
+    for (var i = 0; i < order.length; i++) {
+        if (map[order[i]]) {
+            SimState.vent.circuitFault = order[i];
+            return order[i];
+        }
+    }
+    var keys = Object.keys(map);
+    for (var j = 0; j < keys.length; j++) {
+        if (map[keys[j]]) {
+            SimState.vent.circuitFault = keys[j];
+            return keys[j];
+        }
+    }
+    SimState.vent.circuitFault = null;
+    return null;
+}
+
+/**
+ * Checks whether a named breathing circuit or vaporizer fault is active.
+ * @param {string} name Fault key (e.g. "disconnect", "exhaustedAbsorbent", "vaporizerEmpty").
+ * @returns {boolean} True when active.
+ */
+function HasCircuitFault(name) {
+    if (!SimState || !SimState.vent || !name) return false;
+    if (SimState.vent.circuitFaults && SimState.vent.circuitFaults[name]) return true;
+    return SimState.vent.circuitFault === name;
+}
+
+/**
+ * Activates a named breathing circuit or vaporizer fault without overwriting other concurrent faults.
+ * @param {string} name Fault key to activate.
+ */
+function AddCircuitFault(name) {
+    if (!SimState || !SimState.vent || !name) return;
+    if (!SimState.vent.circuitFaults || typeof SimState.vent.circuitFaults !== "object") {
+        SimState.vent.circuitFaults = {};
+    }
+    SimState.vent.circuitFaults[name] = true;
+    SyncPrimaryCircuitFault();
+}
+
+/**
+ * Clears a single named circuit fault and updates the primary fault field.
+ * @param {string} name Fault key to clear.
+ */
+function ClearCircuitFault(name) {
+    if (!SimState || !SimState.vent || !name) return;
+    if (SimState.vent.circuitFaults) {
+        delete SimState.vent.circuitFaults[name];
+    }
+    SyncPrimaryCircuitFault();
+}
+
+/**
+ * Clears all active circuit faults and returns the list of cleared fault keys.
+ * @returns {Array<string>} Fault names that were active and cleared.
+ */
+function ClearAllCircuitFaults() {
+    if (!SimState || !SimState.vent) return [];
+    var cleared = [];
+    var map = SimState.vent.circuitFaults || {};
+    var keys = Object.keys(map);
+    for (var i = 0; i < keys.length; i++) {
+        if (map[keys[i]]) cleared.push(keys[i]);
+    }
+    if (SimState.vent.circuitFault && cleared.indexOf(SimState.vent.circuitFault) === -1) {
+        cleared.push(SimState.vent.circuitFault);
+    }
+    SimState.vent.circuitFaults = {};
+    SimState.vent.circuitFault = null;
+    return cleared;
+}
+
 function InitPhysiologyEngine() {
     EnsurePhysState();
 
     SimState.resp.agmHoldEtCO2 = 0;
+    SimState.resp.agmHoldFeN2O = 0;
+    SimState.resp.agmHoldFeDes = 0;
+    SimState.resp.agmHoldFeIso = 0;
+    SimState.resp.agmHoldFeSev = 0;
+    SimState.resp.agmHoldFeEnf = 0;
+    SimState.resp.agmHoldFeHal = 0;
+    SimState.resp.pendingFeN2O = 0;
+    SimState.resp.pendingFeDes = 0;
+    SimState.resp.pendingFeIso = 0;
+    SimState.resp.pendingFeSev = 0;
+    SimState.resp.pendingFeEnf = 0;
+    SimState.resp.pendingFeHal = 0;
 
     SimState.vent.circuitFault = null;
+    SimState.vent.circuitFaults = {};
     SimState.vent.spontCpap = 0;
-    SimState.vent.bagApl = 30;
+    SimState.vent.bagApl = 0;
     SimState.vent.subMode = "VC-CMV";
     SimState.vent.pinsp = 14;
     SimState.vent.ps = 10;
@@ -613,6 +711,7 @@ function EvaluateCaseModifiers() {
 function GetPatientAgeCategory(lbm) {
     var cat = (CurrentCase && CurrentCase.patientCategory) ? String(CurrentCase.patientCategory).toLowerCase() : "";
     if (cat === "neonatal" || cat === "pediatric" || cat === "adult") return cat;
+    if (cat === "elderly") return "adult";
     if (lbm < 12) return "neonatal";
     if (lbm < 40) return "pediatric";
     return "adult";
@@ -1091,20 +1190,20 @@ function StepPhysiologyDrugs(dt) {
 
     // Key individual drug concentrations for physiological coupling
     var ntgCe   = GetDrugCe(CachedDrugIdx.Nitroglycerin);
-    var nicCe   = GetDrugCe(SafeDrugIndex("Nicardipine"));
+    var nicCe   = GetDrugCe(CachedDrugIdx.Nicardipine);
     var milCe   = GetDrugCe(CachedDrugIdx.Milrinone);
-    var propCe  = GetDrugCe(SafeDrugIndex("Propofol"));
-    var etomCe  = GetDrugCe(SafeDrugIndex("Etomidate"));
+    var propCe  = GetDrugCe(CachedDrugIdx.Propofol);
+    var etomCe  = GetDrugCe(CachedDrugIdx.Etomidate);
     var ketCe   = GetDrugCe(CachedDrugIdx.Ketamine);
     var dexCe   = GetDrugCe(CachedDrugIdx.Dexmedetomidine);
-    var morphCe = GetDrugCe(SafeDrugIndex("Morphine"));
+    var morphCe = GetDrugCe(CachedDrugIdx.Morphine);
     var epiCe   = GetDrugCe(CachedDrugIdx.Epinephrine);
-    var norCe   = GetDrugCe(SafeDrugIndex("Norepinephrine"));
-    var phenCe  = GetDrugCe(SafeDrugIndex("Phenylephrine"));
-    var ephCe   = GetDrugCe(SafeDrugIndex("Ephedrine"));
-    var dobCe   = GetDrugCe(SafeDrugIndex("Dobutamine"));
-    var vasoCe  = GetDrugCe(SafeDrugIndex("Vasopressin"));
-    var labCe   = GetDrugCe(SafeDrugIndex("Labetalol"));
+    var norCe   = GetDrugCe(CachedDrugIdx.Norepinephrine);
+    var phenCe  = GetDrugCe(CachedDrugIdx.Phenylephrine);
+    var ephCe   = GetDrugCe(CachedDrugIdx.Ephedrine);
+    var dobCe   = GetDrugCe(CachedDrugIdx.Dobutamine);
+    var vasoCe  = GetDrugCe(CachedDrugIdx.Vasopressin);
+    var labCe   = GetDrugCe(CachedDrugIdx.Labetalol);
     var lidoCe  = GetDrugCe(CachedDrugIdx.Lidocaine);
     var magCe   = GetDrugCe(CachedDrugIdx.Magnesium);
     var danCe   = GetDrugCe(CachedDrugIdx.Dantrolene);
@@ -1117,17 +1216,17 @@ function StepPhysiologyDrugs(dt) {
     // 5. Smooth state-to-state baseline transitions
     var baseAlpha = isStateArrest ? DtAlpha(dt, 1.44) : DtAlpha(dt, 13.8);
     var slowAlpha = DtAlpha(dt, 12.0);
-    PddBaseHr     += baseAlpha * (CurrentState.baseHr - PddBaseHr);
-    PddBaseSpRate += baseAlpha * (CurrentState.spRate - PddBaseSpRate);
-    PddBaseAbpS   += baseAlpha * (CurrentState.baseAbpS - PddBaseAbpS);
-    PddBaseAbpD   += baseAlpha * (CurrentState.baseAbpD - PddBaseAbpD);
-    PddBaseAbpM   += baseAlpha * (CurrentState.baseAbpM - PddBaseAbpM);
-    PddBaseCvp    += slowAlpha * (CurrentState.cvp - PddBaseCvp);
-    PddBasePapS   += slowAlpha * (CurrentState.papS - PddBasePapS);
-    PddBasePapD   += slowAlpha * (CurrentState.papD - PddBasePapD);
-    PddBasePapM   += slowAlpha * (CurrentState.papM - PddBasePapM);
-    PddBasePapW   += slowAlpha * (CurrentState.papW - PddBasePapW);
-    PddBaseCo     += slowAlpha * (CurrentState.cardiacOutput - PddBaseCo);
+    if (isFinite(CurrentState.baseHr))        PddBaseHr     += baseAlpha * (CurrentState.baseHr - PddBaseHr);
+    if (isFinite(CurrentState.spRate))        PddBaseSpRate += baseAlpha * (CurrentState.spRate - PddBaseSpRate);
+    if (isFinite(CurrentState.baseAbpS))      PddBaseAbpS   += baseAlpha * (CurrentState.baseAbpS - PddBaseAbpS);
+    if (isFinite(CurrentState.baseAbpD))      PddBaseAbpD   += baseAlpha * (CurrentState.baseAbpD - PddBaseAbpD);
+    if (isFinite(CurrentState.baseAbpM))      PddBaseAbpM   += baseAlpha * (CurrentState.baseAbpM - PddBaseAbpM);
+    if (isFinite(CurrentState.cvp))           PddBaseCvp    += slowAlpha * (CurrentState.cvp - PddBaseCvp);
+    if (isFinite(CurrentState.papS))          PddBasePapS   += slowAlpha * (CurrentState.papS - PddBasePapS);
+    if (isFinite(CurrentState.papD))          PddBasePapD   += slowAlpha * (CurrentState.papD - PddBasePapD);
+    if (isFinite(CurrentState.papM))          PddBasePapM   += slowAlpha * (CurrentState.papM - PddBasePapM);
+    if (isFinite(CurrentState.papW))          PddBasePapW   += slowAlpha * (CurrentState.papW - PddBasePapW);
+    if (isFinite(CurrentState.cardiacOutput)) PddBaseCo     += slowAlpha * (CurrentState.cardiacOutput - PddBaseCo);
 
     // 6. Intravascular volume balance
     var netIntravascMl = 0.25 * (PddTlr + PddTns + PddTpl) + (PddTalb + PddTprbc) - PddTebl;
@@ -1548,7 +1647,8 @@ function StepPhysiologyDrugs(dt) {
             }
         } else if (CurrentState.rhythm === "Asystole1" && !DynamicArrhythmia.active && !isTransientAdenosine) {
             var c59Active = (CurrentCase && CurrentCase.ctx && CurrentCase.ctx.activeById && CurrentCase.ctx.activeById["C59_asystole"] && CurrentCase.ctx.activeById["C59_asystole"].status === "active");
-            if (!c59Active && hasResusEffort && (epiCe >= 0.30 || antiMuscCe >= 0.35 || PrpCalciumLoad >= 0.30) && metabolicSafe && calcMap >= minPerfMap + 6) {
+            var asyReserveOk = (hemo.preloadFactor >= 0.25 && hemo.svrFactor >= 0.25 && hemo.inotropyFactor >= 0.25);
+            if (!c59Active && hasResusEffort && (epiCe >= 0.30 || antiMuscCe >= 0.35 || PrpCalciumLoad >= 0.30) && metabolicSafe && asyReserveOk) {
                 hemo.roscSec += dt;
                 if (hemo.roscSec >= 5) {
                     var asyReperf = (hemo.arrestSec >= 10 || hemo.organDebt >= 12);
@@ -1626,23 +1726,36 @@ function StepPhysiologyDrugs(dt) {
     var targetDynStV5 = (hemo.ischemiaLoad > 0.25) ? -Math.min(3.5, (hemo.ischemiaLoad - 0.25) * 1.35) : 0;
     hemo.dynStII += DtAlpha(dt, 6.0) * (targetDynStII - hemo.dynStII);
     hemo.dynStV5 += DtAlpha(dt, 6.0) * (targetDynStV5 - hemo.dynStV5);
-    CurrentState.stSegII = +(hemo.baseStII + hemo.dynStII).toFixed(2);
-    CurrentState.stSegV5 = +(hemo.baseStV5 + hemo.dynStV5).toFixed(2);
+    var stTime = (typeof CaseTimeInSec === "number" && isFinite(CaseTimeInSec)) ? CaseTimeInSec : 0;
+    var stWanderII = 0.08 * Math.sin(stTime * 0.17) + 0.03 * Math.sin(stTime * 0.43 + 1.1);
+    var stWanderV5 = 0.08 * Math.sin(stTime * 0.13 + 2.3) + 0.03 * Math.sin(stTime * 0.37 + 0.5);
+    CurrentState.stSegII = +(hemo.baseStII + hemo.dynStII + stWanderII).toFixed(2);
+    CurrentState.stSegV5 = +(hemo.baseStV5 + hemo.dynStV5 + stWanderV5).toFixed(2);
     hemo.lastWrittenStII = CurrentState.stSegII;
     hemo.lastWrittenStV5 = CurrentState.stSegV5;
 
     // 16. Dynamic SpO2 Perfusion Signal (spSignal 0..3)
     var pulseP = Math.max(0, PddAbpS - PddAbpD);
     var coRatioNow = PddCo / Math.max(0.4, PddBaseCo);
+    var spAgeCat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory() : "adult";
+    var spPat = (typeof CurrentCase !== "undefined" && CurrentCase && CurrentCase.patient) ? CurrentCase.patient : null;
+    var refSbp = (spPat && isFinite(spPat.baseAbpS) && spPat.baseAbpS > 30)
+        ? spPat.baseAbpS
+        : (spAgeCat === "neonatal" ? 65 : (spAgeCat === "pediatric" ? 88 : 115));
+    var refPulseP = (spPat && isFinite(spPat.baseAbpS) && isFinite(spPat.baseAbpD) && (spPat.baseAbpS - spPat.baseAbpD) > 10)
+        ? (spPat.baseAbpS - spPat.baseAbpD)
+        : (spAgeCat === "neonatal" ? 24 : (spAgeCat === "pediatric" ? 30 : 40));
+    var sbpRatioNow = PddAbpS / Math.max(40, refSbp);
+    var ppRatioNow = pulseP / Math.max(15, refPulseP);
     if (arrestOrNoPulse && !UserDoingCprFlag) {
         CurrentState.spSignal = 0;
     } else if (UserDoingCprFlag && arrestOrNoPulse) {
         CurrentState.spSignal = 1;
-    } else if (PddAbpS < 34 || pulseP < 7 || coRatioNow < 0.24) {
+    } else if (sbpRatioNow < 0.30 || ppRatioNow < 0.18 || coRatioNow < 0.24) {
         CurrentState.spSignal = 0;
-    } else if (PddAbpS < 56 || pulseP < 15 || coRatioNow < 0.48 || hemo.svrFactor > 2.35) {
+    } else if (sbpRatioNow < 0.49 || ppRatioNow < 0.38 || coRatioNow < 0.48 || hemo.svrFactor > 2.35) {
         CurrentState.spSignal = 1;
-    } else if (PddAbpS < 76 || coRatioNow < 0.72 || hemo.svrFactor > 1.75) {
+    } else if (sbpRatioNow < 0.66 || coRatioNow < 0.72 || hemo.svrFactor > 1.75) {
         CurrentState.spSignal = 2;
     } else {
         CurrentState.spSignal = 3;
@@ -1650,24 +1763,22 @@ function StepPhysiologyDrugs(dt) {
 
     // 17. Weight-normalized Insulin, Dextrose50, Albuterol, Succinylcholine, Steroids
     var insCe = GetDrugCe(CachedDrugIdx.Insulin);
-    var insInfNorm = GetDrugInfRate(CachedDrugIdx.Insulin) / lbm;
     var d50Ce = GetDrugCe(CachedDrugIdx.Dextrose50);
     var albCe = GetDrugCe(CachedDrugIdx.Albuterol);
     var dexCe = GetDrugCe(CachedDrugIdx.Dexamethasone);
     var succCe = GetDrugCe(CachedDrugIdx.Succinylcholine);
 
     var gluFactor = Math.max(0.25, PrpGlucose / 200);
-    PddDeltaGlucose -= (insCe * 0.65 + insInfNorm * 0.95) * gluFactor * dt;
+    PddDeltaGlucose -= (insCe * 0.65) * gluFactor * dt;
     PddDeltaGlucose += (d50Ce * 9.8 + dexCe * 0.08 + hydCe * 0.05) * dt;
-    if (insCe < 0.002 && insInfNorm === 0 && d50Ce < 0.002) {
+    if (insCe < 0.002 && d50Ce < 0.002) {
         PddDeltaGlucose *= Math.pow(0.999, dt);
     }
-    // Unclamped severe hypoglycemia down to 4 mg/dL
     var nextGlu = Math.max(4, Math.min(1200, CurrentState.glucose + PddDeltaGlucose));
     PddDeltaGlucose = nextGlu - CurrentState.glucose;
     PrpGlucose = nextGlu;
 
-    var targetPotShift = -Math.min(1.8, insCe * 5.6 + insInfNorm * 4.2 + albCe * 0.28)
+    var targetPotShift = -Math.min(1.8, insCe * 5.6 + albCe * 0.28)
         + Math.min(0.85, succCe * 0.55);
     PddDeltaPot += DtAlpha(dt, 249.5) * (targetPotShift - PddDeltaPot);
 
@@ -1699,7 +1810,8 @@ function StepPhysiologyDrugs(dt) {
     var estBloodVol = 70 * lbm;
     var rbcVol = estBloodVol * (CurrentState.hct / 100.0) - PddTebl * (CurrentState.hct / 100.0) + PddTprbc * 0.60;
     var plasmaVol = estBloodVol * (1.0 - CurrentState.hct / 100.0) + 0.25 * (PddTlr + PddTns + PddTpl) + PddTalb + PddTprbc * 0.40 - PddTebl * (1.0 - CurrentState.hct / 100.0);
-    PrpHct = Math.max(8, Math.min(65, 100.0 * rbcVol / Math.max(250, rbcVol + plasmaVol)));
+    var minBvFloor = Math.max(50, estBloodVol * 0.25);
+    PrpHct = Math.max(8, Math.min(65, 100.0 * rbcVol / Math.max(minBvFloor, rbcVol + plasmaVol)));
 
     var normalCo = Math.max(0.8, PddBaseCo || CurrentState.cardiacOutput || 5.0);
     var coDeficit = Math.max(0, (0.65 * normalCo - PddCo) / (0.65 * normalCo));
@@ -1923,6 +2035,10 @@ function InvertSeveringhausPo2(targetSat, ph, tempC) {
     return 0.5 * (lo + hi);
 }
 
+/**
+ * Advances respiratory mechanics, circle-system gas exchange, and ABG/EtCO2 state.
+ * @param {number} dt Elapsed simulation time step in seconds.
+ */
 function StepPhysiologyResp(dt) {
     if (!CurrentCase || !CurrentState) return;
     dt = (typeof dt === "number" && isFinite(dt) && dt > 0) ? dt : 1.0;
@@ -2154,9 +2270,11 @@ function StepPhysiologyResp(dt) {
                     PrpMonPip = esophBagPip; PrpMonPeep = UserPeep;
                 } else {
                     var uncappedBagPip = rawPipAt10 * (UserBagTv / (10.0 * lbm)) + UserPeep + (1.0 - airwayPatency) * 8;
-                    var bagTvScale = (uncappedBagPip > UserBagApl)
-                        ? (Math.max(2, UserBagApl - UserPeep) / Math.max(2, uncappedBagPip - UserPeep))
-                        : 1.0;
+                    var bagTvScale = (UserBagApl <= UserPeep)
+                        ? 0
+                        : ((uncappedBagPip > UserBagApl)
+                            ? (Math.max(2, UserBagApl - UserPeep) / Math.max(2, uncappedBagPip - UserPeep))
+                            : 1.0);
                     PrpAlvRr = UserBagRr;
                     PrpAlvTv = UserBagTv * fSetTv * bagTvScale * airwayPatency;
                     if (upperSupraglotticObstruct) {
@@ -2252,8 +2370,10 @@ function StepPhysiologyResp(dt) {
         }
     }
 
-    var fault = (SimState && SimState.vent) ? SimState.vent.circuitFault : null;
-    if (fault === "disconnect" && UserConnectedFlag) {
+    var faultDisc = HasCircuitFault("disconnect");
+    var faultAbsorb = HasCircuitFault("exhaustedAbsorbent");
+    var faultVapEmpty = HasCircuitFault("vaporizerEmpty");
+    if (faultDisc && UserConnectedFlag) {
         PrpAlvRr = 0; PrpAlvTv = 0; PrpMonRr = 0; PrpMonTv = 0;
         PrpMonPip = 0; PrpMonPeep = 0;
     }
@@ -2261,7 +2381,7 @@ function StepPhysiologyResp(dt) {
     // Full-stomach passive regurgitation if positive-pressure mask ventilation exceeds 20 cmH2O without Cricoid Pressure
     var isFullStomach = Boolean(CurrentState.fullStomach || CurrentCase.fullStomach);
     if (isFullStomach && !UserDoingCricoidFlag && PrpRegurgCooldown <= 0 &&
-        UserConnectedFlag && fault !== "disconnect" && UserVentPausedSec <= 0 &&
+        UserConnectedFlag && !faultDisc && UserVentPausedSec <= 0 &&
         (UserAirwayStr === "none" || UserAirwayStr === "mask" || UserAirwayStr === "lma") &&
         UserBreathModeStr === "bagControl" && PrpMonPip > 20 && PrpMonRr > 0) {
         PrpRegurgCooldown = 45;
@@ -2280,7 +2400,7 @@ function StepPhysiologyResp(dt) {
 
     var circuitToLungs = Boolean(
         UserConnectedFlag &&
-        fault !== "disconnect" &&
+        !faultDisc &&
         PrpTubeStatusStr !== "tubeAboveCords" &&
         PrpTubeStatusStr !== "tubeInEsophagus"
     );
@@ -2339,7 +2459,7 @@ function StepPhysiologyResp(dt) {
     var fgO2  = (fgf > 0.05) ? (100 * (UserO2Flow + 0.21 * UserAirFlow) / fgf) : 21.0;
     var fgN2O = (fgf > 0.05) ? (100 * UserN2OFlow / fgf) : 0.0;
 
-    var vapFlowWt = (fault === "vaporizerEmpty")
+    var vapFlowWt = faultVapEmpty
         ? 0
         : Math.min(1.0, fgf / 0.35);
     var fgDes = (UserVaporizerStr == "Desflurane")  ? UserVaporizerAmount * vapFlowWt : 0;
@@ -2351,10 +2471,10 @@ function StepPhysiologyResp(dt) {
     var vapCodeMap = { Desflurane: "DSF", Isoflurane: "ISF", Sevoflurane: "SEV", Enflurane: "ENF", Halothane: "HAL" };
     if (vapCodeMap[UserVaporizerStr]) UserVapStr = vapCodeMap[UserVaporizerStr];
 
-    var baseAnatDsp = (lbm < 20)
-        ? (1.6 * lbm)
-        : ((lbm < 45) ? (1.8 * lbm) : Math.max((CurrentCase.volAnDsp || 80), 1.8 * lbm));
-    var maskDsp = (UserAirwayStr === "mask") ? Math.min(30, 0.4 * lbm) : 0;
+    var baseAnatDsp = (lbm < 45)
+        ? (2.2 * lbm)
+        : Math.max((CurrentCase.volAnDsp || 80), 1.8 * lbm);
+    var maskDsp = (UserAirwayStr === "mask") ? Math.max(6, Math.min(30, 0.4 * lbm)) : 0;
     var deadSpace = baseAnatDsp + maskDsp;
     var vaLmin = (PrpAlvTv > deadSpace && PrpAlvRr > 0)
         ? Math.max(0, (PrpAlvTv - deadSpace) * PrpAlvRr / 1000.0)
@@ -2362,7 +2482,7 @@ function StepPhysiologyResp(dt) {
     if (PrpTubeStatusStr == "tubeInRightMainstem") { vaLmin *= 0.85; }
 
     var vCirc = 5.5;
-    var frc = Math.max(1.0, 0.036 * lbm);
+    var frc = Math.max(0.08, 0.036 * lbm);
     var hemoDead = Boolean(SimState && SimState.hemo && SimState.hemo.dead);
     var coArrestThresh = Math.min(0.3, 0.25 * Math.max(0.2, PddBaseCo || 5.0));
     var isArrest = (CurrentState.rhythm == "Asystole1" || CurrentState.rhythm == "Vfib2" || PddHr < 11 || PddCo < coArrestThresh || hemoDeadOrPea);
@@ -2370,7 +2490,7 @@ function StepPhysiologyResp(dt) {
 
     var danCe = GetDrugCe(CachedDrugIdx.Dantrolene);
     var metScale = (CurrentState.hiCo2ProdFlag && danCe < 0.35) ? 2.5 : 1.0;
-    var pedMetBoost = (lbm < 45) ? (1.0 + (45 - lbm) * 0.011) : 1.0;
+    var pedMetBoost = (lbm < 45) ? Math.min(2.0, Math.pow(70 / Math.max(2.5, lbm), 0.25)) : 1.0;
     var vo2Lmin = (0.0035 * lbm) * metScale * pedMetBoost * vo2Factor;
     var vco2MlMin = (3.1 * lbm) * metScale * pedMetBoost * vo2Factor;
 
@@ -2397,11 +2517,12 @@ function StepPhysiologyResp(dt) {
 
         var inspO2 = circuitToLungs ? gs.circO2 : 21.0;
         var vaSec = vaLmin / 60.0;
+        var effVaSec = Math.min(vaSec, (0.45 * frc) / Math.max(0.001, h));
         var apneicO2 = (circuitToLungs && !(UserVentPausedSec > 0) && vaSec == 0 && UserO2Flow >= 4.0)
             ? (vo2Lmin / 60.0) * 0.45
             : 0;
         var o2ConsumePct = isArrest ? 0 : (((vo2Lmin / 60.0) - apneicO2) * 100.0 / frc);
-        var dAlvO2 = (vaSec * (inspO2 - gs.alvO2) / frc) - o2ConsumePct;
+        var dAlvO2 = (effVaSec * (inspO2 - gs.alvO2) / frc) - o2ConsumePct;
         gs.alvO2 = Math.max(4.0, Math.min(96.0, gs.alvO2 + dAlvO2 * h));
 
         for (var k = 0; k < agentKeys.length; k++) {
@@ -2420,10 +2541,11 @@ function StepPhysiologyResp(dt) {
             var fatVal = gs.fat[ag];
 
             var ven = 0.70 * vrgVal + 0.20 * muscVal + 0.10 * fatVal;
-            var uptake = (coLmin / 60.0) * p.lambdaBG * (alv - ven);
-            var effVa = vaSec * (ag === "N2O" ? 1.0 : secondGasBoost);
-
-            var dAlv = (effVa * (inspAg - alv) - uptake) / frc;
+            var uptakeCoeff = (coLmin / 60.0) * p.lambdaBG;
+            var rawEffVa = vaSec * (ag === "N2O" ? 1.0 : secondGasBoost);
+            var totalFrac = ((rawEffVa + uptakeCoeff) / frc) * h;
+            var stepScale = (totalFrac > 0.45) ? (0.45 / totalFrac) : 1.0;
+            var dAlv = ((rawEffVa * (inspAg - alv) - uptakeCoeff * (alv - ven)) / frc) * stepScale;
             gs[aKey] = Math.max(0, Math.min(100, alv + dAlv * h));
 
             var coRatio = coLmin / 5.0;
@@ -2476,7 +2598,7 @@ function StepPhysiologyResp(dt) {
                + brainHal / GasAgents.Hal.mac;
     respState.pendingMac = isFinite(rawMac) ? (rawMac / macFactor) : 0;
 
-    if (UserConnectedFlag && fault !== "disconnect") {
+    if (UserConnectedFlag && !faultDisc) {
         PrpFiO2  = gs.circO2;
         PrpFiN2O = gs.circN2O;
         PrpFiDes = gs.circDes;
@@ -2492,16 +2614,22 @@ function StepPhysiologyResp(dt) {
 
             respState.pendingFeO2 = PrpAlvO2;
             respState.pendingFeAgt = PrpAlvDes + PrpAlvIso + PrpAlvSev + PrpAlvEnf + PrpAlvHal;
-            PrpFeN2O = PrpAlvN2O;
-            PrpFeDes = PrpAlvDes;
-            PrpFeIso = PrpAlvIso;
-            PrpFeSev = PrpAlvSev;
-            PrpFeEnf = PrpAlvEnf;
-            PrpFeHal = PrpAlvHal;
+            respState.pendingFeN2O = PrpAlvN2O;
+            respState.pendingFeDes = PrpAlvDes;
+            respState.pendingFeIso = PrpAlvIso;
+            respState.pendingFeSev = PrpAlvSev;
+            respState.pendingFeEnf = PrpAlvEnf;
+            respState.pendingFeHal = PrpAlvHal;
 
             if (!respState.agmHasValidBreath) {
                 PrpFeO2 = respState.pendingFeO2;
                 PrpFeAgt = respState.pendingFeAgt;
+                PrpFeN2O = respState.pendingFeN2O;
+                PrpFeDes = respState.pendingFeDes;
+                PrpFeIso = respState.pendingFeIso;
+                PrpFeSev = respState.pendingFeSev;
+                PrpFeEnf = respState.pendingFeEnf;
+                PrpFeHal = respState.pendingFeHal;
                 PrpMac = respState.pendingMac;
             }
         } else if (UserVentPausedSec > 0) {
@@ -2509,13 +2637,24 @@ function StepPhysiologyResp(dt) {
             respState.agmExpiredValid = false;
             PrpFeO2 = respState.agmHoldFeO2;
             PrpFeAgt = respState.agmHoldFeAgt;
-            PrpFeN2O = 0; PrpFeDes = 0; PrpFeIso = 0; PrpFeSev = 0; PrpFeEnf = 0; PrpFeHal = 0;
+            PrpFeN2O = respState.agmHoldFeN2O || 0;
+            PrpFeDes = respState.agmHoldFeDes || 0;
+            PrpFeIso = respState.agmHoldFeIso || 0;
+            PrpFeSev = respState.agmHoldFeSev || 0;
+            PrpFeEnf = respState.agmHoldFeEnf || 0;
+            PrpFeHal = respState.agmHoldFeHal || 0;
         } else {
             respState.agmNoBreathSec += dt;
             if (respState.agmHasValidBreath && respState.agmNoBreathSec < apneaLimitSec) {
                 respState.agmExpiredValid = true;
                 PrpFeO2 = respState.agmHoldFeO2;
                 PrpFeAgt = respState.agmHoldFeAgt;
+                PrpFeN2O = respState.agmHoldFeN2O || 0;
+                PrpFeDes = respState.agmHoldFeDes || 0;
+                PrpFeIso = respState.agmHoldFeIso || 0;
+                PrpFeSev = respState.agmHoldFeSev || 0;
+                PrpFeEnf = respState.agmHoldFeEnf || 0;
+                PrpFeHal = respState.agmHoldFeHal || 0;
             } else {
                 respState.agmExpiredValid = false;
                 respState.agmHasValidBreath = false;
@@ -2531,8 +2670,14 @@ function StepPhysiologyResp(dt) {
                 PrpMonPeep = effPeep;
                 PrpFeO2 = respState.agmHoldFeO2;
                 PrpFeAgt = respState.agmHoldFeAgt;
+                PrpFeN2O = respState.agmHoldFeN2O || 0;
+                PrpFeDes = respState.agmHoldFeDes || 0;
+                PrpFeIso = respState.agmHoldFeIso || 0;
+                PrpFeSev = respState.agmHoldFeSev || 0;
+                PrpFeEnf = respState.agmHoldFeEnf || 0;
+                PrpFeHal = respState.agmHoldFeHal || 0;
+                PrpMac = respState.pendingMac;
             }
-            PrpFeN2O = 0; PrpFeDes = 0; PrpFeIso = 0; PrpFeSev = 0; PrpFeEnf = 0; PrpFeHal = 0;
         }
     } else {
         respState.agmHasValidBreath = false;
@@ -2540,6 +2685,12 @@ function StepPhysiologyResp(dt) {
         respState.agmExpiredValid = false;
         respState.pendingFeO2 = 21;
         respState.pendingFeAgt = 0;
+        respState.pendingFeN2O = 0;
+        respState.pendingFeDes = 0;
+        respState.pendingFeIso = 0;
+        respState.pendingFeSev = 0;
+        respState.pendingFeEnf = 0;
+        respState.pendingFeHal = 0;
         respState.pendingEtCO2 = 0;
         PrpFiO2  = 21; PrpFeO2  = 21;
         PrpFiN2O = 0;  PrpFeN2O = 0;
@@ -2610,14 +2761,14 @@ function StepPhysiologyResp(dt) {
             PrpEtCO2 = respState.pendingEtCO2;
             respState.agmHoldEtCO2 = PrpEtCO2;
         }
-    } else if (UserConnectedFlag && fault !== "disconnect" && UserVentPausedSec <= 0 && respState.agmHasValidBreath && respState.agmNoBreathSec < apneaLimitSec) {
+    } else if (UserConnectedFlag && !faultDisc && UserVentPausedSec <= 0 && respState.agmHasValidBreath && respState.agmNoBreathSec < apneaLimitSec) {
         PrpEtCO2 = respState.agmHoldEtCO2;
     } else {
         respState.pendingEtCO2 = 0;
         PrpEtCO2 = 0;
     }
 
-    if (fault === "exhaustedAbsorbent" && circuitToLungs && !isArrest) {
+    if (faultAbsorb && circuitToLungs && !isArrest) {
         PrpArtPco2 = Math.min(95.0, PrpArtPco2 + 0.14 * gasSpeed * dt);
     }
 
@@ -2629,8 +2780,10 @@ function StepPhysiologyResp(dt) {
         : 0;
     var pco2Shift = (PrpArtPco2 > 40) ? (0.05 * (PrpArtPco2 - 40.0)) : (-0.1 * (40.0 - PrpArtPco2));
     PrpArtBicarb = Math.max(5.0, CurrentState.baseBicarb + PddAddedBicarb - lactateAcidLoad - nsAcidLoad + plBuffer + pco2Shift);
-    PrpArtPh = 6.1 + Math.log(PrpArtBicarb / (0.03 * PrpArtPco2)) / 2.303;
-    PrpBaseExcess = (PrpArtBicarb - 24.4) + 14.8 * (PrpArtPh - 7.40);
+    var safePco2 = Math.max(1.0, isFinite(PrpArtPco2) ? PrpArtPco2 : 40.0);
+    var safeHco3 = Math.max(1.0, isFinite(PrpArtBicarb) ? PrpArtBicarb : 24.0);
+    PrpArtPh = 6.1 + Math.log(safeHco3 / (0.03 * safePco2)) / 2.303;
+    PrpBaseExcess = (safeHco3 - 24.4) + 14.8 * (PrpArtPh - 7.40);
 
     // 4. Shunt-Coupled PaO2 + Severinghaus SpO2
     var pao2Alv = Math.max(20, (PrpAlvO2 / 100.0) * 713.0);
@@ -2684,7 +2837,7 @@ function StepPhysiologyResp(dt) {
 
     PrpPotassium = Math.max(1.5, CurrentState.basePot + 0.03 * (PrpArtPco2 - 40.0) + PddDeltaPot);
 
-    if (UserConnectedFlag && fault !== "disconnect" && UserVentPausedSec <= 0 &&
+    if (UserConnectedFlag && !faultDisc && UserVentPausedSec <= 0 &&
         respState.agmHasValidBreath && respState.agmNoBreathSec < apneaLimitSec) {
         PrpMonRr = respState.latchedMonRr !== undefined ? respState.latchedMonRr : PrpMonRr;
         PrpMonTv = respState.latchedMonTv !== undefined ? respState.latchedMonTv : PrpMonTv;
@@ -2730,7 +2883,7 @@ function StepPhysiologyResp(dt) {
         lp.bronchospasmFactor = Math.max(0, Math.min(2.0, bronchospasmAmt));
         var fixedObsAmt = Math.max(0, PrpLaryngospasm * 1.2 + (1.0 - upperPatency) * 1.15 + (upperSupraglotticObstruct ? 0.55 : 0));
         lp.fixedObstructionFactor = Math.max(0, Math.min(1.5, fixedObsAmt));
-        lp.disconnected = Boolean(!UserConnectedFlag || fault === "disconnect");
+        lp.disconnected = Boolean(!UserConnectedFlag || faultDisc);
         lp.paused = Boolean(UserVentPausedSec > 0);
         lp.mode = UserBreathModeStr;
         lp.subMode = UserVentSubMode || "VC-CMV";
@@ -2782,11 +2935,23 @@ function LatchBreathAgm() {
     PrpEtCO2 = r.pendingEtCO2 || 0;
     PrpFeO2 = r.pendingFeO2 || 21;
     PrpFeAgt = r.pendingFeAgt || 0;
+    PrpFeN2O = r.pendingFeN2O || 0;
+    PrpFeDes = r.pendingFeDes || 0;
+    PrpFeIso = r.pendingFeIso || 0;
+    PrpFeSev = r.pendingFeSev || 0;
+    PrpFeEnf = r.pendingFeEnf || 0;
+    PrpFeHal = r.pendingFeHal || 0;
     PrpMac = r.pendingMac || 0;
 
     r.agmHoldEtCO2 = PrpEtCO2;
     r.agmHoldFeO2 = PrpFeO2;
     r.agmHoldFeAgt = PrpFeAgt;
+    r.agmHoldFeN2O = PrpFeN2O;
+    r.agmHoldFeDes = PrpFeDes;
+    r.agmHoldFeIso = PrpFeIso;
+    r.agmHoldFeSev = PrpFeSev;
+    r.agmHoldFeEnf = PrpFeEnf;
+    r.agmHoldFeHal = PrpFeHal;
     LatchBreathSpiro();
 }
 
