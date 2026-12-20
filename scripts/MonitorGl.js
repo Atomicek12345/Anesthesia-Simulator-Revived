@@ -31,11 +31,15 @@ var MonitorGl = (function () {
         "uniform float u_pxScale;" +
         "uniform float u_halfWidthPx;" +
         "uniform vec4 u_color;" +
+        "uniform vec2 u_gapA;" +
+        "uniform vec2 u_gapB;" +
         "varying vec2 v_pos;" +
         "varying vec2 v_p0;" +
         "varying vec2 v_p1;" +
         "void main() {" +
-        "    vec2 pa = v_pos - v_p0;" +
+        "    if ((u_gapA.y > u_gapA.x && v_pos.x >= u_gapA.x && v_pos.x < u_gapA.y) ||" +
+        "        (u_gapB.y > u_gapB.x && v_pos.x >= u_gapB.x && v_pos.x < u_gapB.y)) discard;" +
+        "    vec2 pa = v_pos - v_p0;" + +
         "    vec2 ba = v_p1 - v_p0;" +
         "    float d2 = dot(ba, ba);" +
         "    float h = d2 > 0.00001 ? clamp(dot(pa, ba) / d2, 0.0, 1.0) : 0.0;" +
@@ -85,6 +89,8 @@ var MonitorGl = (function () {
         uLinePxScale: null,
         uLineHalfW: null,
         uLineColor: null,
+        uLineGapA: null,
+        uLineGapB: null,
         aLinePos: -1,
         aLineP0: -1,
         aLineP1: -1,
@@ -108,7 +114,11 @@ var MonitorGl = (function () {
         lastSt: null,
         lastPawBaseY: 67,
         lastPawPxPerCm: 1.5,
-        lastPawTopVal: 20
+        lastPawTopVal: 20,
+        gapAx0: 0,
+        gapAx1: 0,
+        gapBx0: 0,
+        gapBx1: 0
     };
 
     /**
@@ -333,6 +343,8 @@ var MonitorGl = (function () {
         state.uLinePxScale = gl.getUniformLocation(lineProg, "u_pxScale");
         state.uLineHalfW = gl.getUniformLocation(lineProg, "u_halfWidthPx");
         state.uLineColor = gl.getUniformLocation(lineProg, "u_color");
+        state.uLineGapA = gl.getUniformLocation(lineProg, "u_gapA");
+        state.uLineGapB = gl.getUniformLocation(lineProg, "u_gapB");
         state.aLinePos = gl.getAttribLocation(lineProg, "a_pos");
         state.aLineP0 = gl.getAttribLocation(lineProg, "a_p0");
         state.aLineP1 = gl.getAttribLocation(lineProg, "a_p1");
@@ -719,17 +731,50 @@ var MonitorGl = (function () {
     }
 
     /**
-     * Renders filled area quads for positive CO2 or Paw spans and a matching SDF baseline.
-     * Breaks automatically across negative spontaneous Paw dips so dips stay hollow.
+     * Computes sweep-erase gap intervals in logical X without allocating objects.
      * @param {Float32Array} bufX Logical X buffer.
-     * @param {Float32Array} bufY Logical Y buffer.
      * @param {Uint8Array} validBuf Validity mask.
-     * @param {number} count Number of ring slots.
-     * @param {number} yOffset Vertical lane offset in logical units.
-     * @param {number} baselineY Logical baseline Y within the lane.
-     * @param {Array<number>} fillRgba Fill RGBA tuple.
-     * @param {Array<number>} strokeRgba Stroke RGBA tuple.
-     * @param {number} halfWidthPx Capsule half-width in physical pixels.
+     * @param {number} count Ring buffer length.
+     * @param {number} writeIdx Most recently written ring index.
+     */
+    function ComputeSweepGap(bufX, validBuf, count, writeIdx) {
+        state.gapAx0 = 0;
+        state.gapAx1 = 0;
+        state.gapBx0 = 0;
+        state.gapBx1 = 0;
+        if (!bufX || !validBuf || count <= 1 || writeIdx < 0 || writeIdx >= count || !validBuf[writeIdx]) {
+            return;
+        }
+        const x0 = bufX[writeIdx];
+        const scanMax = Math.min(16, count - 1);
+        let nextValid = -1;
+        for (let step = 1; step <= scanMax; step++) {
+            let idx = writeIdx + step;
+            if (idx >= count) idx -= count;
+            if (validBuf[idx]) {
+                nextValid = idx;
+                break;
+            }
+        }
+        if (nextValid < 0) {
+            state.gapAx0 = x0;
+            state.gapAx1 = LOGICAL_W + 10;
+            return;
+        }
+        if (nextValid > writeIdx) {
+            state.gapAx0 = x0;
+            state.gapAx1 = bufX[nextValid];
+            return;
+        }
+        state.gapAx0 = x0;
+        state.gapAx1 = LOGICAL_W + 10;
+        state.gapBx0 = -10;
+        state.gapBx1 = bufX[nextValid];
+    }
+
+    /**
+     * Renders filled CO2/Paw spans and matching square-cut SDF baseline and top stroke.
+     * Breaks across negative spontaneous Paw dips and aligns ends with valid X samples.
      */
     function DrawFilledSdfTrace(bufX, bufY, validBuf, count, yOffset, baselineY, fillRgba, strokeRgba, halfWidthPx) {
         var fOut = state.fillData;
@@ -793,13 +838,17 @@ var MonitorGl = (function () {
                 continue;
             }
             var bs = bp;
-            while (bp < count - 1 && validBuf[bp] && bufY[bp] < baselineY - 0.15 && bufX[bp + 1] >= bufX[bp]) bp++;
             var be = bp;
+            while (bp < count && validBuf[bp] && bufY[bp] < baselineY - 0.15) {
+                if (bp > bs && bufX[bp] < bufX[be]) break;
+                be = bp;
+                bp++;
+            }
             if (be > bs && bufX[be] > bufX[bs]) {
                 lIdx = PushLineSeg(lOut, lIdx, bufX[bs], baseAbs, bufX[be], baseAbs, pad);
                 if (lIdx > maxL) break;
             }
-            bp++;
+            if (bp === be) bp++;
         }
         if (lIdx > 0) {
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, lOut.subarray(0, lIdx));
@@ -818,9 +867,6 @@ var MonitorGl = (function () {
     /**
      * Draws lane dividers, scissored gridlines, and all 6 waveform traces for the current state.
      * @param {object} st Active synth state with sub-pixel ring buffers.
-     * @param {number} pawBaseY Logical Paw zero baseline Y inside the Resp lane.
-     * @param {number} pawPxPerCm Current Paw vertical scale in logical px per cmH2O.
-     * @param {number} pawTopVal Top Paw scale division label in cmH2O.
      * @return {boolean} True if rendered via WebGL, false to trigger Canvas2D fallback.
      */
     function RenderFrame(st, pawBaseY, pawPxPerCm, pawTopVal) {
@@ -875,7 +921,7 @@ var MonitorGl = (function () {
             gl.disableVertexAttribArray(state.aFlatPos);
         }
 
-        const halfW = Math.max(0.68, 0.56 * state.pxScale);
+        const halfW = Math.max(0.52, Math.min(1.05, 0.36 + 0.18 * state.pxScale));
 
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(0, 0, waveClipW, state.physH);
@@ -883,6 +929,9 @@ var MonitorGl = (function () {
         gl.useProgram(state.lineProg);
         gl.uniform2f(state.uLineRes, FULL_W, LOGICAL_H);
         gl.uniform1f(state.uLinePxScale, state.pxScale);
+        ComputeSweepGap(st.hrBufX, st.hrBufValid, st.hrRingLen, st.hrWriteIdx);
+        gl.uniform2f(state.uLineGapA, state.gapAx0, state.gapAx1);
+        gl.uniform2f(state.uLineGapB, state.gapBx0, state.gapBx1);
         gl.bindBuffer(gl.ARRAY_BUFFER, state.lineBuf);
         gl.enableVertexAttribArray(state.aLinePos);
         gl.enableVertexAttribArray(state.aLineP0);
@@ -907,6 +956,11 @@ var MonitorGl = (function () {
         gl.disableVertexAttribArray(state.aLinePos);
         gl.disableVertexAttribArray(state.aLineP0);
         gl.disableVertexAttribArray(state.aLineP1);
+
+        ComputeSweepGap(st.respBufX, st.respBufValid, st.respRingLen, st.respWriteIdx);
+        gl.useProgram(state.lineProg);
+        gl.uniform2f(state.uLineGapA, state.gapAx0, state.gapAx1);
+        gl.uniform2f(state.uLineGapB, state.gapBx0, state.gapBx1);
 
         DrawFilledSdfTrace(st.respBufX, st.respBufCo2, st.respBufValid, st.respRingLen, 0, spec.co2Base, state.colors.co2Fill, state.colors.co2Stroke, halfW);
         DrawFilledSdfTrace(st.respBufX, st.respBufPaw, st.respBufValid, st.respRingLen, HEMO_H, pawBaseY, state.colors.pawFill, state.colors.pawStroke, halfW);
