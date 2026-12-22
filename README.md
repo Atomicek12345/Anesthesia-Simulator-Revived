@@ -4,7 +4,7 @@
 
 An advanced anesthesia simulor with a 3-compartment PK/PD engine, dynamic real time modeled waveforms + vitals and many more features.
 
-<img width="1919" height="1079" alt="v5" src="https://github.com/user-attachments/assets/f743d245-a1fc-471c-ba38-8a29074e15f5" />
+<img width="1919" height="1079" alt="image" src="https://github.com/user-attachments/assets/6b915072-8b19-48bf-9472-017aea61bff1" />
 
 # Installation
 
