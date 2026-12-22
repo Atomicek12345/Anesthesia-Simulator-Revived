@@ -98,6 +98,117 @@ function GetPedsScale() {
     return 1;
 }
 
+/**
+ * Returns true only for neonatal or pediatric cases based on category or lean body mass.
+ * @return {boolean} Whether the active patient is neonatal or pediatric.
+ */
+function IsPedsOrNeoPatient() {
+    if (typeof CurrentCase === "undefined" || !CurrentCase) return false;
+    var cat = CurrentCase.patientCategory || "";
+    if (cat === "neonatal" || cat === "pediatric") return true;
+    var lbm = Number(CurrentCase.leanBodyMass);
+    return Number.isFinite(lbm) && lbm > 0 && lbm < 12;
+}
+
+/**
+ * Formats a weight-calculated dose value safely with bounded decimals.
+ * @param {number} val Calculated dose value.
+ * @param {number} dec Number of decimal places.
+ * @return {string} Formatted numeric string.
+ */
+function FormatPedsDoseNum(val, dec) {
+    if (!Number.isFinite(val)) return "0";
+    var d = (typeof dec === "number" && dec >= 0) ? dec : 1;
+    var num = Math.max(0, val);
+    return num.toFixed(d);
+}
+
+/**
+ * Builds a weight-scaled neonatal or pediatric crisis dose card element.
+ * @return {HTMLElement|null} Dose card node, or null for adult/elderly patients.
+ */
+function BuildPedsDoseCardElement() {
+    if (!IsPedsOrNeoPatient()) return null;
+    var rawLbm = Number(CurrentCase && CurrentCase.leanBodyMass);
+    var lbm = (Number.isFinite(rawLbm) && rawLbm > 0) ? rawLbm : 10;
+    var isNeo = (CurrentCase.patientCategory === "neonatal" || lbm < 12);
+    var catLabel = isNeo ? "Neonatal" : "Pediatric";
+
+    var rows = [
+        { name: "Epinephrine (arrest)", iso: "Epinephrine", rule: "0.01 mg/kg IV (max 1 mg)", dose: FormatPedsDoseNum(Math.min(1, lbm * 0.01), 2) + " mg" },
+        { name: "Atropine", iso: "Atropine", rule: "0.02 mg/kg IV (max 0.5 mg)", dose: FormatPedsDoseNum(Math.min(0.5, lbm * 0.02), 2) + " mg" },
+        { name: "Succinylcholine", iso: "Succinylcholine", rule: "1 to 2 mg/kg IV (max 150 mg)", dose: FormatPedsDoseNum(Math.min(150, lbm * 1), 1) + " to " + FormatPedsDoseNum(Math.min(150, lbm * 2), 1) + " mg" },
+        { name: "Rocuronium", iso: "Rocuronium", rule: "0.6 mg/kg IV (max 100 mg)", dose: FormatPedsDoseNum(Math.min(100, lbm * 0.6), 1) + " mg" },
+        { name: "Dantrolene", iso: "Dantrolene", rule: "2.5 mg/kg IV (max 300 mg)", dose: FormatPedsDoseNum(Math.min(300, lbm * 2.5), 0) + " mg" },
+        { name: "Amiodarone (arrest)", iso: "Amiodarone", rule: "5 mg/kg IV (max 300 mg)", dose: FormatPedsDoseNum(Math.min(300, lbm * 5), 0) + " mg" },
+        { name: "Calcium Chloride", iso: "Calcium", rule: "20 mg/kg IV (max 1000 mg)", dose: FormatPedsDoseNum(Math.min(1000, lbm * 20), 0) + " mg" },
+        { name: "Sodium Bicarb", iso: "SodiumBicarb", rule: "1 mEq/kg IV (max 50 mEq)", dose: FormatPedsDoseNum(Math.min(50, lbm * 1), 1) + " mEq" },
+        { name: "Dextrose (D50 eq.)", iso: "Dextrose50", rule: "0.5 g/kg IV (max 25 g)", dose: FormatPedsDoseNum(Math.min(25, lbm * 0.5), 1) + " g" },
+        { name: "Naloxone", iso: "Naloxone", rule: "0.01 mg/kg IV (max 0.4 mg)", dose: FormatPedsDoseNum(Math.min(0.4, lbm * 0.01), 2) + " mg" },
+        { name: "Sugammadex", iso: "Sugammadex", rule: "2 to 4 mg/kg IV (max 200 mg)", dose: FormatPedsDoseNum(Math.min(200, lbm * 2), 0) + " to " + FormatPedsDoseNum(Math.min(200, lbm * 4), 0) + " mg" },
+        { name: "Crystalloid Bolus", iso: "", rule: "20 mL/kg IV (max 1000 mL)", dose: FormatPedsDoseNum(Math.min(1000, lbm * 20), 0) + " mL" },
+        { name: "Defib (1st / 2nd+)", iso: "", rule: "2 / 4 J/kg (max 200 J)", dose: Math.min(200, Math.max(1, Math.round(lbm * 2))) + " / " + Math.min(200, Math.max(1, Math.round(lbm * 4))) + " J" }
+    ];
+
+    var tbody = uiEl("tbody");
+    for (var i = 0; i < rows.length; i++) {
+        var r = rows[i];
+        var nameCell = uiEl("td");
+        if (r.iso && typeof ApplyIsoSwatchVisual === "function") {
+            var sw = uiEl("span", { cls: "peds-dose-swatch" });
+            ApplyIsoSwatchVisual(sw, r.iso);
+            nameCell.appendChild(sw);
+        }
+        nameCell.appendChild(document.createTextNode(r.name));
+        tbody.appendChild(uiEl("tr", null, [
+            nameCell,
+            uiEl("td", { text: r.rule }),
+            uiEl("td", { text: r.dose })
+        ]));
+    }
+
+    return uiEl("div", { cls: "peds-dose-card" }, [
+        uiEl("div", { cls: "peds-dose-hdr" }, [
+            uiEl("span", { text: catLabel + " Weight-Based Emergency Dose Card" }),
+            uiEl("span", { text: FormatPedsDoseNum(lbm, 1) + " kg LBM" })
+        ]),
+        uiEl("div", { cls: "peds-dose-scroll desktopScroll" }, [
+            uiEl("table", { cls: "peds-dose-table" }, [
+                uiEl("thead", null, [
+                    uiEl("tr", null, [
+                        uiEl("th", { text: "Agent" }),
+                        uiEl("th", { text: "Rule" }),
+                        uiEl("th", { text: "Dose" })
+                    ])
+                ]),
+                tbody
+            ])
+        ]),
+        uiEl("p", { cls: "peds-dose-note", text: "For education only. Verify all doses against local PALS/NRP protocols before clinical use." })
+    ]);
+}
+
+/**
+ * Toggles the neonatal/pediatric emergency dose card inside Drugs and Crisis panels.
+ * @param {string} slotId Target container element id.
+ * @param {string} btnId Toggle button element id.
+ */
+function TogglePedsDosePanel(slotId, btnId) {
+    if (!SimState || !SimState.ui || !IsPedsOrNeoPatient()) return;
+    SimState.ui.pedsDoseOpen = !SimState.ui.pedsDoseOpen;
+    var open = Boolean(SimState.ui.pedsDoseOpen);
+    var slot = $(slotId);
+    if (slot) {
+        slot.innerHTML = "";
+        if (open) {
+            var card = BuildPedsDoseCardElement();
+            if (card) slot.appendChild(card);
+        }
+    }
+    var btn = $(btnId);
+    if (btn) btn.textContent = open ? "Hide Dose" : "Peds Dose";
+}
+
 // 2. WORKSPACE TAB & OVERLAY ROUTER
 
 function SyncWorkflowTabStyles() {
@@ -130,6 +241,9 @@ function SwitchWorkspaceTab(tabName, subTab) {
     }
     if (valid === "or" && $("orTabBadge")) {
         $("orTabBadge").style.display = "none";
+        if ($("orTabBadge").classList && $("orTabBadge").classList.remove) {
+            $("orTabBadge").classList.remove("is-urgent");
+        }
     }
     SyncWorkflowTabStyles();
 
@@ -185,6 +299,9 @@ function OpenOverlay(name) {
     if (name === "resus" || name === "help" || name === "newcase" || name === "debrief" || name === "druginfo" || name === "alarms") {
         if (!UserCaseRunning && name !== "logbook") return;
     }
+    if (name === "debug") {
+        if (!SimState || !SimState.debug || !SimState.debug.unlocked) return;
+    }
 
     layer.innerHTML = "";
     layer.style.display = "flex";
@@ -207,6 +324,8 @@ function OpenOverlay(name) {
         RenderDrugInfoOverlay(layer);
     } else if (name === "alarms") {
         RenderAlarmsOverlay(layer);
+    } else if (name === "debug") {
+        if (typeof RenderDebugOverlay === "function") RenderDebugOverlay(layer);
     }
 }
 
@@ -1145,6 +1264,15 @@ function RenderVentControls() {
                 clearedVapEmpty = true;
                 msgs.push("refilled and reseated vaporizer");
                 CaseLogStr2 += MakeTimeStr() + "  Checked circuit: refilled and reseated vaporizer.\n";
+            } else if (fn === "sampleLineOccluded") {
+                msgs.push("cleared occluded gas sample line");
+                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: cleared occluded gas sample line.\n";
+            } else if (fn === "waterTrapFull") {
+                msgs.push("emptied gas analyzer water trap");
+                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: emptied gas analyzer water trap.\n";
+            } else if (fn === "o2SupplyLow") {
+                msgs.push("verified pipeline O2 supply");
+                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: verified pipeline O2 supply.\n";
             } else if (fn) {
                 msgs.push("corrected " + fn);
                 CaseLogStr2 += MakeTimeStr() + "  Checked circuit: corrected " + fn + ".\n";
@@ -1282,7 +1410,7 @@ function ApplyIsoSwatchVisual(el, nameStr) {
         : ((typeof GetDrugIsoStyle === "function") ? GetDrugIsoStyle(nameStr) : { color: "#F8FAFC", label: "Medication", stripe: false });
 
     if (IsDefaultIsoStyle(info)) {
-        el.style.backgroundColor = "#475569";
+        el.style.backgroundColor = "var(--border-hdr-btn-muted)";
         el.style.backgroundImage = "none";
         return info;
     }
@@ -1473,9 +1601,17 @@ function ShowDrugsAndIvsTab() {
                 }
             },
             blur: function () {
-                setTimeout(function () {
-                    if ($("divDrugSearchDropdown")) HideDrugSearchDropdown();
-                }, 140);
+                if (typeof SimState !== "undefined" && SimState && SimState.ui) {
+                    if (SimState.ui.drugSearchBlurTimer != null) clearTimeout(SimState.ui.drugSearchBlurTimer);
+                    SimState.ui.drugSearchBlurTimer = setTimeout(function () {
+                        if (SimState && SimState.ui) SimState.ui.drugSearchBlurTimer = null;
+                        if ($("divDrugSearchDropdown")) HideDrugSearchDropdown();
+                    }, 140);
+                } else {
+                    setTimeout(function () {
+                        if ($("divDrugSearchDropdown")) HideDrugSearchDropdown();
+                    }, 140);
+                }
             }
         }
     });
@@ -1520,10 +1656,20 @@ function ShowDrugsAndIvsTab() {
     var pConf = uiEl("p", { id: "pDrugConfirmation", text: "Administered!" });
     pConf.hide();
 
+    var isPedsDrugs = IsPedsOrNeoPatient();
+    var pedsBtnDrugs = isPedsDrugs
+        ? uiBtn("btnPedsDoseDrugs", (SimState && SimState.ui && SimState.ui.pedsDoseOpen) ? "Hide Dose" : "Peds Dose", true, function () {
+            TogglePedsDosePanel("pedsDoseSlotDrugs", "btnPedsDoseDrugs");
+        }, "peds-dose-btn")
+        : null;
+    var hdrRightDrugs = uiEl("div", { style: { display: "flex", alignItems: "center", gap: "8px" } });
+    if (pedsBtnDrugs) hdrRightDrugs.appendChild(pedsBtnDrugs);
+    hdrRightDrugs.appendChild(pConf);
+
     var drugsTopCard = uiEl("div", { id: "divDrugs1", cls: "ws-card drugs-top-card" }, [
         uiEl("div", { cls: "aw-col-hdr" }, [
             uiEl("span", { cls: "ws-card-title", text: "Medication Orders", style: { marginBottom: "0" } }),
-            pConf
+            hdrRightDrugs
         ]),
         uiEl("div", { cls: "drug-search-row" }, [
             txtSearch,
@@ -1539,9 +1685,33 @@ function ShowDrugsAndIvsTab() {
         ])
     ]);
 
+    var ceOpen = Boolean(SimState && SimState.drugs && SimState.drugs.ceStripOpen);
+    var spanInfTitle = uiEl("span", {
+        id: "spanInfusionsCardTitle",
+        cls: "ws-card-title",
+        text: ceOpen ? "PK Ce/Cp" : "Active Infusions",
+        style: { marginBottom: "0" }
+    });
+    var btnToggleCe = uiBtn("btnToggleCeStrip", ceOpen ? "Infusions" : "PK Ce/Cp", true, function () {
+        if (!SimState || !SimState.drugs) return;
+        SimState.drugs.ceStripOpen = !SimState.drugs.ceStripOpen;
+        var openNow = SimState.drugs.ceStripOpen;
+        btnToggleCe.textContent = openNow ? "Infusions" : "PK Ce/Cp";
+        var hdrEl = $("spanInfusionsCardTitle");
+        if (hdrEl) hdrEl.textContent = openNow ? "PK Ce/Cp" : "Active Infusions";
+        var scrollerEl = $("drugInfusionsScroller");
+        if (scrollerEl) scrollerEl.style.display = openNow ? "none" : "block";
+        var panel = $("divCeCpPanel");
+        if (panel) panel.style.display = openNow ? "block" : "none";
+        if (openNow) RefreshCeCpStrip();
+    }, "pk-toggle-btn");
     var infusionsStrip = uiEl("div", { cls: "ws-card infusions-strip" }, [
-        uiEl("span", { cls: "ws-card-title", text: "Active Infusions", style: { marginBottom: "0" } }),
-        uiEl("div", { id: "drugInfusionsScroller", cls: "desktopScroll" })
+        uiEl("div", { cls: "infusions-hdr-row" }, [
+            spanInfTitle,
+            btnToggleCe
+        ]),
+        uiEl("div", { id: "drugInfusionsScroller", cls: "desktopScroll", style: { display: ceOpen ? "none" : "block" } }),
+        uiEl("div", { id: "divCeCpPanel", cls: "pk-ce-panel desktopScroll", style: { display: ceOpen ? "block" : "none" } })
     ]);
 
     var peds = GetPedsScale();
@@ -1658,12 +1828,20 @@ function ShowDrugsAndIvsTab() {
         ioTable
     ]);
 
+    var pedsSlotDrugs = uiEl("div", { id: "pedsDoseSlotDrugs" });
+    if (isPedsDrugs && SimState && SimState.ui && SimState.ui.pedsDoseOpen) {
+        var pedsCardDrugs = BuildPedsDoseCardElement();
+        if (pedsCardDrugs) pedsSlotDrugs.appendChild(pedsCardDrugs);
+    }
+
     root.appendChild(drugsTopCard);
+    root.appendChild(pedsSlotDrugs);
     root.appendChild(infusionsStrip);
     root.appendChild(uiEl("div", { cls: "fluids-split" }, [fluidsLeft, fluidsRight]));
 
     if (IvAdmin.Iv[0].fluidStr === "None") { pR1.hide(); pB1.hide(); pF2.hide(); pR2.hide(); pB2.hide(); btnConfIv.hide(); }
     else if (IvAdmin.Iv[1].fluidStr === "None") { pR2.hide(); pB2.hide(); }
+    if (ceOpen) RefreshCeCpStrip();
 
     if (savedSearch !== "") FilterDrugList(savedSearch, true);
 
@@ -2055,7 +2233,11 @@ function RenderChartExamTemp(body) {
         { v: "trend", t: "Trendelenburg" },
         { v: "reverseTrend", t: "Reverse Trendelenburg" },
         { v: "sitting", t: "Sitting" },
-        { v: "leftUterine", t: "Left Uterine Displacement" }
+        { v: "leftUterine", t: "Left Uterine Displacement" },
+        { v: "lithotomy", t: "Lithotomy" },
+        { v: "prone", t: "Prone" },
+        { v: "lateral", t: "Lateral" },
+        { v: "beachChair", t: "Beach Chair" }
     ];
     var selPos = uiSelect("selPosition", posMap, UserPositionStr, function () {
         UserPositionStr = $("selPosition").value;
@@ -2096,45 +2278,379 @@ function RenderChartExamTemp(body) {
     }
 }
 
+/**
+ * Returns age-aware reference ranges for point-of-care OR lab values.
+ * @return {object} Map of metric key to lo, hi, critLo, critHi, and label strings.
+ */
+function GetPocRefRanges() {
+    var cat = (typeof CurrentCase !== "undefined" && CurrentCase && CurrentCase.patientCategory) ? CurrentCase.patientCategory : "adult";
+    var isNeo = (cat === "neonatal");
+    var isPeds = (cat === "pediatric");
+    return {
+        ph:      { lbl: "pH",      lo: 7.35, hi: 7.45, critLo: 7.20, critHi: 7.60, ref: "7.35-7.45", dec: 2, unit: "" },
+        pco2:    { lbl: "PaCO2",   lo: 35,   hi: 45,   critLo: 22,   critHi: 65,   ref: "35-45",     dec: 0, unit: " mmHg" },
+        po2:     { lbl: "PaO2",    lo: 80,   hi: 100,  critLo: 55,   critHi: 999,  ref: "80-100",    dec: 0, unit: " mmHg" },
+        hco3:    { lbl: "HCO3-",   lo: 22,   hi: 26,   critLo: 15,   critHi: 36,   ref: "22-26",     dec: 1, unit: " mEq/L" },
+        be:      { lbl: "BE",      lo: -2,   hi: 2,    critLo: -8,   critHi: 8,    ref: "-2 to +2",  dec: 1, unit: " mEq/L" },
+        lactate: { lbl: "Lactate", lo: 0.5,  hi: 2.0,  critLo: -1,   critHi: 4.0,  ref: "0.5-2.0",   dec: 1, unit: " mmol/L" },
+        hct:     isNeo
+            ? { lbl: "Hct", lo: 42, hi: 60, critLo: 30, critHi: 70, ref: "42-60", dec: 0, unit: "%" }
+            : (isPeds
+                ? { lbl: "Hct", lo: 33, hi: 43, critLo: 21, critHi: 55, ref: "33-43", dec: 0, unit: "%" }
+                : { lbl: "Hct", lo: 36, hi: 50, critLo: 21, critHi: 58, ref: "36-50", dec: 0, unit: "%" }),
+        na:      { lbl: "Na+",     lo: 135,  hi: 145,  critLo: 120,  critHi: 160,  ref: "135-145",   dec: 0, unit: " mEq/L" },
+        k:       { lbl: "K+",      lo: 3.5,  hi: 5.1,  critLo: 2.8,  critHi: 6.0,  ref: "3.5-5.1",   dec: 1, unit: " mEq/L" },
+        ica:     { lbl: "iCa2+",   lo: 1.12, hi: 1.32, critLo: 0.85, critHi: 1.55, ref: "1.12-1.32", dec: 2, unit: " mmol/L" },
+        glucose: isNeo
+            ? { lbl: "Glucose", lo: 45, hi: 110, critLo: 35, critHi: 220, ref: "45-110", dec: 0, unit: " mg/dL" }
+            : { lbl: "Glucose", lo: 70, hi: 140, critLo: 50, critHi: 250, ref: "70-140", dec: 0, unit: " mg/dL" },
+        act:     { lbl: "ACT",     lo: 95,   hi: 140,  critLo: 60,   critHi: 500,  ref: "95-140",    dec: 0, unit: " s" }
+    };
+}
+
+/**
+ * Classifies a POC lab value against reference and critical thresholds.
+ * @param {number} val Measured numeric value.
+ * @param {object} spec Reference range descriptor.
+ * @return {{label: string, cls: string}} Flag text and CSS class.
+ */
+function EvalPocFlag(val, spec) {
+    if (!Number.isFinite(val)) return { label: "--", cls: "poc-delta" };
+    if (val <= spec.critLo || val >= spec.critHi) return { label: "CRIT", cls: "poc-flag-crit" };
+    if (val < spec.lo) return { label: "LO", cls: "poc-flag-lo" };
+    if (val > spec.hi) return { label: "HI", cls: "poc-flag-hi" };
+    return { label: "OK", cls: "poc-flag-ok" };
+}
+
+/**
+ * Finds the most recent prior completed lab snapshot containing a given panel.
+ * @param {Array<object>} hist Lab snapshot history array.
+ * @param {string} panelKey Panel key to match.
+ * @return {object|null} Prior snapshot or null.
+ */
+function FindPriorPocSnap(hist, panelKey) {
+    if (!Array.isArray(hist) || hist.length < 2) return null;
+    for (var i = hist.length - 2; i >= 0; i--) {
+        if (hist[i] && Array.isArray(hist[i].panels) && hist[i].panels.indexOf(panelKey) !== -1) {
+            return hist[i];
+        }
+    }
+    return null;
+}
+
+/**
+ * Refreshes the POC lab pending banner and structured result table inside Chart > Labs.
+ */
+function RefreshPocLabsUi() {
+    var box = $("divLabs2");
+    if (!box) return;
+    box.innerHTML = "";
+    var abg = (typeof SimState !== "undefined" && SimState && SimState.abg) ? SimState.abg : null;
+    var pending = (abg && Array.isArray(abg.pendingLabs)) ? abg.pendingLabs : [];
+    var hist = (abg && Array.isArray(abg.labHistory)) ? abg.labHistory : [];
+
+    var hdr = uiEl("span", {
+        id: "spanLabResults",
+        cls: "ws-card-title",
+        text: hist.length > 0
+            ? ("Point-of-Care Results (Last: " + hist[hist.length - 1].timeStr + ")")
+            : "Point-of-Care Lab Results"
+    });
+    box.appendChild(hdr);
+
+    if (pending.length > 0) {
+        var maxRem = 0;
+        for (var p = 0; p < pending.length; p++) {
+            if (pending[p].remainingSec > maxRem) maxRem = pending[p].remainingSec;
+        }
+        var secsLeft = Math.max(1, Math.ceil(maxRem));
+        box.appendChild(uiEl("div", {
+            cls: "poc-pending-bar",
+            text: "STAT POC processing: " + secsLeft + "s remaining (" + pending.length + " pending)"
+        }));
+    }
+
+    if (hist.length === 0) {
+        if (pending.length === 0) {
+            box.appendChild(uiEl("p", {
+                cls: "poc-delta",
+                text: "Select one or more panels and order to run a STAT point-of-care analysis."
+            }));
+        }
+        return;
+    }
+
+    var latest = hist[hist.length - 1];
+    var refs = GetPocRefRanges();
+    var panelMap = {
+        abg: ["ph", "pco2", "po2", "hco3", "be", "lactate"],
+        hct: ["hct"],
+        lytes: ["na", "k", "ica"],
+        gluc: ["glucose"],
+        act: ["act"]
+    };
+
+    var tbody = uiEl("tbody");
+    var ordered = Array.isArray(latest.panels) ? latest.panels : [];
+    for (var pi = 0; pi < ordered.length; pi++) {
+        var pk = ordered[pi];
+        var keys = panelMap[pk];
+        if (!keys) continue;
+        var prior = FindPriorPocSnap(hist, pk);
+        for (var ki = 0; ki < keys.length; ki++) {
+            var k = keys[ki];
+            var spec = refs[k];
+            var val = Number(latest[k]);
+            var flag = EvalPocFlag(val, spec);
+            var valStr = Number.isFinite(val) ? (val.toFixed(spec.dec) + spec.unit) : "--";
+            var deltaStr = "--";
+            if (prior && Number.isFinite(Number(prior[k])) && Number.isFinite(val)) {
+                var diff = val - Number(prior[k]);
+                var sign = diff > 0 ? "+" : "";
+                deltaStr = sign + diff.toFixed(spec.dec);
+            }
+            tbody.appendChild(uiEl("tr", null, [
+                uiEl("td", { text: spec.lbl }),
+                uiEl("td", { text: valStr }),
+                uiEl("td", { cls: "poc-delta", text: spec.ref }),
+                uiEl("td", { cls: flag.cls, text: flag.label }),
+                uiEl("td", { cls: "poc-delta", text: deltaStr })
+            ]));
+        }
+    }
+
+    var scrollWrap = uiEl("div", { cls: "desktopScroll", style: { maxHeight: "185px", overflowY: "auto" } }, [
+        uiEl("table", { cls: "poc-table" }, [
+            uiEl("thead", null, [
+                uiEl("tr", null, [
+                    uiEl("th", { text: "Test" }),
+                    uiEl("th", { text: "Value" }),
+                    uiEl("th", { text: "Ref" }),
+                    uiEl("th", { text: "Flag" }),
+                    uiEl("th", { text: "Delta" })
+                ])
+            ]),
+            tbody
+        ])
+    ]);
+    box.appendChild(scrollWrap);
+    if (hist.length >= 2) {
+        RenderPocLabSparklines(box, hist, refs);
+    }
+}
+
+var CachedUiThemeTokens = null;
+
+/**
+ * Reads and caches CSS :root color tokens for canvas drawing with zero raw hex values.
+ * @return {object} Token color strings mapped by role.
+ */
+function GetCanvasThemeTokens() {
+    if (CachedUiThemeTokens) return CachedUiThemeTokens;
+    var cs = (typeof getComputedStyle === "function" && document && document.documentElement)
+        ? getComputedStyle(document.documentElement)
+        : null;
+    function tok(name) {
+        return cs ? (cs.getPropertyValue(name).trim() || "currentColor") : "currentColor";
+    }
+    CachedUiThemeTokens = {
+        bg: tok("--bg-recessed"),
+        border: tok("--border-card"),
+        text: tok("--text-muted"),
+        accent: tok("--accent-sky"),
+        warn: tok("--status-badge-warn"),
+        fail: tok("--status-fail"),
+        pass: tok("--status-pass"),
+        cp: tok("--text-main"),
+        ce: tok("--accent-sky")
+    };
+    return CachedUiThemeTokens;
+}
+
+/**
+ * Renders the collapsible PK Cp/Ce concentration readout and 60s mini-curves for active key IV drugs.
+ */
+function RefreshCeCpStrip() {
+    var host = $("divCeCpPanel");
+    if (!host || !SimState || !SimState.drugs || !SimState.drugs.pkRing) return;
+    host.innerHTML = "";
+    var dr = SimState.drugs;
+    var agents = ["Propofol", "Sufentanil", "Fentanyl", "Remifentanil", "Rocuronium", "Epinephrine", "Phenylephrine", "Norepinephrine"];
+    var colors = GetCanvasThemeTokens();
+    var count = dr.pkRingCount || 0;
+    var headIdx = dr.pkRingIdx || 0;
+
+    var grid = uiEl("div", { cls: "pk-ce-grid" });
+    var shown = 0;
+    for (var i = 0; i < agents.length; i++) {
+        var name = agents[i];
+        var dIdx = (typeof ConvertDrugKeyToIndex === "function") ? ConvertDrugKeyToIndex(name) : -1;
+        var d = (dIdx > 0 && DrugInfo && DrugInfo.Drugs) ? DrugInfo.Drugs[dIdx] : null;
+        var cpNow = (d && isFinite(d.pkC1)) ? d.pkC1 : 0;
+        var ceNow = (d && isFinite(d.pkCe)) ? d.pkCe : 0;
+        if (cpNow < 0.005 && ceNow < 0.005 && !(d && d.adminInfusionRate > 0)) continue;
+        shown += 1;
+        var slot = dr.pkRing[name];
+        var cv = document.createElement("canvas");
+        cv.width = 58;
+        cv.height = 20;
+        cv.className = "pk-mini-canvas";
+        if (slot && count >= 2 && cv.getContext) {
+            var ctx = cv.getContext("2d");
+            if (ctx) {
+                var maxV = 0.25;
+                for (var k = 0; k < count; k++) {
+                    var ri = (headIdx - count + k + 60) % 60;
+                    if (slot.cp[ri] > maxV) maxV = slot.cp[ri];
+                    if (slot.ce[ri] > maxV) maxV = slot.ce[ri];
+                }
+                ctx.fillStyle = colors.bg;
+                ctx.fillRect(0, 0, cv.width, cv.height);
+                ctx.strokeStyle = colors.cp;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                for (var k1 = 0; k1 < count; k1++) {
+                    var ri1 = (headIdx - count + k1 + 60) % 60;
+                    var x1 = (k1 / Math.max(1, count - 1)) * (cv.width - 2) + 1;
+                    var y1 = (cv.height - 2) - (slot.cp[ri1] / maxV) * (cv.height - 4);
+                    if (k1 === 0) ctx.moveTo(x1, y1); else ctx.lineTo(x1, y1);
+                }
+                ctx.stroke();
+                ctx.strokeStyle = colors.ce;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                for (var k2 = 0; k2 < count; k2++) {
+                    var ri2 = (headIdx - count + k2 + 60) % 60;
+                    var x2 = (k2 / Math.max(1, count - 1)) * (cv.width - 2) + 1;
+                    var y2 = (cv.height - 2) - (slot.ce[ri2] / maxV) * (cv.height - 4);
+                    if (k2 === 0) ctx.moveTo(x2, y2); else ctx.lineTo(x2, y2);
+                }
+                ctx.stroke();
+            }
+        }
+        grid.appendChild(uiEl("div", { cls: "pk-ce-item" }, [
+            uiEl("div", { cls: "pk-ce-meta" }, [
+                uiEl("span", { cls: "pk-ce-name", text: name }),
+                uiEl("span", { cls: "pk-ce-vals", text: "Cp " + cpNow.toFixed(2) + " Ce " + ceNow.toFixed(2) })
+            ]),
+            cv
+        ]));
+    }
+    if (shown === 0) {
+        host.appendChild(uiEl("span", { cls: "poc-delta", text: "No active IV PK curves yet (Cp thin, Ce bold)." }));
+        return;
+    }
+    host.appendChild(grid);
+}
+
+/**
+ * Renders compact trend sparklines for core POC lab values when at least two draws exist.
+ * @param {HTMLElement} box Target labs container.
+ * @param {Array<object>} hist Array of completed lab snapshot objects.
+ * @param {object} refs Reference range definitions from GetPocRefRanges().
+ */
+function RenderPocLabSparklines(box, hist, refs) {
+    var keys = ["ph", "pco2", "lactate", "hct", "k", "ica", "act"];
+    var labels = { ph: "pH", pco2: "PaCO2", lactate: "Lac", hct: "Hct", k: "K+", ica: "iCa2+", act: "ACT" };
+    var colors = GetCanvasThemeTokens();
+    var row = uiEl("div", { cls: "poc-spark-row" });
+
+    for (var i = 0; i < keys.length; i++) {
+        var key = keys[i];
+        var spec = refs[key];
+        var vals = [];
+        for (var j = 0; j < hist.length; j++) {
+            var v = Number(hist[j][key]);
+            if (Number.isFinite(v)) vals.push(v);
+        }
+        if (vals.length < 2) continue;
+        var minV = vals[0];
+        var maxV = vals[0];
+        for (var m = 1; m < vals.length; m++) {
+            if (vals[m] < minV) minV = vals[m];
+            if (vals[m] > maxV) maxV = vals[m];
+        }
+        if (spec && Number.isFinite(spec.lo) && spec.lo < minV) minV = spec.lo;
+        if (spec && Number.isFinite(spec.hi) && spec.hi > maxV) maxV = spec.hi;
+        var span = Math.max(0.01, maxV - minV);
+
+        var cv = document.createElement("canvas");
+        cv.width = 58;
+        cv.height = 18;
+        cv.className = "poc-spark-canvas";
+        var ctx = cv.getContext ? cv.getContext("2d") : null;
+        if (ctx) {
+            ctx.fillStyle = colors.bg;
+            ctx.fillRect(0, 0, cv.width, cv.height);
+            var lastVal = vals[vals.length - 1];
+            var flag = EvalPocFlag(lastVal, spec);
+            ctx.strokeStyle = flag.cls.indexOf("crit") !== -1 ? colors.fail : (flag.cls.indexOf("warn") !== -1 ? colors.warn : colors.accent);
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            for (var p = 0; p < vals.length; p++) {
+                var px = (p / Math.max(1, vals.length - 1)) * (cv.width - 4) + 2;
+                var py = (cv.height - 2) - ((vals[p] - minV) / span) * (cv.height - 4);
+                if (p === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+        }
+        row.appendChild(uiEl("div", { cls: "poc-spark-chip" }, [
+            uiEl("span", { cls: "poc-spark-lbl", text: labels[key] + " " + vals[vals.length - 1].toFixed(spec ? spec.dec : 1) }),
+            cv
+        ]));
+    }
+    if (row.children && row.children.length > 0) {
+        box.appendChild(row);
+    }
+}
+
+/**
+ * Renders Chart > Labs with player-selected POC panels and 4 s simulated turnaround.
+ * @param {HTMLElement} body Chart sub-tab container element.
+ */
 function RenderChartLabs(body) {
+    var cbIds = ["cbAbg", "cbHct", "cbLytes", "cbGluc", "cbAct"];
     var onLabCb = function () {
-        SetBtnEnabled("btnOrderLabs", $("cbAbg").checked || $("cbHct").checked || $("cbLytes").checked || $("cbGluc").checked);
+        var any = false;
+        for (var i = 0; i < cbIds.length; i++) {
+            if ($(cbIds[i]) && $(cbIds[i]).checked) { any = true; break; }
+        }
+        SetBtnEnabled("btnOrderLabs", any);
     };
     body.appendChild(uiEl("div", { id: "divLabs1", cls: "ws-card" }, [
-        uiEl("p", { id: "pLabStudies", cls: "ws-card-title", text: "Available Lab Studies" }),
-        uiCheck("cbAbg", "Arterial Blood Gas", false, onLabCb),
+        uiEl("p", { id: "pLabStudies", cls: "ws-card-title", text: "Point-of-Care OR Labs" }),
+        uiCheck("cbAbg", "ABG + Lactate", false, onLabCb),
         uiCheck("cbHct", "Hematocrit", false, onLabCb),
-        uiCheck("cbLytes", "Electrolytes (Na / K)", false, onLabCb),
+        uiCheck("cbLytes", "Electrolytes + iCa2+", false, onLabCb),
         uiCheck("cbGluc", "Blood Glucose", false, onLabCb),
+        uiCheck("cbAct", "ACT (Coag)", false, onLabCb),
         uiBtn("btnOrderLabs", "Order Selected Labs", false, function () {
-            $("spanLabResults").innerHTML = "Lab Results at " + MakeTimeStr() + ":";
-            $("spanLabResults").show();
-            var abgStr = "ABG: pH " + PrpArtPh.toFixed(2) + " | PaCO2 " + Math.floor(Number(PrpArtPco2) || 0) + " | PaO2 " + Math.floor(Number(PrpArtPo2) || 0) + " | HCO3 " + PrpArtBicarb.toFixed(1) + " | BE " + PrpBaseExcess.toFixed(1) + " | Lac " + PrpLactate.toFixed(1);
-            var hctStr = "Hematocrit: " + Math.round(PrpHct) + "%";
-            var lytStr = "Electrolytes: Na " + Math.floor(Number(CurrentState.sodium) || 140) + " mEq/L | K+ " + PrpPotassium.toFixed(1) + " mEq/L";
-            var gluStr = "Blood Glucose: " + Math.floor(Number(PrpGlucose) || 100) + " mg/dL";
-            [
-                { cb: "cbAbg", p: "pAbg", txt: abgStr },
-                { cb: "cbHct", p: "pHct", txt: hctStr },
-                { cb: "cbLytes", p: "pLytes", txt: lytStr },
-                { cb: "cbGluc", p: "pGluc", txt: gluStr }
-            ].forEach(function (item) {
-                if ($(item.cb).checked) {
-                    $(item.p).innerHTML = item.txt; $(item.p).show();
-                    CaseLogStr2 += MakeTimeStr() + "  " + item.txt + "\n";
-                } else {
-                    $(item.p).innerHTML = ""; $(item.p).hide();
+            if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0)) return;
+            var map = [
+                { cb: "cbAbg", key: "abg" },
+                { cb: "cbHct", key: "hct" },
+                { cb: "cbLytes", key: "lytes" },
+                { cb: "cbGluc", key: "gluc" },
+                { cb: "cbAct", key: "act" }
+            ];
+            var selected = [];
+            for (var i = 0; i < map.length; i++) {
+                var el = $(map[i].cb);
+                if (el && el.checked) {
+                    selected.push(map[i].key);
+                    el.checked = false;
                 }
-                $(item.cb).checked = false;
-            });
+            }
+            if (selected.length > 0 && typeof QueuePocLabOrder === "function") {
+                QueuePocLabOrder(selected);
+            }
             SetBtnEnabled("btnOrderLabs", false);
+            RefreshPocLabsUi();
         })
     ]));
 
-    var spanRes = uiEl("span", { id: "spanLabResults", cls: "ws-card-title", text: "Select panels above." });
-    var pAbg = uiEl("p", { id: "pAbg" }), pHct = uiEl("p", { id: "pHct" }), pLytes = uiEl("p", { id: "pLytes" }), pGluc = uiEl("p", { id: "pGluc" });
-    [pAbg, pHct, pLytes, pGluc].forEach(function (n) { n.hide(); });
-    body.appendChild(uiEl("div", { id: "divLabs2", cls: "ws-card" }, [spanRes, pAbg, pHct, pLytes, pGluc]));
+    body.appendChild(uiEl("div", { id: "divLabs2", cls: "ws-card" }));
+    RefreshPocLabsUi();
 }
 
 function RenderChartLog(body) {
@@ -2157,7 +2673,15 @@ function RenderChartLog(body) {
         $("btnSaveCaseLog").onclick = function () {
             DownloadCaseLog();
             $("btnSaveCaseLog").innerHTML = "Downloaded!";
-            setTimeout(function () { if ($("btnSaveCaseLog")) $("btnSaveCaseLog").innerHTML = "Download Log"; }, 2000);
+            if (typeof SimState !== "undefined" && SimState && SimState.ui) {
+                if (SimState.ui.saveBtnTimer != null) clearTimeout(SimState.ui.saveBtnTimer);
+                SimState.ui.saveBtnTimer = setTimeout(function () {
+                    if (SimState && SimState.ui) SimState.ui.saveBtnTimer = null;
+                    if ($("btnSaveCaseLog")) $("btnSaveCaseLog").innerHTML = "Download Log";
+                }, 2000);
+            } else {
+                setTimeout(function () { if ($("btnSaveCaseLog")) $("btnSaveCaseLog").innerHTML = "Download Log"; }, 2000);
+            }
         };
     }
 }
@@ -2167,11 +2691,21 @@ function RenderChartTrend(body) {
     var c = uiEl("canvas", { id: "canvasTrendChart", style: { display: "block", borderRadius: "2px" } });
     wrapper.appendChild(c);
     body.appendChild(wrapper);
-    setTimeout(function () {
-        if ($("canvasTrendChart") && typeof RenderTrendChart === "function") {
-            RenderTrendChart($("canvasTrendChart"));
-        }
-    }, 0);
+    if (typeof SimState !== "undefined" && SimState && SimState.ui) {
+        if (SimState.ui.trendDrawTimer != null) clearTimeout(SimState.ui.trendDrawTimer);
+        SimState.ui.trendDrawTimer = setTimeout(function () {
+            if (SimState && SimState.ui) SimState.ui.trendDrawTimer = null;
+            if ($("canvasTrendChart") && typeof RenderTrendChart === "function") {
+                RenderTrendChart($("canvasTrendChart"));
+            }
+        }, 0);
+    } else {
+        setTimeout(function () {
+            if ($("canvasTrendChart") && typeof RenderTrendChart === "function") {
+                RenderTrendChart($("canvasTrendChart"));
+            }
+        }, 0);
+    }
 }
 
 // 7. TAB 4: OR & SETUP (Surgeon + Invasive Monitors + Nerve Stimulator)
@@ -2207,6 +2741,7 @@ function ShowOrSetupTab() {
         uiEl("p", { id: "pSurgeon", cls: "ws-card-title", text: "Surgeon Status" }),
         uiEl("p", { id: "surgeonMsg1", text: cfg[0] }),
         uiEl("p", { id: "surgeonMsg2", text: cfg[1], style: { color: "#9aa4b2" } }),
+        uiEl("div", { id: "surgeonReqBox", cls: "surgeon-req-box", style: { display: "none" } }),
         uiEl("div", { cls: "or-btn-grid" }, [
             uiBtn("btnPrep", "Start prep", cfg[2], function () {
                 SetSurgeonMode("prepping"); SurgeonStartTime = CaseTimeInSec;
@@ -2248,9 +2783,29 @@ function ShowOrSetupTab() {
 
     var alarmCard = uiEl("div", { id: "divAlarmSetup", cls: "ws-card" }, [
         uiEl("p", { cls: "ws-card-title", text: "Monitor Alarms" }),
-        uiBtn("btnAlarmLimits", "Alarm Limits...", true, function () {
-            OpenOverlay("alarms");
-        })
+        uiEl("div", { cls: "mon-btn-list" }, [
+            uiBtn("btnAlarmLimits", "Alarm Limits...", true, function () {
+                OpenOverlay("alarms");
+            }),
+            uiBtn("btnCheckSensors", "Check Leads + Sensors", true, function () {
+                var sensorFaults = ["ecgLeadsOff", "spo2SensorOff", "tempProbeUnplugged", "sampleLineOccluded", "waterTrapFull"];
+                var clearedNames = [];
+                for (var si = 0; si < sensorFaults.length; si++) {
+                    var sf = sensorFaults[si];
+                    if (typeof HasCircuitFault === "function" && HasCircuitFault(sf)) {
+                        if (typeof ClearCircuitFault === "function") ClearCircuitFault(sf);
+                        clearedNames.push(sf);
+                    }
+                }
+                if (clearedNames.length > 0) {
+                    CaseLogStr2 += MakeTimeStr() + "  Reconnected monitor sensors/lines (" + clearedNames.join(", ") + ").\n";
+                } else {
+                    CaseLogStr2 += MakeTimeStr() + "  Checked monitor leads and gas sample line (OK).\n";
+                }
+                if (typeof UpdateNumberDisplay === "function") UpdateNumberDisplay();
+                if (typeof UpdateAlarms === "function") UpdateAlarms(true);
+            })
+        ])
     ]);
 
     var topRightCol = uiEl("div", { cls: "or-top-right" }, [maneuversCard, alarmCard]);
@@ -2339,7 +2894,39 @@ function ShowOrSetupTab() {
     root.appendChild(uiEl("div", { cls: "or-bottom-split" }, [catCard, p1Card, nerveCard]));
 
     SetMonitorButtons();
+    UpdateSurgeonReqUi();
     if (eegPlaced && typeof RenderEegCanvas === "function") RenderEegCanvas();
+}
+
+/**
+ * Updates the live surgeon request status box inside OR and Setup > Surgeon Status.
+ */
+function UpdateSurgeonReqUi() {
+    var box = $("surgeonReqBox");
+    if (!box) return;
+    var req = (typeof SimState !== "undefined" && SimState && SimState.case) ? SimState.case.surgeonReq : null;
+    if (!req) {
+        box.style.display = "none";
+        box.innerHTML = "";
+        box.className = "surgeon-req-box";
+        return;
+    }
+    var stateCls = "is-warn";
+    if (req.status === "resolved") stateCls = "is-ok";
+    else if (req.attempt >= 3) stateCls = "is-urgent";
+
+    var rightMeta = (req.status === "resolved")
+        ? "ok"
+        : ((req.attempt || 1) + "/3");
+
+    box.className = "surgeon-req-box " + stateCls;
+    box.innerHTML = "";
+    box.appendChild(uiEl("div", { cls: "surgeon-req-meta" }, [
+        uiEl("span", { text: req.label || "Surgeon Request" }),
+        uiEl("span", { text: rightMeta })
+    ]));
+    box.appendChild(uiEl("div", { text: req.message || "" }));
+    box.style.display = "block";
 }
 
 function ClickBtnStopNow() {
@@ -2369,19 +2956,46 @@ function IsDepolarizingBlock() {
     } catch (e) { return false; }
 }
 
+/**
+ * Computes quantitative Train-of-Four twitch count and T4/T1 ratio percentage.
+ * Models fade for non-depolarizing block and uniform twitch depression for depolarizing block.
+ * @param {number} nmb Normalized neuromuscular blockade (0 to 1).
+ * @param {boolean} depol True when depolarizing block (succinylcholine) predominates.
+ * @return {object} Object with count (0-4), ratioPct (0-100), and depol flag.
+ */
+function ComputeQuantTof(nmb, depol) {
+    const n = Math.max(0, Math.min(1, Number.isFinite(nmb) ? nmb : 0));
+    const isDepol = Boolean(depol);
+    if (isDepol) {
+        const count = (n >= 0.80) ? 0 : 4;
+        const ratioPct = (count === 0) ? 0 : Math.max(92, Math.min(100, Math.round(100 - n * 6)));
+        return { count: count, ratioPct: ratioPct, depol: true };
+    }
+    const count = (n >= 0.80) ? 0 : (n >= 0.70 ? 1 : (n >= 0.60 ? 2 : (n >= 0.50 ? 3 : 4)));
+    const ratioPct = (count < 4) ? 0 : Math.max(0, Math.min(100, Math.round(100 * (1 - Math.pow(n / 0.50, 1.8)))));
+    return { count: count, ratioPct: ratioPct, depol: false };
+}
+
+/**
+ * Displays Train-of-Four count, quantitative ratio, and individual twitch grades.
+ * @return {void}
+ */
 function DisplayToF() {
     var depol = IsDepolarizingBlock();
+    var q = ComputeQuantTof(PddNmb, depol);
     var grade = function (v, t1, t2, t3) { return v < t1 ? "Strong" : (v < t2 ? "Mod" : (v < t3 ? "Weak" : "Abs")); };
     var t1 = grade(PddNmb, 0.4, 0.6, 0.8);
     var t2 = depol ? t1 : grade(PddNmb, 0.3, 0.5, 0.7);
     var t3 = depol ? t1 : grade(PddNmb, 0.2, 0.4, 0.6);
     var t4 = depol ? t1 : grade(PddNmb, 0.1, 0.3, 0.5);
+    var summary = "TOF " + q.count + "/4 (" + q.ratioPct + "%" + (depol ? " depol" : (q.count < 4 && q.count > 0 ? " fade" : "")) + ")";
     if ($("pNerveStimResults")) {
         $("pNerveStimResults").innerHTML =
+            "<span class='tof-summary'>" + summary + "</span>" +
             "<span>T1: " + t1 + "</span><span>T2: " + t2 + "</span>" +
             "<span>T3: " + t3 + "</span><span>T4: " + t4 + "</span>";
     }
-    CaseLogStr2 += MakeTimeStr() + "  Train of Four: " + t1 + ", " + t2 + ", " + t3 + ", " + t4 + "\n";
+    CaseLogStr2 += MakeTimeStr() + "  Train of Four: " + summary + " | " + t1 + ", " + t2 + ", " + t3 + ", " + t4 + "\n";
 }
 
 function DisplayTetanus() {
@@ -2397,7 +3011,27 @@ function DisplayTetanus() {
 // 8. NON-DESTRUCTIVE OVERLAYS (CRISIS, HELP, DRUG INFO, LOGBOOK, DEBRIEF)
 
 function RenderResusOverlay(layer) {
-    layer.appendChild(BuildOverlayHeader("CRISIS - Resuscitation & Defibrillator"));
+    var isPedsResus = IsPedsOrNeoPatient();
+    var resusHdr = BuildOverlayHeader("CRISIS - Resuscitation + Defibrillator");
+    if (isPedsResus) {
+        var pedsBtnResus = uiBtn("btnPedsDoseResus", (SimState && SimState.ui && SimState.ui.pedsDoseOpen) ? "Hide Dose" : "Peds Dose", true, function () {
+            TogglePedsDosePanel("pedsDoseSlotResus", "btnPedsDoseResus");
+        }, "peds-dose-btn");
+        var closeBtn = resusHdr.querySelector ? resusHdr.querySelector(".overlay-close-btn") : null;
+        if (closeBtn) {
+            var btnGroup = uiEl("div", { style: { display: "flex", alignItems: "center", gap: "6px" } }, [pedsBtnResus, closeBtn]);
+            resusHdr.appendChild(btnGroup);
+        } else {
+            resusHdr.appendChild(pedsBtnResus);
+        }
+    }
+    layer.appendChild(resusHdr);
+    var pedsSlotResus = uiEl("div", { id: "pedsDoseSlotResus" });
+    if (isPedsResus && SimState && SimState.ui && SimState.ui.pedsDoseOpen) {
+        var pedsCardResus = BuildPedsDoseCardElement();
+        if (pedsCardResus) pedsSlotResus.appendChild(pedsCardResus);
+    }
+    layer.appendChild(pedsSlotResus);
     var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
     var rhythm = CurrentState ? (CurrentState.rhythm || "Sinus1") : "Sinus1";
     var isDead = Boolean(hemo && hemo.dead);
@@ -2409,17 +3043,17 @@ function RenderResusOverlay(layer) {
         var alertTitle = isDead
             ? ("PATIENT EXPIRED: " + (hemo.deathReason || "Irreversible hypoxic-ischemic arrest"))
             : (isPea
-                ? ("CODE BLUE: Pulseless Electrical Activity (PEA)" + (hemo.arrestCause ? (" - " + hemo.arrestCause) : ""))
+                ? "CODE BLUE: Pulseless Electrical Activity (PEA)"
                 : (isPulselessVt
-                    ? ("CODE BLUE: Pulseless Ventricular Tachycardia" + (hemo && hemo.arrestCause ? (" - " + hemo.arrestCause) : ""))
+                    ? "CODE BLUE: Pulseless Ventricular Tachycardia"
                     : (rhythm === "Vfib2"
-                        ? ("CODE BLUE: Ventricular Fibrillation" + (hemo && hemo.arrestCause ? (" - " + hemo.arrestCause) : ""))
-                        : ("CODE BLUE: Asystole" + (hemo && hemo.arrestCause ? (" - " + hemo.arrestCause) : "")))));
+                        ? "CODE BLUE: Ventricular Fibrillation"
+                        : "CODE BLUE: Asystole")));
         var alertSub = isDead
-            ? "Resuscitation efforts have failed due to prolonged irreversible organ injury."
+            ? "Resuscitation unsuccessful."
             : (UserDoingCprFlag
-                ? "CPR in progress - treat reversible cause, titrate Epinephrine, and defibrillate shockable rhythms."
-                : "NO PERFUSION - Start CPR immediately, administer Epinephrine, and reverse underlying cause!");
+                ? "CPR in progress."
+                : "No spontaneous circulation.");
         layer.appendChild(uiEl("div", { cls: "debrief-banner debrief-fail", style: { flexDirection: "column", alignItems: "flex-start", gap: "4px" } }, [
             uiEl("strong", { text: alertTitle }),
             uiEl("span", { text: alertSub, style: { fontSize: "12px", opacity: "0.92" } })
@@ -2536,7 +3170,7 @@ function RenderDrugInfoOverlay(layer) {
         CloseOverlay();
         return;
     }
-    var iso = (typeof GetDrugIsoStyle === "function") ? GetDrugIsoStyle(d.nameStr) : { color: "#64748b", label: "Medication" };
+    var iso = (typeof GetDrugIsoStyle === "function") ? GetDrugIsoStyle(d.nameStr) : { color: "var(--border-hdr-btn-muted)", label: "Medication" };
     layer.appendChild(BuildOverlayHeader(d.nameStr + " - " + iso.label));
     var bodyText = d.actionStr + "\n\n" + d.useStr + "\n\n" + d.doseStr + "\n\n" + d.complicationStr;
     layer.appendChild(uiEl("div", { cls: "ws-card desktopScroll", style: { flex: "1", padding: "10px 12px" } }, [
@@ -2590,10 +3224,16 @@ function RenderLogbookOverlay(layer) {
     layer.appendChild(listCard);
 }
 
+/**
+ * Renders the post-case debriefing overlay with Summary and filterable Timeline views.
+ * Blinds diagnostic complication entries while finalState is 0 and supports JSON/CSV export.
+ * @param {HTMLElement} layer Overlay host element.
+ */
 function RenderDebriefOverlay(layer) {
     layer.appendChild(BuildOverlayHeader("Post-Case Clinical Debriefing"));
 
     var fs = CurrentState ? CurrentState.finalState : 0;
+    var includeDiag = (fs !== 0);
     var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
     var isDead = Boolean(hemo && hemo.dead);
     var bannerCls = (fs === 1) ? "debrief-banner debrief-pass" : (fs === -1 ? "debrief-banner debrief-fail" : "debrief-banner debrief-inc");
@@ -2609,6 +3249,18 @@ function RenderDebriefOverlay(layer) {
         uiEl("span", { text: scoreText, style: { fontWeight: "700", fontVariantNumeric: "tabular-nums" } })
     ]));
 
+    var activeView = "summary";
+    var filterKind = (SimState && SimState.ui && SimState.ui.timelineFilter) ? SimState.ui.timelineFilter : "all";
+    var tabRow = uiEl("div", { cls: "help-tab-row" });
+    var btnSum = uiBtn("btnDebriefSummary", "Summary", true, function () { activeView = "summary"; renderView(); });
+    var btnTl = uiBtn("btnDebriefTimeline", "Timeline", true, function () { activeView = "timeline"; renderView(); });
+    tabRow.appendChild(btnSum);
+    tabRow.appendChild(btnTl);
+    layer.appendChild(tabRow);
+
+    var scroller = uiEl("div", { cls: "ws-card desktopScroll debrief-scroller" });
+    layer.appendChild(scroller);
+
     var bodyTxt = "";
     if (CurrentCase && typeof CurrentCase.debrief === "function") {
         bodyTxt = CurrentCase.debrief(fs === 0);
@@ -2621,16 +3273,75 @@ function RenderDebriefOverlay(layer) {
         }
     }
     if (typeof BuildCaseSummaryFooter === "function") {
-        bodyTxt += "\n" + BuildCaseSummaryFooter();
+        bodyTxt += "\n" + BuildCaseSummaryFooter(includeDiag);
     }
 
-    layer.appendChild(uiEl("div", { cls: "ws-card desktopScroll debrief-scroller" }, [
-        uiEl("pre", { text: bodyTxt })
-    ]));
+    function renderView() {
+        btnSum.className = "clsButtonEnabled" + (activeView === "summary" ? " clsModeActive" : "");
+        btnTl.className = "clsButtonEnabled" + (activeView === "timeline" ? " clsModeActive" : "");
+        scroller.innerHTML = "";
+        if (activeView === "summary") {
+            scroller.appendChild(uiEl("pre", { text: bodyTxt }));
+            return;
+        }
+        var filterDefs = [
+            ["all", "All"],
+            ["drug", "Drugs"],
+            ["alarm", "Alarms"],
+            ["lab", "Labs"],
+            ["event", "Events"]
+        ];
+        var filterRow = uiEl("div", { cls: "tl-filter-row" });
+        for (var i = 0; i < filterDefs.length; i++) {
+            (function (key, lbl) {
+                var fBtn = uiBtn(null, lbl, true, function () {
+                    filterKind = key;
+                    if (SimState && SimState.ui) SimState.ui.timelineFilter = key;
+                    renderView();
+                }, filterKind === key ? "clsModeActive" : "");
+                filterRow.appendChild(fBtn);
+            })(filterDefs[i][0], filterDefs[i][1]);
+        }
+        scroller.appendChild(filterRow);
+
+        var items = (typeof GetFilteredTimelineEvents === "function")
+            ? GetFilteredTimelineEvents(filterKind, includeDiag)
+            : [];
+        if (items.length === 0) {
+            scroller.appendChild(uiEl("p", { cls: "ws-muted", text: "No recorded entries for this filter." }));
+            return;
+        }
+        var tbl = uiEl("table", { cls: "tl-table" });
+        var thead = uiEl("thead", {}, [
+            uiEl("tr", {}, [
+                uiEl("th", { text: "Time" }),
+                uiEl("th", { text: "Type" }),
+                uiEl("th", { text: "Event" }),
+                uiEl("th", { text: "Detail" })
+            ])
+        ]);
+        tbl.appendChild(thead);
+        var tbody = uiEl("tbody");
+        for (var j = 0; j < items.length; j++) {
+            var ev = items[j];
+            tbody.appendChild(uiEl("tr", { cls: "tl-row tl-kind-" + ev.kind }, [
+                uiEl("td", { cls: "tl-time", text: ev.timeStr || "00:00" }),
+                uiEl("td", { cls: "tl-kind", text: String(ev.kind || "event").toUpperCase() }),
+                uiEl("td", { text: ev.label || "" }),
+                uiEl("td", { cls: "tl-detail", text: ev.detail || "" })
+            ]));
+        }
+        tbl.appendChild(tbody);
+        scroller.appendChild(tbl);
+    }
+
+    renderView();
 
     layer.appendChild(uiEl("div", { cls: "debrief-actions" }, [
         uiBtn(null, "AIMS Trend Chart", true, function () { SwitchWorkspaceTab("chart", "trend"); }),
         uiBtn(null, "Download Log", true, DownloadCaseLog),
+        uiBtn(null, "Export JSON", true, function () { if (typeof DownloadTimelineFile === "function") DownloadTimelineFile("json"); }),
+        uiBtn(null, "Export CSV", true, function () { if (typeof DownloadTimelineFile === "function") DownloadTimelineFile("csv"); }),
         uiBtn(null, "Retry Case", true, function () { CloseOverlay(); if (typeof SetCurrentCase === "function") SetCurrentCase(CurrentCaseIndex); }),
         uiBtn(null, "Case Library", true, ClickBtnStartNewCase)
     ]));
@@ -2699,8 +3410,8 @@ function RenderAlarmsOverlay(layer) {
     function addDualRow(label, unit, lowKey, highKey, lim, step, minV, maxV) {
         var row = uiEl("div", { cls: "alarms-row" }, [
             uiEl("span", { cls: "alarms-row-lbl", text: label }),
-            lowKey ? makeNumInput(lowKey, lim[lowKey], step, minV, maxV) : uiEl("span", { cls: "alarms-dash", text: "—" }),
-            highKey ? makeNumInput(highKey, lim[highKey], step, minV, maxV) : uiEl("span", { cls: "alarms-dash", text: "—" }),
+            lowKey ? makeNumInput(lowKey, lim[lowKey], step, minV, maxV) : uiEl("span", { cls: "alarms-dash", text: "-" }),
+            highKey ? makeNumInput(highKey, lim[highKey], step, minV, maxV) : uiEl("span", { cls: "alarms-dash", text: "-" }),
             uiEl("span", { cls: "alarms-row-unit", text: unit || "" })
         ]);
         bodyHost.appendChild(row);
@@ -2806,7 +3517,7 @@ function RenderAlarmsOverlay(layer) {
             addToggle("Low xMAC Warning During Maintenance", beh.xMacWarn !== false, function (v) {
                 beh.xMacWarn = v;
             });
-            addToggle("Escalate Persistent Low Alarms to Medium (25s)", beh.escalatePersistent !== false, function (v) {
+            addToggle("Escalate Unspecified Low Alarms to Medium (25s)", Boolean(beh.escalatePersistent), function (v) {
                 beh.escalatePersistent = v;
             });
 
@@ -3152,8 +3863,8 @@ function RefreshQuickDockTicker() {
         for (var i = 1; i < DrugInfo.Drugs.length; i++) {
             var d = DrugInfo.Drugs[i];
             if (d && d.adminInfusionRate > 0) {
-                var iso = (typeof GetDrugIsoStyle === "function") ? GetDrugIsoStyle(d.nameStr) : { color: "#38bdf8" };
-                var col = iso.color || "#38bdf8";
+                var iso = (typeof GetDrugIsoStyle === "function") ? GetDrugIsoStyle(d.nameStr) : { color: "var(--accent-sky)" };
+                var col = iso.color || "var(--accent-sky)";
                 activeInfs.push({
                     idx: i,
                     nameStr: d.nameStr,
@@ -3549,7 +4260,54 @@ function ShowNewCaseScreen() {
         var title = (c && (c.title || c.caseTitle)) || ("Case " + i);
         caseOpts.push({ v: i, t: title });
     }
+    var careerPrefs = (typeof LoadCareerPrefs === "function")
+        ? LoadCareerPrefs()
+        : { difficulty: "attending", specialty: "any" };
+    var diffOpts = [];
+    if (typeof CAREER_DIFFICULTIES !== "undefined" && CAREER_DIFFICULTIES) {
+        var diffKeys = Object.keys(CAREER_DIFFICULTIES);
+        for (var dk = 0; dk < diffKeys.length; dk++) {
+            diffOpts.push({ v: diffKeys[dk], t: CAREER_DIFFICULTIES[diffKeys[dk]].label });
+        }
+    } else {
+        diffOpts = [
+            { v: "trainee", t: "Trainee" },
+            { v: "attending", t: "Attending" },
+            { v: "boards", t: "Boards" }
+        ];
+    }
+    var specOpts = [];
+    if (typeof CAREER_SPECIALTY_LABELS !== "undefined" && CAREER_SPECIALTY_LABELS) {
+        var specKeys = Object.keys(CAREER_SPECIALTY_LABELS);
+        for (var sk = 0; sk < specKeys.length; sk++) {
+            specOpts.push({ v: specKeys[sk], t: CAREER_SPECIALTY_LABELS[specKeys[sk]] });
+        }
+    } else {
+        specOpts = [{ v: "any", t: "Any Specialty" }];
+    }
+
+    var syncCareerLaunch = function () {
+        var seedEl = $("inpCareerSeed");
+        var diffEl = $("selCareerDiff");
+        var specEl = $("selCareerSpec");
+        var seedVal = seedEl ? seedEl.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) : "";
+        if (seedEl && seedEl.value !== seedVal) seedEl.value = seedVal;
+        var diffVal = diffEl ? diffEl.value : (careerPrefs.difficulty || "attending");
+        var specVal = specEl ? specEl.value : (careerPrefs.specialty || "any");
+        if (typeof SaveCareerPrefs === "function") {
+            SaveCareerPrefs({ difficulty: diffVal, specialty: specVal });
+        }
+        if (typeof SimState !== "undefined" && SimState && SimState.case) {
+            SimState.case.careerLaunchOpts = {
+                seed: seedVal,
+                difficulty: diffVal,
+                specialty: specVal
+            };
+        }
+    };
+
     var selCase = uiSelect("caseList", caseOpts, "defaultCase", function () {
+        syncCareerLaunch();
         var lblEl = $("txtCaseTrigger");
         if (lblEl && selCase.options && selCase.selectedIndex >= 0) {
             lblEl.textContent = selCase.options[selCase.selectedIndex].text;
@@ -3568,6 +4326,29 @@ function ShowNewCaseScreen() {
     ]);
     if (caseTrigger.setAttribute) caseTrigger.setAttribute("data-for", "caseList");
 
+    var inpSeed = uiEl("input", {
+        type: "text",
+        id: "inpCareerSeed",
+        placeholder: "RANDOM",
+        maxLength: 6,
+        value: "",
+        on: { input: syncCareerLaunch, change: syncCareerLaunch }
+    });
+    var btnRandSeed = uiBtn("btnCareerRandSeed", "New", true, function () {
+        if ($("inpCareerSeed")) {
+            $("inpCareerSeed").value = (typeof GenerateSeedCode === "function") ? GenerateSeedCode() : "";
+            syncCareerLaunch();
+        }
+    }, "overlay-close-btn");
+    var selDiff = uiSelect("selCareerDiff", diffOpts, careerPrefs.difficulty || "attending", syncCareerLaunch, true);
+    var selSpec = uiSelect("selCareerSpec", specOpts, careerPrefs.specialty || "any", syncCareerLaunch, true);
+
+    var careerLaunchRow = uiEl("div", { cls: "career-launch-row" }, [
+        uiEl("div", { cls: "career-launch-field" }, [uiEl("span", { text: "Seed" }), inpSeed, btnRandSeed]),
+        uiEl("div", { cls: "career-launch-field" }, [uiEl("span", { text: "Level" }), selDiff]),
+        uiEl("div", { cls: "career-launch-field" }, [uiEl("span", { text: "Specialty" }), selSpec])
+    ]);
+
     var stats = (typeof LoadCareerStats === "function") ? LoadCareerStats() : { played: 0, passed: 0, failed: 0, encountered: {}, resolved: {} };
     var totalKnown = (typeof ComplicationCatalog !== "undefined" && ComplicationCatalog.length) ? ComplicationCatalog.length : 100;
     var encCount = Object.keys(stats.encountered || {}).length;
@@ -3585,7 +4366,7 @@ function ShowNewCaseScreen() {
         ]),
         uiEl("div", { cls: "ws-card career-card" }, [
             uiEl("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } }, [
-                uiEl("span", { cls: "ws-card-title", text: "Career Logbook & Compendium", style: { marginBottom: "0" } }),
+                uiEl("span", { cls: "ws-card-title", text: "Career Logbook + Compendium", style: { marginBottom: "0" } }),
                 uiBtn(null, "Open Compendium", true, function () { OpenOverlay("logbook"); }, "overlay-close-btn")
             ]),
             uiEl("div", { cls: "career-metrics" }, [
@@ -3608,7 +4389,8 @@ function ShowNewCaseScreen() {
             uiEl("p", {
                 cls: "career-comp-txt",
                 text: "Complications Discovered: " + encCount + " / " + totalKnown + " (" + resCount + " mastered)"
-            })
+            }),
+            careerLaunchRow
         ])
     ]);
 

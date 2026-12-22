@@ -39,7 +39,7 @@ var MonitorGl = (function () {
         "void main() {" +
         "    if ((u_gapA.y > u_gapA.x && v_pos.x >= u_gapA.x && v_pos.x < u_gapA.y) ||" +
         "        (u_gapB.y > u_gapB.x && v_pos.x >= u_gapB.x && v_pos.x < u_gapB.y)) discard;" +
-        "    vec2 pa = v_pos - v_p0;" + +
+        "    vec2 pa = v_pos - v_p0;" +
         "    vec2 ba = v_p1 - v_p0;" +
         "    float d2 = dot(ba, ba);" +
         "    float h = d2 > 0.00001 ? clamp(dot(pa, ba) / d2, 0.0, 1.0) : 0.0;" +
@@ -763,7 +763,7 @@ var MonitorGl = (function () {
         }
         if (nextValid > writeIdx) {
             state.gapAx0 = x0;
-            state.gapAx1 = bufX[nextValid];
+            state.gapAx1 = Math.min(bufX[nextValid], x0 + 1.0);
             return;
         }
         state.gapAx0 = x0;

@@ -80,12 +80,159 @@ function ResetRecorder() {
 
 function RecordEvent(label, category) {
     if (!UserCaseRunning || !label) return;
+    var cat = category || "event";
     AimsEvents.push({
         t: CaseTimeInSec,
         label: String(label),
-        cat: category || "event"
+        cat: cat
     });
+    PushTimelineEvent(cat === "drug" ? "drug" : "event", String(label), "", false);
     RefreshTrendChartIfVisible();
+}
+
+/**
+ * Appends a structured timestamped entry to the capped post-case event timeline.
+ * Caps storage at 400 entries and marks diagnostic entries for mid-case blinding.
+ * @param {string} kind Category (drug, alarm, lab, surgeon, complication, event).
+ * @param {string} label Short headline label.
+ * @param {string} detail Optional detail string.
+ * @param {boolean} diagOnly True when entry reveals a hidden diagnosis.
+ */
+function PushTimelineEvent(kind, label, detail, diagOnly) {
+    if (typeof SimState === "undefined" || !SimState || !SimState.ui || !label) return;
+    if (!Array.isArray(SimState.ui.timelineEvents)) SimState.ui.timelineEvents = [];
+    var list = SimState.ui.timelineEvents;
+    var sec = Math.max(0, Math.floor(typeof CaseTimeInSec === "number" && isFinite(CaseTimeInSec) ? CaseTimeInSec : 0));
+    var mm = Math.floor(sec / 60);
+    var ss = sec % 60;
+    var timeStr = (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss;
+    list.push({
+        timeSec: sec,
+        timeStr: timeStr,
+        kind: String(kind || "event"),
+        label: String(label),
+        detail: detail ? String(detail) : "",
+        diagOnly: Boolean(diagOnly)
+    });
+    if (list.length > 400) {
+        list.splice(0, list.length - 400);
+    }
+}
+
+/**
+ * Returns timeline entries filtered by category with optional diagnostic blinding.
+ * @param {string} filterKind One of all, drug, alarm, lab, event.
+ * @param {boolean} includeDiag True post-case to reveal diagnostic complication names.
+ * @return {Array<object>} Filtered shallow list of timeline entries.
+ */
+function GetFilteredTimelineEvents(filterKind, includeDiag) {
+    if (typeof SimState === "undefined" || !SimState || !SimState.ui || !Array.isArray(SimState.ui.timelineEvents)) return [];
+    var f = String(filterKind || "all").toLowerCase();
+    var out = [];
+    var list = SimState.ui.timelineEvents;
+    for (var i = 0; i < list.length; i++) {
+        var ev = list[i];
+        if (!ev) continue;
+        if (ev.diagOnly && !includeDiag) continue;
+        if (f === "all") {
+            out.push(ev);
+        } else if (f === "drug" && ev.kind === "drug") {
+            out.push(ev);
+        } else if (f === "alarm" && ev.kind === "alarm") {
+            out.push(ev);
+        } else if (f === "lab" && ev.kind === "lab") {
+            out.push(ev);
+        } else if (f === "event" && (ev.kind === "event" || ev.kind === "surgeon" || ev.kind === "complication")) {
+            out.push(ev);
+        }
+    }
+    return out;
+}
+
+/**
+ * Serializes the filtered event timeline to JSON string.
+ * @param {boolean} includeDiag True post-case to include diagnostic entries.
+ * @return {string} Pretty-printed JSON report.
+ */
+function SerializeTimelineJson(includeDiag) {
+    var title = (typeof CurrentCase !== "undefined" && CurrentCase && CurrentCase.title) ? CurrentCase.title : "Case";
+    var scoreVal = (typeof Score === "number" && isFinite(Score)) ? Score : 0;
+    var possibleVal = (typeof CurrentCase !== "undefined" && CurrentCase && CurrentCase.possiblePoints) ? CurrentCase.possiblePoints : 1000;
+    var events = GetFilteredTimelineEvents("all", Boolean(includeDiag));
+    return JSON.stringify({
+        caseTitle: title,
+        score: scoreVal,
+        possiblePoints: possibleVal,
+        finalState: (typeof CurrentState !== "undefined" && CurrentState) ? CurrentState.finalState : 0,
+        diagnosticIncluded: Boolean(includeDiag),
+        events: events
+    }, null, 2);
+}
+
+/**
+ * Escapes a single CSV field safely for spreadsheet import.
+ * @param {string|number} val Raw cell value.
+ * @return {string} Escaped CSV cell.
+ */
+function EscapeCsvField(val) {
+    var s = String(val === undefined || val === null ? "" : val);
+    if (s.indexOf("\"") !== -1 || s.indexOf(",") !== -1 || s.indexOf("\n") !== -1) {
+        return "\"" + s.replace(/"/g, "\"\"") + "\"";
+    }
+    return s;
+}
+
+/**
+ * Serializes the filtered event timeline to CSV text.
+ * @param {boolean} includeDiag True post-case to include diagnostic entries.
+ * @return {string} CSV table with header row.
+ */
+function SerializeTimelineCsv(includeDiag) {
+    var events = GetFilteredTimelineEvents("all", Boolean(includeDiag));
+    var rows = ["time_sec,time_mmss,kind,label,detail"];
+    for (var i = 0; i < events.length; i++) {
+        var ev = events[i];
+        rows.push([
+            EscapeCsvField(ev.timeSec),
+            EscapeCsvField(ev.timeStr),
+            EscapeCsvField(ev.kind),
+            EscapeCsvField(ev.label),
+            EscapeCsvField(ev.detail)
+        ].join(","));
+    }
+    return rows.join("\n") + "\n";
+}
+
+/**
+ * Triggers a browser download of the event timeline in JSON or CSV format.
+ * Reuses the tracked downloadRevokeTimer on SimState.ui.
+ * @param {string} format Either "json" or "csv".
+ */
+function DownloadTimelineFile(format) {
+    var fmt = (format === "csv") ? "csv" : "json";
+    var includeDiag = Boolean(typeof CurrentState !== "undefined" && CurrentState && CurrentState.finalState !== 0);
+    var content = (fmt === "csv") ? SerializeTimelineCsv(includeDiag) : SerializeTimelineJson(includeDiag);
+    var mime = (fmt === "csv") ? "text/csv;charset=utf-8" : "application/json;charset=utf-8";
+    var blob = new Blob([content], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    var safeTitle = (CurrentCase && CurrentCase.title ? CurrentCase.title : "Case").replace(/[^a-z0-9_-]+/gi, "_");
+    a.href = url;
+    a.download = "Anesthesia_Timeline_" + safeTitle + "." + fmt;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    if (typeof SimState !== "undefined" && SimState && SimState.ui) {
+        if (SimState.ui.downloadRevokeTimer != null) {
+            clearTimeout(SimState.ui.downloadRevokeTimer);
+        }
+        SimState.ui.downloadRevokeTimer = setTimeout(function () {
+            if (SimState && SimState.ui) SimState.ui.downloadRevokeTimer = null;
+            URL.revokeObjectURL(url);
+        }, 1000);
+    } else {
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
 }
 
 function RecordBpPoint(sbp, dbp) {
@@ -182,6 +329,7 @@ function RecordMeds(bAmount, iAmount) {
 
     if (!msg) return;
     CaseLogStr2 = CaseLogStr2.concat(FormatTimeStr() + "  " + msg.trim() + "\n");
+    PushTimelineEvent("drug", d.nameStr, msg.trim(), false);
     RefreshTrendChartIfVisible();
 }
 
@@ -215,7 +363,10 @@ function RecordFluids() {
     }
 }
 
-function BuildCaseSummaryFooter() {
+function BuildCaseSummaryFooter(includeDiagnostics) {
+    var showDiag = (typeof includeDiagnostics === "boolean")
+        ? includeDiagnostics
+        : Boolean(CurrentState && CurrentState.finalState !== 0);
     var lines = ["\n--- AIMS Case Summary ---"];
     lines.push("Duration: " + FormatTimeStr());
     lines.push(
@@ -225,7 +376,7 @@ function BuildCaseSummaryFooter() {
     );
     lines.push("EBL: " + Math.round(PddTebl || 0) + " mL | UO: " + Math.round(PddTuo || 0) + " mL");
 
-    if (typeof SimState !== "undefined" && SimState && SimState.case) {
+    if (showDiag && typeof SimState !== "undefined" && SimState && SimState.case) {
         var comps = SimState.case.triggeredComplications || [];
         var allergens = SimState.case.exposedAllergens || [];
         if (comps.length > 0) lines.push("Complications Triggered: " + comps.join(", "));
@@ -235,7 +386,7 @@ function BuildCaseSummaryFooter() {
 }
 
 function DownloadCaseLog() {
-    var text = CaseLogStr1 + CaseLogStr2 + BuildCaseSummaryFooter();
+    var text = CaseLogStr1 + CaseLogStr2 + BuildCaseSummaryFooter(Boolean(CurrentState && CurrentState.finalState !== 0));
     var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
@@ -245,7 +396,17 @@ function DownloadCaseLog() {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    if (typeof SimState !== "undefined" && SimState && SimState.ui) {
+        if (SimState.ui.downloadRevokeTimer != null) {
+            clearTimeout(SimState.ui.downloadRevokeTimer);
+        }
+        SimState.ui.downloadRevokeTimer = setTimeout(function () {
+            if (SimState && SimState.ui) SimState.ui.downloadRevokeTimer = null;
+            URL.revokeObjectURL(url);
+        }, 1000);
+    } else {
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
 }
 
 
@@ -406,7 +567,7 @@ function RenderTrendChart(canvas) {
         airway: "#6ECEB2",
         fluid: "#F4A27E",
         milestone: "#FCE300",
-        event: "#94A3B8"
+        event: "#868d98"
     };
     ctx.font = "8.5px 'IBM Plex Sans', sans-serif";
     var rowLastX = [-99, -99];
@@ -490,7 +651,7 @@ function RenderTrendChart(canvas) {
             ctx.fillRect(txBox, padT + 2, tw, 15);
             ctx.strokeStyle = "#262c38";
             ctx.strokeRect(txBox, padT + 2, tw, 15);
-            ctx.fillStyle = "#e2e8f0";
+            ctx.fillStyle = "#e9eaed";
             ctx.fillText(tip, txBox + 5, padT + 13);
         }
     }

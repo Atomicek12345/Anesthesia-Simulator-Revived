@@ -17,6 +17,10 @@ function CreateDefaultGasModelState() {
     };
 }
 
+/**
+ * Creates default dynamic arrhythmia and artifact engine state.
+ * @returns {object} Initialized arrhythmia state object.
+ */
 function CreateDefaultArrhythmiaState() {
     return {
         active: false,
@@ -43,7 +47,10 @@ function CreateDefaultArrhythmiaState() {
         artfActive: false,
         artfIntensity: 0,
         artfReason: "",
-        cauteryTimer: 0
+        cauteryTimer: 0,
+        cauteryGapSec: 0,
+        cauteryBurstSec: 0,
+        cauteryManualSec: 0
     };
 }
 
@@ -384,13 +391,28 @@ function DtAlpha(dt, tau) {
 function RecordComplication(label) {
     if (!SimState || !SimState.case || !label) return;
     var list = SimState.case.triggeredComplications;
-    if (list.indexOf(label) === -1) list.push(label);
+    if (list.indexOf(label) === -1) {
+        list.push(label);
+        if (typeof PushTimelineEvent === "function") {
+            PushTimelineEvent("complication", "Event: " + label, "", true);
+        }
+    }
 }
 
 function SyncPrimaryCircuitFault() {
     if (!SimState || !SimState.vent) return null;
     var map = SimState.vent.circuitFaults || {};
-    var order = ["disconnect", "exhaustedAbsorbent", "vaporizerEmpty"];
+    var order = [
+        "disconnect",
+        "o2SupplyLow",
+        "exhaustedAbsorbent",
+        "vaporizerEmpty",
+        "sampleLineOccluded",
+        "waterTrapFull",
+        "ecgLeadsOff",
+        "spo2SensorOff",
+        "tempProbeUnplugged"
+    ];
     for (var i = 0; i < order.length; i++) {
         if (map[order[i]]) {
             SimState.vent.circuitFault = order[i];
@@ -673,7 +695,7 @@ function EvaluateCaseModifiers() {
                 CurrentState.hiCo2ProdFlag = true;
                 RecordComplication("Malignant Hyperthermia");
                 if (typeof CaseLogStr2 === "string") {
-                    CaseLogStr2 += "MH ALERT: Trigger agent exposed in MH-susceptible patient! Discontinue trigger and give Dantrolene.\n";
+                    CaseLogStr2 += MakeTimeStrSafe() + "  [EVENT] Clinical change detected.\n";
                 }
             }
         }
@@ -693,7 +715,7 @@ function EvaluateCaseModifiers() {
                     SimState.case.exposedAllergens.push(dObj.nameStr);
                     RecordComplication("Anaphylaxis (" + dObj.nameStr + ")");
                     if (typeof CaseLogStr2 === "string") {
-                        CaseLogStr2 += "ANAPHYLAXIS ALERT: Patient exposed to allergen " + dObj.nameStr + "!\n";
+                        CaseLogStr2 += MakeTimeStrSafe() + "  [EVENT] Clinical change detected.\n";
                     }
                 }
             }
@@ -717,6 +739,9 @@ function GetPatientAgeCategory(lbm) {
     return "adult";
 }
 
+/**
+ * Advances arrhythmia triggers, cardioversion/defibrillation, and ECG artifact sources.
+ */
 function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaBlockLoad, ccbLoad, acidPh, tempC, lidoCe, hypoGlu, adeCe, antiMuscCe, awakeStim, spo2Now) {
     if (!CurrentCase || !CurrentState) return;
     if (SimState.hemo && SimState.hemo.dead) return;
@@ -773,7 +798,7 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
                 if (UserSyncedFlag) {
                     if (typeof CaseLogStr2 === "string") CaseLogStr2 += "Synchronized shock failed: no QRS detected in VFib.\n";
                 } else if (energy < minUnsyncJ) {
-                    if (typeof CaseLogStr2 === "string") CaseLogStr2 += "Insufficient shock energy (" + energy + " J) for VFib - use >= " + minUnsyncJ + " J.\n";
+                    if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no rhythm conversion.\n";
                 } else {
                     var vfConvertOk = !coldLock && ((netDrive < 1.35) || (antiArrLoad >= 0.45 && netDrive < 2.35));
                     if (vfConvertOk) {
@@ -790,20 +815,20 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
                             arr.aivrSec = 15 + Math.round(Math.random() * 7);
                             arr.aivrRate = 76 + Math.round(Math.random() * 18);
                             CurrentState.rhythm = "AIVR";
-                            if (typeof CaseLogStr2 === "string") CaseLogStr2 += "Defibrillation successful (" + energy + " J): post-ROSC reperfusion AIVR.\n";
+                            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): rhythm changed.\n";
                         } else {
                             CurrentState.rhythm = arr.origRhythm || "Sinus1";
-                            if (typeof CaseLogStr2 === "string") CaseLogStr2 += "Defibrillation successful (" + energy + " J): rhythm restored.\n";
+                            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): rhythm restored.\n";
                         }
                         if (typeof RecordEvent === "function") RecordEvent("ROSC", "milestone");
                     } else if (typeof CaseLogStr2 === "string") {
-                        CaseLogStr2 += "Refractory VFib (" + energy + " J): continue CPR, treat cause (Epinephrine / Amiodarone / Calcium / Bicarb / Rewarm).\n";
+                        CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no rhythm conversion.\n";
                     }
                 }
             } else if (r === "Vtach3") {
                 var reqJ = UserSyncedFlag ? minCardioJ : minUnsyncJ;
                 if (energy < reqJ) {
-                    if (typeof CaseLogStr2 === "string") CaseLogStr2 += "Insufficient shock energy (" + energy + " J) for VTach - use >= " + reqJ + " J.\n";
+                    if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no rhythm conversion.\n";
                 } else {
                     var vtConvertOk = !coldLock && ((netDrive < 1.55) || (antiArrLoad >= 0.35 && netDrive < 2.55));
                     if (vtConvertOk) {
@@ -821,19 +846,19 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
                             arr.aivrSec = 14 + Math.round(Math.random() * 6);
                             arr.aivrRate = 74 + Math.round(Math.random() * 16);
                             CurrentState.rhythm = "AIVR";
-                            if (typeof CaseLogStr2 === "string") CaseLogStr2 += "Cardioversion/defib successful (" + energy + " J): post-ROSC reperfusion AIVR.\n";
+                            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): rhythm changed.\n";
                         } else {
                             CurrentState.rhythm = arr.origRhythm || "Sinus1";
-                            if (typeof CaseLogStr2 === "string") CaseLogStr2 += "Cardioversion/defib successful (" + energy + " J): sinus rhythm restored.\n";
+                            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): rhythm restored.\n";
                         }
                         if (wasPulselessVt && typeof RecordEvent === "function") RecordEvent("ROSC", "milestone");
                     } else if (typeof CaseLogStr2 === "string") {
-                        CaseLogStr2 += "Refractory VTach (" + energy + " J): continue CPR/antiarrhythmics and treat reversible cause.\n";
+                        CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no rhythm conversion.\n";
                     }
                 }
             } else if (r === "Asystole1" || (hemo.peaActive && r !== "SVT")) {
                 if (typeof CaseLogStr2 === "string") {
-                    CaseLogStr2 += "Non-shockable rhythm (" + (r === "Asystole1" ? "Asystole" : "PEA") + "): shock not indicated - continue CPR and treat cause.\n";
+                    CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no change.\n";
                 }
             } else if (r === "SVT") {
                 var reqSvtJ = UserSyncedFlag ? minCardioJ : minUnsyncJ;
@@ -860,7 +885,13 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
     var isArrestElectrical = (r === "Asystole1" || r === "Vfib2" || (typeof PddHr === "number" && PddHr < 11));
     var artfReason = "";
     var artfIntensity = 0;
-    if (UserDoingCprFlag) {
+    if (arr.cauteryManualSec > 0) {
+        arr.cauteryManualSec = Math.max(0, arr.cauteryManualSec - dt);
+        if (!isArrestElectrical) {
+            artfReason = "Electrocautery";
+            artfIntensity = 0.95;
+        }
+    } else if (UserDoingCprFlag) {
         artfReason = "CPR Compressions";
         artfIntensity = 0.85;
     } else if (!isArrestElectrical) {
@@ -871,13 +902,26 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
             artfReason = "Patient Movement";
             artfIntensity = Math.min(1.0, 0.45 + awakeStim * 0.45);
         } else if (UserSurgeonModeStr === "operating") {
-            arr.cauteryTimer = ((arr.cauteryTimer || 0) + dt) % 24;
-            if (arr.cauteryTimer >= 21.2) {
-                artfReason = "Electrocautery";
-                artfIntensity = 0.95;
+            if (!arr.cauteryGapSec || arr.cauteryGapSec <= 0) {
+                arr.cauteryGapSec = 12 + Math.random() * 26;
+                arr.cauteryBurstSec = 1.4 + Math.random() * 3.4;
+                arr.cauteryTimer = 0;
+            }
+            arr.cauteryTimer = (arr.cauteryTimer || 0) + dt;
+            if (arr.cauteryTimer >= arr.cauteryGapSec) {
+                if (arr.cauteryTimer < arr.cauteryGapSec + arr.cauteryBurstSec) {
+                    artfReason = "Electrocautery";
+                    artfIntensity = 0.95;
+                } else {
+                    arr.cauteryTimer = 0;
+                    arr.cauteryGapSec = 12 + Math.random() * 26;
+                    arr.cauteryBurstSec = 1.4 + Math.random() * 3.4;
+                }
             }
         } else {
             arr.cauteryTimer = 0;
+            arr.cauteryGapSec = 0;
+            arr.cauteryBurstSec = 0;
         }
     }
     arr.artfActive = Boolean(artfIntensity > 0.1);
@@ -900,8 +944,7 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
             arr.svtTimer = 0;
             arr.svtCooldown = 55;
             if (typeof CaseLogStr2 === "string") {
-                var convMethod = adConverted ? "Adenosine AV nodal blockade" : (rateCtrlConverted ? "Antiarrhythmic rate-control" : "Vagal/anesthetic deepening");
-                CaseLogStr2 += MakeTimeStrSafe() + "  SVT CONVERTED: " + convMethod + " restored sinus rhythm.\n";
+                CaseLogStr2 += MakeTimeStrSafe() + "  Rhythm returned to baseline.\n";
             }
         }
     } else if ((r === "Sinus1" || r === "St1" || r === "St2") && !arr.active && !arr.aivrActive && !hemo.peaActive && arr.svtCooldown <= 0 && adeCe < 0.25 && bbCcbLoad < 0.55) {
@@ -922,7 +965,7 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
                 CurrentState.rhythm = "SVT";
                 RecordComplication("Supraventricular Tachycardia (SVT)");
                 if (typeof CaseLogStr2 === "string") {
-                    CaseLogStr2 += MakeTimeStrSafe() + "  ARRHYTHMIA ALERT: Paroxysmal SVT (" + arr.svtRate + " bpm)!\n";
+                    CaseLogStr2 += MakeTimeStrSafe() + "  Rhythm change detected.\n";
                 }
             }
         } else {
@@ -942,7 +985,7 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
             arr.aivrSec = 0;
             CurrentState.rhythm = arr.origRhythm || "Sinus1";
             if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += MakeTimeStrSafe() + "  AIVR resolved: sinus rhythm dominance restored.\n";
+                CaseLogStr2 += MakeTimeStrSafe() + "  Rhythm returned to baseline.\n";
             }
         }
     } else if ((r === "Sinus1" || r === "St1") && !arr.active && !arr.svtActive && !hemo.peaActive) {
@@ -954,7 +997,7 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
             arr.origRhythm = r;
             CurrentState.rhythm = "AIVR";
             if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += MakeTimeStrSafe() + "  ARRHYTHMIA ALERT: Accelerated idioventricular escape rhythm (AIVR " + arr.aivrRate + " bpm).\n";
+                CaseLogStr2 += MakeTimeStrSafe() + "  Rhythm change detected.\n";
             }
         }
     }
@@ -987,7 +1030,7 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
                     : (ischDrive > 0.9 ? "Myocardial Ischemia" : "Hypoxic / Acidotic Arrhythmia"))));
                 RecordComplication(CurrentState.rhythm === "Vfib2" ? "Ventricular Fibrillation" : "Ventricular Tachycardia");
                 if (typeof CaseLogStr2 === "string") {
-                    CaseLogStr2 += MakeTimeStrSafe() + "  ARRHYTHMIA ALERT: Degenerated into " + (CurrentState.rhythm === "Vfib2" ? "Ventricular Fibrillation" : "Ventricular Tachycardia") + " (" + hemo.arrestCause + ")!\n";
+                    CaseLogStr2 += MakeTimeStrSafe() + "  Acute rhythm deterioration detected.\n";
                 }
             }
         } else {
@@ -1002,13 +1045,13 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
             arr.triggerScore = 0;
             arr.shockCooldown = 12;
             hemo.pulselessVtach = false;
-            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  VTach terminated pharmacologically.\n";
+            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Rhythm returned to baseline.\n";
         } else if (arr.active && netDrive > 0.75 && arr.vtTimer > 14) {
             CurrentState.rhythm = "Vfib2";
             hemo.peaActive = false;
             hemo.pulselessVtach = false;
             RecordComplication("Ventricular Fibrillation");
-            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  ARRHYTHMIA ALERT: VTach degenerated into Ventricular Fibrillation!\n";
+            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Acute rhythm deterioration detected.\n";
         }
     }
 }
@@ -1212,6 +1255,22 @@ function StepPhysiologyDrugs(dt) {
     var proCe   = GetDrugCe(CachedDrugIdx.Protamine);
     var diphCe  = GetDrugCe(CachedDrugIdx.Diphenhydramine);
     PrpCalciumLoad = GetDrugCe(CachedDrugIdx.Calcium);
+    if (SimState && SimState.abg) {
+        var lbmAbg = Math.max(1, (CurrentCase && CurrentCase.leanBodyMass) ? CurrentCase.leanBodyMass : 70);
+        var prbcPerKg = (Number(PddTprbc) || 0) / lbmAbg;
+        var targetIca = 1.20 - Math.min(0.55, prbcPerKg * 0.015) + Math.min(0.50, (PrpCalciumLoad || 0) * 0.42);
+        if (!isFinite(targetIca)) targetIca = 1.20;
+        targetIca = Math.max(0.45, Math.min(2.0, targetIca));
+        var curIca = (typeof SimState.abg.ionizedCa === "number" && isFinite(SimState.abg.ionizedCa)) ? SimState.abg.ionizedCa : 1.20;
+        SimState.abg.ionizedCa = curIca + DtAlpha(dt, 4.0) * (targetIca - curIca);
+
+        var hepCe = GetDrugCe(CachedDrugIdx.Heparin);
+        var protCe = GetDrugCe(CachedDrugIdx.Protamine);
+        var netHep = Math.max(0, hepCe - protCe * 1.1);
+        var targetAct = Math.max(95, Math.min(999, 120 + netHep * 420));
+        var curAct = (typeof SimState.abg.actSec === "number" && isFinite(SimState.abg.actSec)) ? SimState.abg.actSec : 120;
+        SimState.abg.actSec = curAct + DtAlpha(dt, 4.0) * (targetAct - curAct);
+    }
 
     // 5. Smooth state-to-state baseline transitions
     var baseAlpha = isStateArrest ? DtAlpha(dt, 1.44) : DtAlpha(dt, 13.8);
@@ -1283,7 +1342,9 @@ function StepPhysiologyDrugs(dt) {
     if (peepLoad > 0) targetPreload -= peepLoad * 0.024 * (volRatio < 0 ? 1.6 : 1.0);
     if (PrpPneumothorax) targetPreload *= 0.42;
     if (UserPositionStr === "trend") targetPreload += 0.08;
-    else if (UserPositionStr === "reverseTrend" || UserPositionStr === "sitting") targetPreload -= 0.08;
+    else if (UserPositionStr === "lithotomy") targetPreload += 0.06;
+    else if (UserPositionStr === "prone") targetPreload -= 0.04;
+    else if (UserPositionStr === "reverseTrend" || UserPositionStr === "sitting" || UserPositionStr === "beachChair") targetPreload -= 0.08;
     if (sympComp > 0) targetPreload += 0.12 * Math.min(1.0, sympComp);
     targetPreload = Math.max(0.06, Math.min(1.40, targetPreload));
     hemo.preloadFactor += DtAlpha(dt, 4.2) * (targetPreload - hemo.preloadFactor);
@@ -1490,7 +1551,7 @@ function StepPhysiologyDrugs(dt) {
                 : (spo2Now < 75 ? "Hypoxic Bradycardic Arrest" : "Severe Bradycardic Asystole")));
             RecordComplication("Asystole Arrest");
             if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += MakeTimeStrSafe() + "  ARREST ALERT: Heart rate collapsed into Asystole (" + hemo.arrestCause + ")!\n";
+                CaseLogStr2 += MakeTimeStrSafe() + "  Loss of cardiac activity detected.\n";
             }
         }
     }
@@ -1541,7 +1602,9 @@ function StepPhysiologyDrugs(dt) {
     PddPapM = Math.max(3, PddPapM + papDelta * 0.8);
     PddPapW = Math.max(1, PddPapW + afterloadCongest * 0.7);
     if (UserPositionStr == "trend") { PddCvp += 2; PddPapS += 3; PddPapD += 2; PddPapM += 2; PddPapW += 2; }
-    if (UserPositionStr == "reverseTrend" || UserPositionStr == "sitting") {
+    if (UserPositionStr == "lithotomy") { PddCvp += 1; PddPapS += 1; PddPapD += 1; PddPapM += 1; PddPapW += 1; }
+    if (UserPositionStr == "prone") { PddCvp += 2; PddPapS += 2; PddPapD += 1; PddPapM += 2; PddPapW += 1; }
+    if (UserPositionStr == "reverseTrend" || UserPositionStr == "sitting" || UserPositionStr == "beachChair") {
         PddCvp = Math.max(0, PddCvp - 2);
         PddPapS = Math.max(4, PddPapS - 3); PddPapD = Math.max(2, PddPapD - 2); PddPapM = Math.max(3, PddPapM - 2); PddPapW = Math.max(1, PddPapW - 2);
     }
@@ -1587,7 +1650,7 @@ function StepPhysiologyDrugs(dt) {
             : (gluNow < 30 ? "Hypoglycemic PEA Arrest" : "Profound Shock PEA Arrest")))));
         RecordComplication("PEA Cardiac Arrest");
         if (typeof CaseLogStr2 === "string") {
-            CaseLogStr2 += MakeTimeStrSafe() + "  CODE BLUE: Pulseless Electrical Activity (PEA) - " + hemo.arrestCause + "! Start CPR, give Epinephrine, and treat cause!\n";
+            CaseLogStr2 += MakeTimeStrSafe() + "  CODE BLUE: Loss of pulsatile circulation.\n";
         }
     }
 
@@ -1604,7 +1667,7 @@ function StepPhysiologyDrugs(dt) {
             CurrentState.rhythm = "Asystole1";
             RecordComplication("Asystole Arrest");
             if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += MakeTimeStrSafe() + "  ARREST PROGRESSION: Unresuscitated PEA degenerated into Asystole!\n";
+                CaseLogStr2 += MakeTimeStrSafe() + "  Arrest rhythm deterioration detected.\n";
             }
         } else if (CurrentState.rhythm === "Vfib2" && !UserDoingCprFlag && (hemo.arrestSec > 95 || hemo.organDebt > 78)) {
             hemo.peaActive = false;
@@ -1613,7 +1676,7 @@ function StepPhysiologyDrugs(dt) {
             DynamicArrhythmia.active = false;
             RecordComplication("Asystole Arrest");
             if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += MakeTimeStrSafe() + "  ARREST PROGRESSION: Fine Ventricular Fibrillation degenerated into Asystole!\n";
+                CaseLogStr2 += MakeTimeStrSafe() + "  Arrest rhythm deterioration detected.\n";
             }
         }
 
@@ -1641,7 +1704,7 @@ function StepPhysiologyDrugs(dt) {
                     CurrentState.rhythm = "AIVR";
                 }
                 if (typeof CaseLogStr2 === "string") {
-                    CaseLogStr2 += MakeTimeStrSafe() + (peaReperf ? "  ROSC ACHIEVED: Spontaneous pulse restored (transient post-ROSC AIVR).\n" : "  ROSC ACHIEVED: Spontaneous pulse and arterial pressure restored!\n");
+                    CaseLogStr2 += MakeTimeStrSafe() + "  Return of spontaneous circulation.\n";
                 }
                 if (typeof RecordEvent === "function") RecordEvent("ROSC", "milestone");
             }
@@ -1667,7 +1730,7 @@ function StepPhysiologyDrugs(dt) {
                         CurrentState.rhythm = "Sinus1";
                     }
                     if (typeof CaseLogStr2 === "string") {
-                        CaseLogStr2 += MakeTimeStrSafe() + (asyReperf ? "  ROSC ACHIEVED: Post-ROSC AIVR and spontaneous circulation restored!\n" : "  ROSC ACHIEVED: Sinus rhythm and spontaneous circulation restored!\n");
+                        CaseLogStr2 += MakeTimeStrSafe() + "  Return of spontaneous circulation.\n";
                     }
                     if (typeof RecordEvent === "function") RecordEvent("ROSC", "milestone");
                 }
@@ -1884,6 +1947,34 @@ function StepPhysiologyDrugs(dt) {
     }
 
     StepPhysiologyNeuro(dt, false);
+    SampleDrugPkRing();
+}
+
+/**
+ * Records normalized plasma (pkC1) and effect-site (pkCe) concentrations for key IV agents.
+ * Uses preallocated Float32Array(60) buffers inside SimState.drugs.pkRing with zero allocations.
+ */
+function SampleDrugPkRing() {
+    if (!SimState || !SimState.drugs || !SimState.drugs.pkRing) return;
+    var dr = SimState.drugs;
+    var nowSec = Math.floor(typeof CaseTimeInSec === "number" && isFinite(CaseTimeInSec) ? CaseTimeInSec : 0);
+    if (nowSec === dr.pkLastSampleSec) return;
+    dr.pkLastSampleSec = nowSec;
+    var idx = dr.pkRingIdx % 60;
+    var keys = ["Propofol", "Sufentanil", "Fentanyl", "Remifentanil", "Rocuronium", "Epinephrine", "Phenylephrine", "Norepinephrine"];
+    for (var i = 0; i < keys.length; i++) {
+        var name = keys[i];
+        var slot = dr.pkRing[name];
+        if (!slot || !slot.cp || !slot.ce) continue;
+        var dIdx = CachedDrugIdx ? CachedDrugIdx[name] : -1;
+        var d = (dIdx > 0 && DrugInfo && DrugInfo.Drugs) ? DrugInfo.Drugs[dIdx] : null;
+        var cpVal = (d && isFinite(d.pkC1)) ? d.pkC1 : 0;
+        var ceVal = (d && isFinite(d.pkCe)) ? d.pkCe : 0;
+        slot.cp[idx] = cpVal;
+        slot.ce[idx] = ceVal;
+    }
+    dr.pkRingIdx = (idx + 1) % 60;
+    if (dr.pkRingCount < 60) dr.pkRingCount += 1;
 }
 
 function StepPhysiologyNeuro(dt, hemoDead) {
@@ -2083,22 +2174,46 @@ function StepPhysiologyResp(dt) {
 
     var ketMic = GetDrugCe(CachedDrugIdx.Ketamine);
     var dexMic = GetDrugCe(CachedDrugIdx.Dexmedetomidine);
-    var respDepress = Math.max(0, PddDoa - 0.6 * ketMic - 0.55 * dexMic);
-    if (respDepress > 0.85) {
+    var volMac = Math.max(0, isFinite(PrpMac) ? PrpMac : 0);
+    var nalCe = GetDrugCe(CachedDrugIdx.Naloxone);
+    var opiRaw = GetDrugCe(CachedDrugIdx.Fentanyl) +
+        1.2 * GetDrugCe(CachedDrugIdx.Remifentanil) +
+        GetDrugCe(CachedDrugIdx.Sufentanil) +
+        0.45 * GetDrugCe(CachedDrugIdx.Morphine) +
+        0.45 * GetDrugCe(CachedDrugIdx.Hydromorphone);
+    var opiEff = opiRaw / (1.0 + 3.0 * nalCe);
+    var ivMicBase = Math.max(0, isFinite(PddMic) ? PddMic : 0);
+    var nonOpiIvDep = Math.max(0, ivMicBase - 0.6 * ketMic - 0.55 * dexMic - 0.45 * opiEff);
+    var ageCatResp = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory() : "adult";
+    var ageRespSens = (ageCatResp === "neonatal") ? 1.15 : ((ageCatResp === "elderly") ? 1.12 : ((ageCatResp === "pediatric") ? 1.04 : 1.0));
+    var co2Now = (isFinite(PrpArtPco2) && PrpArtPco2 > 0) ? PrpArtPco2 : 40;
+    var co2DriveBoost = Math.max(0, (co2Now - 42.0) * 0.025);
+    var volRespDep = volMac * 0.52;
+    var opiRespDep = opiEff * 0.72 * ageRespSens;
+    var ivHypDep = nonOpiIvDep * 0.92 * ageRespSens;
+    var synDep = (opiEff > 0.05 && (volMac > 0.1 || nonOpiIvDep > 0.1))
+        ? Math.min(0.65, 0.55 * Math.sqrt(opiEff * (volMac * 0.8 + nonOpiIvDep)))
+        : 0;
+    var respDepress = Math.max(0, volRespDep + opiRespDep + ivHypDep + synDep);
+    var effRespDep = Math.max(0, respDepress - co2DriveBoost);
+    var driveScale = (effRespDep >= 0.92 || !isFinite(effRespDep)) ? 0 : Math.min(1.0, Math.max(0, 1.0 - Math.max(0, effRespDep - 0.20) / 0.72));
+    var opiRrBrake = Math.max(0.35, 1.0 - Math.min(0.65, opiEff * 0.45));
+    var volTachy = (volMac > 0.15 && opiEff < 0.2) ? (Math.min(0.16, (volMac - 0.15) * 0.18) * (1.0 - Math.min(1.0, opiEff * 5.0))) : 0;
+    if (effRespDep >= 0.92 || !isFinite(effRespDep)) {
         fSpontRr = 0; fSpontTv = 0;
-    } else if (respDepress > 0.35) {
-        var driveScale = 1.0 - (respDepress - 0.35) / 0.5;
-        fSpontRr *= Math.max(0.25, 0.35 + 0.65 * driveScale);
-        fSpontTv *= Math.max(0.30, 0.40 + 0.60 * driveScale);
-    } else if ((PrpArtPco2 || 40) < 39) {
-        var hypocapBrake = Math.sqrt(Math.max(0.75, (PrpArtPco2 || 40) / 39.0));
-        fSpontRr *= hypocapBrake;
-        fSpontTv *= hypocapBrake;
+    } else {
+        var rrDrive = 0.20 + 0.80 * driveScale;
+        var tvDrive = 0.22 + 0.78 * driveScale;
+        fSpontRr *= Math.max(0.15, Math.min(1.18, (rrDrive + volTachy * driveScale) * opiRrBrake));
+        fSpontTv *= Math.max(0.20, Math.min(1.0, tvDrive * (1.0 - Math.min(0.18, volMac * 0.12))));
+        if (effRespDep < 0.25 && co2Now < 39) {
+            var hypocapBrake = Math.sqrt(Math.max(0.75, co2Now / 39.0));
+            fSpontRr *= hypocapBrake;
+            fSpontTv *= hypocapBrake;
+        }
     }
 
-    var co2DriveBoost = Math.max(0, ((PrpArtPco2 || 40) - 42.0) * 0.025);
-    var effRespDep = Math.max(0, respDepress - co2DriveBoost);
-    var centerDrive = (effRespDep >= 0.95) ? 0 : Math.min(1.0, (0.95 - effRespDep) / 0.60);
+    var centerDrive = (effRespDep >= 0.92) ? 0 : Math.min(1.0, (0.92 - effRespDep) / 0.62);
     var nmbDrive = (PddNmb >= 0.72) ? 0 : Math.min(1.0, (0.72 - PddNmb) / 0.57);
     var hemoDeadOrPea = Boolean(SimState && SimState.hemo && (SimState.hemo.peaActive || SimState.hemo.pulselessVtach || SimState.hemo.dead));
     var arrestNow = (CurrentState.rhythm == "Asystole1" || CurrentState.rhythm == "Vfib2" || PddHr < 11 || hemoDeadOrPea);
@@ -2454,9 +2569,11 @@ function StepPhysiologyResp(dt) {
         GasState = gs;
     }
 
-    PrpTotalFlow = UserO2Flow + UserAirFlow + UserN2OFlow;
+    var faultO2Low = HasCircuitFault("o2SupplyLow");
+    var effO2Flow = faultO2Low ? 0 : UserO2Flow;
+    PrpTotalFlow = effO2Flow + UserAirFlow + UserN2OFlow;
     var fgf = PrpTotalFlow;
-    var fgO2  = (fgf > 0.05) ? (100 * (UserO2Flow + 0.21 * UserAirFlow) / fgf) : 21.0;
+    var fgO2  = (fgf > 0.05) ? (100 * (effO2Flow + 0.21 * UserAirFlow) / fgf) : 21.0;
     var fgN2O = (fgf > 0.05) ? (100 * UserN2OFlow / fgf) : 0.0;
 
     var vapFlowWt = faultVapEmpty
@@ -2568,8 +2685,8 @@ function StepPhysiologyResp(dt) {
     PrpAlvHal = gs.alvHal;
 
     var apneaLimitSec = (typeof GetAlarmLimits === "function")
-        ? (GetAlarmLimits().apneaSec || 10)
-        : ((CurrentCase.patientCategory === "pediatric" || CurrentCase.patientCategory === "neonatal" || lbm < 40) ? 5 : 10);
+        ? (GetAlarmLimits().apneaSec || 13)
+        : ((CurrentCase.patientCategory === "pediatric" || CurrentCase.patientCategory === "neonatal" || lbm < 40) ? 6 : 13);
 
     var respState = SimState.resp;
     if (PrpMonRr > 0 && PrpMonTv > 0) {
@@ -2744,8 +2861,8 @@ function StepPhysiologyResp(dt) {
         }
     }
 
-    if (targetEtCO2 > 2 && PddTransientEtco2 > 0.1) {
-        targetEtCO2 += PddTransientEtco2;
+    if (targetEtCO2 > 2 && isFinite(PddTransientEtco2) && Math.abs(PddTransientEtco2) > 0.1) {
+        targetEtCO2 = Math.max(2, targetEtCO2 + PddTransientEtco2);
     }
 
     if (hemoDead) {
@@ -2770,6 +2887,39 @@ function StepPhysiologyResp(dt) {
 
     if (faultAbsorb && circuitToLungs && !isArrest) {
         PrpArtPco2 = Math.min(95.0, PrpArtPco2 + 0.14 * gasSpeed * dt);
+    }
+
+    if (SimState && SimState.gas && SimState.vent) {
+        var isFlushingNow = (typeof UserO2FlushSec === "number" && UserO2FlushSec > 0);
+        var effFgfStep = (UserVentPausedSec > 0) ? 0 : fgf;
+        var rebreathRatio = (circuitToLungs && vaLmin > 0.05 && effFgfStep < vaLmin)
+            ? Math.max(0.15, Math.min(1.0, (vaLmin - effFgfStep) / Math.max(1.0, vaLmin)))
+            : 0;
+        var targetFiCo2 = (faultAbsorb && circuitToLungs && !isArrest && !(UserVentPausedSec > 0) && !isFlushingNow && rebreathRatio > 0)
+            ? Math.min(18.0, Math.max(3.5, (PrpEtCO2 || PrpArtPco2 || 38) * 0.28 * rebreathRatio))
+            : 0;
+        var prevFiCo2 = Number.isFinite(SimState.gas.fiCo2) ? SimState.gas.fiCo2 : 0;
+        var fiCo2Tau = (targetFiCo2 > prevFiCo2) ? 6.0 : (isFlushingNow ? 1.5 : 3.5);
+        SimState.gas.fiCo2 = Math.max(0, Math.min(25, prevFiCo2 + DtAlpha(dt, fiCo2Tau) * (targetFiCo2 - prevFiCo2)));
+
+        var sampleDraw = HasCircuitFault("sampleLineOccluded") ? 0 : 0.18;
+        var reqCircuitFlow = Math.max(0.08, vo2Lmin + sampleDraw);
+        var curDeficit = Number.isFinite(SimState.vent.freshGasDeficitSec) ? SimState.vent.freshGasDeficitSec : 0;
+        var inPosPress = (UserBreathModeStr === "ventilator" || UserBreathModeStr === "bagControl");
+        if (UserConnectedFlag && !faultDisc && !(UserVentPausedSec > 0) && inPosPress) {
+            if (isFlushingNow) {
+                curDeficit = Math.max(0, curDeficit - 15.0 * dt);
+            } else if (effFgfStep <= 0.08) {
+                curDeficit = Math.min(120, curDeficit + 1.15 * dt);
+            } else if (effFgfStep < reqCircuitFlow) {
+                curDeficit = Math.min(120, curDeficit + 0.55 * dt);
+            } else {
+                curDeficit = Math.max(0, curDeficit - 4.0 * dt);
+            }
+        } else {
+            curDeficit = Math.max(0, curDeficit - 3.0 * dt);
+        }
+        SimState.vent.freshGasDeficitSec = curDeficit;
     }
 
     PddAddedBicarb *= Math.pow(0.999, dt);

@@ -148,7 +148,15 @@ function createDefaultSimState() {
             gradeStr: "Incomplete",
             surgicalPhase: "preop",
             triggeredComplications: [],
-            exposedAllergens: []
+            exposedAllergens: [],
+            seed: "",
+            difficulty: "attending",
+            templateId: "",
+            specialty: "",
+            surgeonTemperament: "standard",
+            surgeonReq: null,
+            surgeonHistory: [],
+            careerLaunchOpts: null
         },
         hemo: {
             hr: 0,
@@ -270,6 +278,7 @@ function createDefaultSimState() {
             fiN2O: 0,
             fiO2: 21,
             fiSev: 0,
+            fiCo2: 0,
             etCo2: 0,
             transientEtco2: 0,
             mac: 0,
@@ -287,8 +296,13 @@ function createDefaultSimState() {
             potassium: 4.1,
             deltaPot: 0,
             calciumLoad: 0,
+            ionizedCa: 1.2,
+            actSec: 120,
             lactate: 1.0,
-            baseExcess: 0.0
+            baseExcess: 0.0,
+            labHistory: [],
+            pendingLabs: [],
+            lastLabDrawSec: -1
         },
         drugs: {
             doa: 0,
@@ -298,7 +312,21 @@ function createDefaultSimState() {
             preparedBolus: 0,
             preparedInfusion: null,
             searchText: "",
-            overdosedFlag: false
+            overdosedFlag: false,
+            ceStripOpen: false,
+            pkRingIdx: 0,
+            pkRingCount: 0,
+            pkLastSampleSec: -1,
+            pkRing: {
+                "Propofol":       { cp: new Float32Array(60), ce: new Float32Array(60) },
+                "Sufentanil":     { cp: new Float32Array(60), ce: new Float32Array(60) },
+                "Fentanyl":       { cp: new Float32Array(60), ce: new Float32Array(60) },
+                "Remifentanil":   { cp: new Float32Array(60), ce: new Float32Array(60) },
+                "Rocuronium":     { cp: new Float32Array(60), ce: new Float32Array(60) },
+                "Epinephrine":    { cp: new Float32Array(60), ce: new Float32Array(60) },
+                "Phenylephrine":  { cp: new Float32Array(60), ce: new Float32Array(60) },
+                "Norepinephrine": { cp: new Float32Array(60), ce: new Float32Array(60) }
+            }
         },
         neuro: {
             electrodesPlaced: false,
@@ -316,16 +344,28 @@ function createDefaultSimState() {
             eegPhaseAccum: 0
         },
         alarms: {
+            pausedUntilSec: 0,
+            apneaSec: 0,
+            co2ApneaSec: 0,
+            lastPlayTime: 0,
+            lastPrio: "",
+            activeAlarms: [],
+            cachedBpSys: NaN,
+            cachedBpMean: NaN,
+            noPerfusionSec: 0,
+            abpNoPulseSec: 0,
+            lastEvalCaseSec: NaN,
             alarmVolume: 0.8,
             userLimits: null,
             behavior: {
                 validationDelaySec: 2,
-                escalatePersistent: true,
+                escalatePersistent: false,
                 neonatalO2Warn: null,
                 xMacWarn: true,
                 stAlarmEnabled: true
             },
             conditionStartMs: {},
+            conditionStartSec: {},
             ackedKeys: {},
             lastAckAtSec: -1,
             lastAckPrioRank: 0,
@@ -335,7 +375,20 @@ function createDefaultSimState() {
             ventActiveEver: false,
             agentActiveEver: false,
             abpNoPulseConfirmed: false,
-            spo2NoPerfConfirmed: false
+            spo2NoPerfConfirmed: false,
+            cycleIndex: 0,
+            cycleLastCaseSec: 0,
+            catAudioIdx: 0,
+            lastPlayedCatByPrio: {},
+            xMacWashoutAcked: false,
+            lastXMacDial: 0,
+            arrRelearnUntilSec: 10,
+            lastArrRhythm: "Sinus1",
+            scioWarmupDone: false,
+            scioWarmupUntilSec: -1,
+            scioLastZeroSec: -1,
+            scioZeroUntilSec: -1,
+            prevConnected: false
         },
         fluids: {
             iv: [
@@ -387,7 +440,9 @@ function createDefaultSimState() {
             bagApl: 0,
             checkedCircuitFlag: false,
             circuitFault: null,
-            circuitFaults: {}
+            circuitFaults: {},
+            freshGasDeficitSec: 0,
+            lastPrimaryVap: ""
         },
         monitor: {
             currentHemoWave: null,
@@ -458,7 +513,30 @@ function createDefaultSimState() {
             pause: false,
             ventLogTimer: null,
             a500FlushTimer: null,
-            lastExamLogSec: -1
+            downloadRevokeTimer: null,
+            saveBtnTimer: null,
+            drugSearchBlurTimer: null,
+            trendDrawTimer: null,
+            pedsDoseOpen: false,
+            lastExamLogSec: -1,
+            timelineEvents: [],
+            timelineFilter: "all"
+        },
+        debug: {
+            unlocked: false,
+            activeSubTab: "state",
+            stateRoot: "SimState",
+            stateFilter: "",
+            stateExpanded: { "SimState": true, "CurrentState": true },
+            liveRefresh: true,
+            crisisFilter: "",
+            crisisCat: "all",
+            drugFilter: "",
+            drugMode: "all",
+            physioWriteMode: "target",
+            activeIncidents: [],
+            pinnedCe: {},
+            lastActionMsg: ""
         }
     };
 }
@@ -509,6 +587,25 @@ function resetSimState(options) {
         : 0.8;
     var preservedCase = (opts.preserveCase && SimState.case) ? SimState.case.currentCase : null;
     var preservedCaseIndex = (opts.preserveCase && SimState.case) ? SimState.case.currentCaseIndex : 0;
+    var preservedCareerSeed = (opts.preserveCase && SimState.case) ? (SimState.case.seed || "") : "";
+    var preservedCareerDiff = (opts.preserveCase && SimState.case) ? (SimState.case.difficulty || "attending") : "attending";
+    var preservedCareerTpl = (opts.preserveCase && SimState.case) ? (SimState.case.templateId || "") : "";
+    var preservedCareerSpec = (opts.preserveCase && SimState.case) ? (SimState.case.specialty || "") : "";
+    var preservedCareerTemp = (opts.preserveCase && SimState.case) ? (SimState.case.surgeonTemperament || "standard") : "standard";
+    var preservedCareerLaunch = (opts.preserveCase && SimState.case) ? (SimState.case.careerLaunchOpts || null) : null;
+    var preservedDebug = (SimState.debug) ? {
+        unlocked: Boolean(SimState.debug.unlocked),
+        activeSubTab: SimState.debug.activeSubTab || "state",
+        stateRoot: SimState.debug.stateRoot || "SimState",
+        stateFilter: SimState.debug.stateFilter || "",
+        stateExpanded: SimState.debug.stateExpanded || { "SimState": true, "CurrentState": true },
+        liveRefresh: SimState.debug.liveRefresh !== false,
+        crisisFilter: SimState.debug.crisisFilter || "",
+        crisisCat: SimState.debug.crisisCat || "all",
+        drugFilter: SimState.debug.drugFilter || "",
+        drugMode: SimState.debug.drugMode || "all",
+        physioWriteMode: SimState.debug.physioWriteMode || "target"
+    } : null;
 
     if (opts.clearLoop && SimState.case && SimState.case.timeoutId != null) {
         clearTimeout(SimState.case.timeoutId);
@@ -520,6 +617,22 @@ function resetSimState(options) {
     if (SimState.ui && SimState.ui.a500FlushTimer != null) {
         clearInterval(SimState.ui.a500FlushTimer);
         SimState.ui.a500FlushTimer = null;
+    }
+    if (SimState.ui && SimState.ui.downloadRevokeTimer != null) {
+        clearTimeout(SimState.ui.downloadRevokeTimer);
+        SimState.ui.downloadRevokeTimer = null;
+    }
+    if (SimState.ui && SimState.ui.saveBtnTimer != null) {
+        clearTimeout(SimState.ui.saveBtnTimer);
+        SimState.ui.saveBtnTimer = null;
+    }
+    if (SimState.ui && SimState.ui.drugSearchBlurTimer != null) {
+        clearTimeout(SimState.ui.drugSearchBlurTimer);
+        SimState.ui.drugSearchBlurTimer = null;
+    }
+    if (SimState.ui && SimState.ui.trendDrawTimer != null) {
+        clearTimeout(SimState.ui.trendDrawTimer);
+        SimState.ui.trendDrawTimer = null;
     }
 
     var fresh = createDefaultSimState();
@@ -539,6 +652,26 @@ function resetSimState(options) {
     if (opts.preserveCase) {
         SimState.case.currentCase = preservedCase;
         SimState.case.currentCaseIndex = preservedCaseIndex;
+        SimState.case.seed = preservedCareerSeed;
+        SimState.case.difficulty = preservedCareerDiff;
+        SimState.case.templateId = preservedCareerTpl;
+        SimState.case.specialty = preservedCareerSpec;
+        SimState.case.surgeonTemperament = preservedCareerTemp;
+        SimState.case.careerLaunchOpts = preservedCareerLaunch;
+    }
+
+    if (preservedDebug && SimState.debug) {
+        SimState.debug.unlocked = preservedDebug.unlocked;
+        SimState.debug.activeSubTab = preservedDebug.activeSubTab;
+        SimState.debug.stateRoot = preservedDebug.stateRoot;
+        SimState.debug.stateFilter = preservedDebug.stateFilter;
+        SimState.debug.stateExpanded = preservedDebug.stateExpanded;
+        SimState.debug.liveRefresh = preservedDebug.liveRefresh;
+        SimState.debug.crisisFilter = preservedDebug.crisisFilter;
+        SimState.debug.crisisCat = preservedDebug.crisisCat;
+        SimState.debug.drugFilter = preservedDebug.drugFilter;
+        SimState.debug.drugMode = preservedDebug.drugMode;
+        SimState.debug.physioWriteMode = preservedDebug.physioWriteMode;
     }
 
     resetDrugPkCompounds();

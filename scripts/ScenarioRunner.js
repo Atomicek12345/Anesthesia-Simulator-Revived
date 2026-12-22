@@ -436,7 +436,10 @@ function InstantiateCaseDefinition(rawCase) {
     if (typeof rawCase === "function") {
         resolved = rawCase();
     } else if (rawCase && typeof rawCase.generate === "function") {
-        resolved = rawCase.generate();
+        var genOpts = (typeof SimState !== "undefined" && SimState && SimState.case && SimState.case.careerLaunchOpts)
+            ? SimState.case.careerLaunchOpts
+            : null;
+        resolved = rawCase.generate(genOpts);
     }
 
     var source = resolved || {};
@@ -459,6 +462,9 @@ function SetCurrentCase(optIndex) {
 
     CurrentCaseIndex = tmpIndex;
     CurrentCase = InstantiateCaseDefinition(CaseData[CurrentCaseIndex]);
+    if (CurrentCase && typeof CurrentCase.resetForRetry === "function") {
+        CurrentCase.resetForRetry();
+    }
 
     InitializeCaseParams();
     CaseTimeInSec = 0;
@@ -479,6 +485,7 @@ function SetCurrentCase(optIndex) {
         SimState.ui.chartSubTab = "preop";
         SimState.ui.activeTab = "chart";
     }
+    if (typeof ClearOrTabBadge === "function") ClearOrTabBadge();
     if ($("divOverlayLayer")) { $("divOverlayLayer").innerHTML = ""; $("divOverlayLayer").hide(); }
     if ($("divPauseOverlay")) { $("divPauseOverlay").innerHTML = ""; $("divPauseOverlay").hide(); }
 
@@ -583,19 +590,32 @@ function Update() {
     if (currentTime - LastOneSecUpdate >= 200) {
         LastOneSecUpdate = currentTime;
         if (caseActive) {
-            if (UpdateOneSecCount == 0) { PredictDrugDeltas(); }
+            if (UpdateOneSecCount == 0) {
+                if (typeof ApplyDebugPinnedCe === "function") { ApplyDebugPinnedCe(); }
+                PredictDrugDeltas();
+                if (typeof ApplyDebugPinnedCe === "function") { ApplyDebugPinnedCe(); }
+            }
             else if (UpdateOneSecCount == 1) { PredictRespParams(); }
             else if (UpdateOneSecCount == 2) { UpdateSurgeon(); }
-            else if (UpdateOneSecCount == 3) { if (CurrentState.finalState == 0) { ProcessModernEvents(); } }
+            else if (UpdateOneSecCount == 3) {
+                if (CurrentState.finalState == 0) {
+                    ProcessModernEvents();
+                    if (typeof StepDebugComplications === "function") { StepDebugComplications(1.0); }
+                }
+            }
             else if (UpdateOneSecCount == 4) {
                 if (CurrentState.finalState == 0) {
                     CaseTimeInSec += 1;
+                    StepPocLabs(1);
                     RecordSample(false);
                 }
                 UpdateNumberDisplay();
                 UpdateEhrHeader();
                 if (typeof RefreshQuickDock === "function") { RefreshQuickDock(); }
                 if (typeof UpdateAlarms === "function") { UpdateAlarms(); }
+                if (SimState && SimState.ui && SimState.ui.activeOverlay === "debug" && typeof RefreshDebugSuiteLive === "function") {
+                    RefreshDebugSuiteLive();
+                }
                 UpdateOneSecCount = -1;
             }
             UpdateOneSecCount += 1;
@@ -603,11 +623,103 @@ function Update() {
             UpdateNumberDisplay();
             UpdateEhrHeader();
             if (typeof RefreshQuickDock === "function") { RefreshQuickDock(); }
+            if (SimState && SimState.ui && SimState.ui.activeOverlay === "debug" && typeof RefreshDebugSuiteLive === "function") {
+                RefreshDebugSuiteLive();
+            }
             UpdateOneSecCount = 0;
         }
     }
     if (currentTime - LastTenSecUpdate >= 10000) { LastTenSecUpdate = currentTime; }
     MyTimeout = setTimeout(Update, TimeoutInterval);
+}
+
+/**
+ * Queues selected point-of-care OR lab panels with a 4 s simulated turnaround.
+ * @param {Array<string>} panels Panel keys to order (abg, hct, lytes, gluc, act).
+ * @return {boolean} True when at least one panel was queued.
+ */
+function QueuePocLabOrder(panels) {
+    if (!SimState || !SimState.abg || !Array.isArray(panels) || panels.length === 0) return false;
+    var abg = SimState.abg;
+    if (!Array.isArray(abg.pendingLabs)) abg.pendingLabs = [];
+    var order = {
+        id: "lab_" + CaseTimeInSec + "_" + abg.pendingLabs.length,
+        panels: panels.slice(),
+        remainingSec: 4,
+        totalSec: 4,
+        orderedAtSec: CaseTimeInSec,
+        orderedAtStr: (typeof MakeTimeStr === "function") ? MakeTimeStr() : (CaseTimeInSec + "s")
+    };
+    abg.pendingLabs.push(order);
+    CaseLogStr2 += order.orderedAtStr + "  STAT POC lab drawn: " + panels.join(", ").toUpperCase() + ".\n";
+    return true;
+}
+
+/**
+ * Advances pending POC lab timers by dt simulated seconds and records completed snapshots.
+ * @param {number} dt Simulated elapsed seconds.
+ */
+function StepPocLabs(dt) {
+    if (!SimState || !SimState.abg || !Array.isArray(SimState.abg.pendingLabs)) return;
+    var abg = SimState.abg;
+    if (abg.pendingLabs.length === 0) return;
+    var step = (typeof dt === "number" && isFinite(dt) && dt > 0) ? dt : 1;
+    var completed = [];
+    var remaining = [];
+    for (var i = 0; i < abg.pendingLabs.length; i++) {
+        var o = abg.pendingLabs[i];
+        o.remainingSec -= step;
+        if (o.remainingSec <= 0) {
+            completed.push(o);
+        } else {
+            remaining.push(o);
+        }
+    }
+    abg.pendingLabs = remaining;
+
+    if (completed.length > 0) {
+        if (!Array.isArray(abg.labHistory)) abg.labHistory = [];
+        for (var c = 0; c < completed.length; c++) {
+            var item = completed[c];
+            var snap = {
+                timeSec: CaseTimeInSec,
+                timeStr: (typeof MakeTimeStr === "function") ? MakeTimeStr() : (CaseTimeInSec + "s"),
+                panels: item.panels,
+                ph: Number.isFinite(PrpArtPh) ? +PrpArtPh.toFixed(2) : 7.40,
+                pco2: Number.isFinite(PrpArtPco2) ? Math.round(PrpArtPco2) : 40,
+                po2: Number.isFinite(PrpArtPo2) ? Math.round(PrpArtPo2) : 95,
+                hco3: Number.isFinite(PrpArtBicarb) ? +PrpArtBicarb.toFixed(1) : 24.0,
+                be: Number.isFinite(PrpBaseExcess) ? +PrpBaseExcess.toFixed(1) : 0.0,
+                lactate: Number.isFinite(PrpLactate) ? +PrpLactate.toFixed(1) : 1.0,
+                hct: Number.isFinite(PrpHct) ? Math.round(PrpHct) : 40,
+                na: Number.isFinite(Number(CurrentState && CurrentState.sodium)) ? Math.round(Number(CurrentState.sodium)) : 140,
+                k: Number.isFinite(PrpPotassium) ? +PrpPotassium.toFixed(1) : 4.1,
+                ica: Number.isFinite(abg.ionizedCa) ? +abg.ionizedCa.toFixed(2) : 1.20,
+                glucose: Number.isFinite(PrpGlucose) ? Math.round(PrpGlucose) : 100,
+                act: Number.isFinite(abg.actSec) ? Math.round(abg.actSec) : 120
+            };
+            abg.labHistory.push(snap);
+            if (abg.labHistory.length > 12) abg.labHistory.shift();
+            abg.lastLabDrawSec = CaseTimeInSec;
+
+            var parts = [];
+            if (item.panels.indexOf("abg") !== -1) {
+                parts.push("ABG pH " + snap.ph.toFixed(2) + " PaCO2 " + snap.pco2 + " PaO2 " + snap.po2 + " BE " + snap.be.toFixed(1) + " Lac " + snap.lactate.toFixed(1));
+            }
+            if (item.panels.indexOf("hct") !== -1) parts.push("Hct " + snap.hct + "%");
+            if (item.panels.indexOf("lytes") !== -1) parts.push("Na " + snap.na + " K+ " + snap.k.toFixed(1) + " iCa " + snap.ica.toFixed(2));
+            if (item.panels.indexOf("gluc") !== -1) parts.push("Gluc " + snap.glucose);
+            if (item.panels.indexOf("act") !== -1) parts.push("ACT " + snap.act + "s");
+            CaseLogStr2 += snap.timeStr + "  POC Result: " + parts.join(" | ") + "\n";
+            if (typeof PushTimelineEvent === "function") {
+                PushTimelineEvent("lab", "POC Lab Result", parts.join(" | "), false);
+            }
+        }
+    }
+
+    if (SimState.ui && SimState.ui.activeTab === "chart" && SimState.ui.chartSubTab === "labs" && !SimState.ui.activeOverlay && typeof RefreshPocLabsUi === "function") {
+        RefreshPocLabsUi();
+    }
 }
 
 function UpdateSurgeon() {
@@ -647,7 +759,12 @@ function UpdateSurgeon() {
     } else if (SimState && SimState.ui) {
         SimState.ui.orNotification = true;
         var badge = $("orTabBadge");
-        if (badge) badge.style.display = "inline-block";
+        if (badge) {
+            badge.style.display = "inline-block";
+            var activeReq = (SimState.case && SimState.case.surgeonReq) ? SimState.case.surgeonReq : null;
+            var isUrg = Boolean(activeReq && activeReq.status === "active" && activeReq.attempt >= 3);
+            if (badge.classList && badge.classList.toggle) badge.classList.toggle("is-urgent", isUrg);
+        }
     }
 }
 

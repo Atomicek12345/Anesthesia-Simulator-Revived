@@ -14,7 +14,7 @@ function LoadAlarmConfig() {
         limitsByCategory: {},
         behavior: {
             validationDelaySec: 2,
-            escalatePersistent: true,
+            escalatePersistent: false,
             neonatalO2Warn: true,
             xMacWarn: true,
             stAlarmEnabled: true
@@ -69,9 +69,9 @@ function SaveAlarmConfigFromState(al) {
         var payload = {
             alarmVolume: (typeof al.alarmVolume === "number" && isFinite(al.alarmVolume)) ? al.alarmVolume : 0.8,
             limitsByCategory: al.limitsByCategory || {},
-            behavior: {
+        behavior: {
                 validationDelaySec: (typeof beh.validationDelaySec === "number" && isFinite(beh.validationDelaySec)) ? beh.validationDelaySec : 2,
-                escalatePersistent: beh.escalatePersistent !== false,
+                escalatePersistent: Boolean(beh.escalatePersistent),
                 neonatalO2Warn: beh.neonatalO2Warn !== false,
                 xMacWarn: beh.xMacWarn !== false,
                 stAlarmEnabled: beh.stAlarmEnabled !== false
@@ -104,6 +104,7 @@ function CreateDefaultAlarmState() {
         limitsByCategory: saved.limitsByCategory,
         behavior: saved.behavior,
         conditionStartMs: {},
+        conditionStartSec: {},
         ackedKeys: {},
         lastAckAtSec: -1,
         lastAckPrioRank: 0,
@@ -111,7 +112,20 @@ function CreateDefaultAlarmState() {
         prevActiveMap: {},
         alarmHistory: [],
         ventActiveEver: false,
-        agentActiveEver: false
+        agentActiveEver: false,
+        cycleIndex: 0,
+        cycleLastCaseSec: 0,
+        catAudioIdx: 0,
+        lastPlayedCatByPrio: {},
+        xMacWashoutAcked: false,
+        lastXMacDial: 0,
+        arrRelearnUntilSec: 10,
+        lastArrRhythm: "Sinus1",
+        scioWarmupDone: false,
+        scioWarmupUntilSec: -1,
+        scioLastZeroSec: -1,
+        scioZeroUntilSec: -1,
+        prevConnected: false
     };
 }
 
@@ -124,6 +138,10 @@ function IsSimPaused() {
     );
 }
 
+/**
+ * Returns the live SimState.alarms object, initializing missing fields with safe defaults.
+ * @returns {object} Active SimState alarm state container.
+ */
 function EnsureAlarmState() {
     if (typeof SimState === "undefined" || !SimState) {
         if (!_fallbackAlarmState) {
@@ -142,13 +160,23 @@ function EnsureAlarmState() {
         if (!al.limitsByCategory) al.limitsByCategory = saved.limitsByCategory;
         if (!al.behavior) al.behavior = saved.behavior;
     }
-    if (!al.behavior) al.behavior = { validationDelaySec: 2, escalatePersistent: true, neonatalO2Warn: true, xMacWarn: true, stAlarmEnabled: true };
+    if (!al.behavior) al.behavior = { validationDelaySec: 2, escalatePersistent: false, neonatalO2Warn: true, xMacWarn: true, stAlarmEnabled: true };
     if (!al.conditionStartMs) al.conditionStartMs = {};
+    if (!al.conditionStartSec) al.conditionStartSec = {};
     if (!al.ackedKeys) al.ackedKeys = {};
     if (!al.prevActiveMap) al.prevActiveMap = {};
     if (!Array.isArray(al.alarmHistory)) al.alarmHistory = [];
     if (!Array.isArray(al.activeAlarms)) al.activeAlarms = [];
-    if (typeof al.co2ApneaSec !== "number") al.co2ApneaSec = 0;
+    if (typeof al.pausedUntilSec !== "number" || !isFinite(al.pausedUntilSec)) al.pausedUntilSec = 0;
+    if (typeof al.apneaSec !== "number" || !isFinite(al.apneaSec)) al.apneaSec = 0;
+    if (typeof al.co2ApneaSec !== "number" || !isFinite(al.co2ApneaSec)) al.co2ApneaSec = 0;
+    if (typeof al.lastPlayTime !== "number" || !isFinite(al.lastPlayTime)) al.lastPlayTime = 0;
+    if (typeof al.noPerfusionSec !== "number" || !isFinite(al.noPerfusionSec)) al.noPerfusionSec = 0;
+    if (typeof al.abpNoPulseSec !== "number" || !isFinite(al.abpNoPulseSec)) al.abpNoPulseSec = 0;
+    if (typeof al.cycleIndex !== "number") al.cycleIndex = 0;
+    if (typeof al.cycleLastCaseSec !== "number") al.cycleLastCaseSec = 0;
+    if (typeof al.catAudioIdx !== "number") al.catAudioIdx = 0;
+    if (!al.lastPlayedCatByPrio) al.lastPlayedCatByPrio = {};
     return al;
 }
 
@@ -176,14 +204,18 @@ function FormatAlarmClockStr(sec) {
 function PushAlarmHistoryEntry(al, eventType, prio, msg) {
     if (!al) return;
     if (!Array.isArray(al.alarmHistory)) al.alarmHistory = [];
+    var cleanMsg = String(msg || "").replace(/^[!*]+\s*|\s*[!*]+$/g, "");
     al.alarmHistory.unshift({
         timeStr: FormatAlarmClockStr(typeof CaseTimeInSec === "number" ? CaseTimeInSec : 0),
         event: eventType,
         prio: prio || "low",
-        msg: String(msg || "").replace(/^[!*]+\s*|\s*[!*]+$/g, "")
+        msg: cleanMsg
     });
     if (al.alarmHistory.length > 100) {
         al.alarmHistory.length = 100;
+    }
+    if (eventType === "ON" && (prio === "high" || prio === "med") && typeof PushTimelineEvent === "function") {
+        PushTimelineEvent("alarm", (prio === "high" ? "HIGH: " : "MED: ") + cleanMsg, "", false);
     }
 }
 
@@ -235,6 +267,11 @@ function StopActiveAlarmBurst(immediate) {
     } catch (e) {}
 }
 
+/**
+ * Updates the ECG arrhythmia badge text and priority color class.
+ * @param {string} code Arrhythmia code string.
+ * @param {string} prio Alarm priority ("high", "medium", "low", or "").
+ */
 function UpdateEcgArrBadge(code, prio) {
     if (typeof SimState !== "undefined" && SimState && SimState.monitor) {
         SimState.monitor.ecgArrCode = code || "";
@@ -243,9 +280,10 @@ function UpdateEcgArrBadge(code, prio) {
     var badge = (typeof $ === "function") ? $("txtArrCode") : null;
     if (!badge) return;
     badge.textContent = code || "";
-    badge.classList.remove("arr-high", "arr-medium");
+    badge.classList.remove("arr-high", "arr-medium", "arr-low");
     if (prio === "high") badge.classList.add("arr-high");
     else if (prio === "medium") badge.classList.add("arr-medium");
+    else if (prio === "low") badge.classList.add("arr-low");
 }
 
 function ResetAlarms() {
@@ -301,6 +339,9 @@ function AcknowledgeAlarms() {
             for (var j = 0; j < al.activeAlarms.length; j++) {
                 var a = al.activeAlarms[j];
                 al.ackedKeys[a.key] = true;
+                if (a.key === "xmac_low") {
+                    al.xMacWashoutAcked = true;
+                }
                 ackList.push(a.key);
                 if ((rank[a.prio] || 0) > maxRank) maxRank = rank[a.prio] || 0;
             }
@@ -434,6 +475,11 @@ function GetCurrentPatientAgeCategory() {
     return "adult";
 }
 
+/**
+ * Returns default age-scaled Drager alarm thresholds.
+ * @param {string} catOverride Optional age category override.
+ * @returns {object} Default threshold map for the active age category.
+ */
 function GetDefaultAlarmLimits(catOverride) {
     var cat = catOverride || GetCurrentPatientAgeCategory();
     var defaults;
@@ -449,7 +495,7 @@ function GetDefaultAlarmLimits(catOverride) {
             spo2LowHigh: 85, spo2LowMed: 90, spo2High: 96,
             fio2LowHigh: 19, fio2LowMed: 21,
             etco2LowHigh: 18, etco2LowMed: 25, etco2HighMed: 48, etco2HighHigh: 55,
-            apneaSec: 5, co2ApneaSec: 5,
+            apneaSec: 6, co2ApneaSec: 6,
             stDevMed: 0.5, stDevHigh: 1.5,
             xMacLow: 0.5,
             tempLowHigh: 34.0, tempLowMed: 35.4, tempHighMed: 38.0, tempHighHigh: 39.0
@@ -465,7 +511,7 @@ function GetDefaultAlarmLimits(catOverride) {
             spo2LowHigh: 88, spo2LowMed: 92, spo2High: 100,
             fio2LowHigh: 19, fio2LowMed: 21,
             etco2LowHigh: 18, etco2LowMed: 25, etco2HighMed: 48, etco2HighHigh: 55,
-            apneaSec: 5, co2ApneaSec: 5,
+            apneaSec: 6, co2ApneaSec: 6,
             stDevMed: 0.5, stDevHigh: 1.5,
             xMacLow: 0.5,
             tempLowHigh: 34.0, tempLowMed: 35.4, tempHighMed: 38.0, tempHighHigh: 39.0
@@ -481,7 +527,7 @@ function GetDefaultAlarmLimits(catOverride) {
             spo2LowHigh: 88, spo2LowMed: 92, spo2High: 100,
             fio2LowHigh: 19, fio2LowMed: 21,
             etco2LowHigh: 18, etco2LowMed: 25, etco2HighMed: 48, etco2HighHigh: 55,
-            apneaSec: 10, co2ApneaSec: 10,
+            apneaSec: 13, co2ApneaSec: 13,
             stDevMed: 0.5, stDevHigh: 1.5,
             xMacLow: 0.4,
             tempLowHigh: 34.0, tempLowMed: 35.4, tempHighMed: 38.0, tempHighHigh: 39.0
@@ -497,7 +543,7 @@ function GetDefaultAlarmLimits(catOverride) {
             spo2LowHigh: 88, spo2LowMed: 92, spo2High: 100,
             fio2LowHigh: 19, fio2LowMed: 21,
             etco2LowHigh: 18, etco2LowMed: 25, etco2HighMed: 48, etco2HighHigh: 55,
-            apneaSec: 10, co2ApneaSec: 10,
+            apneaSec: 13, co2ApneaSec: 13,
             stDevMed: 0.5, stDevHigh: 1.5,
             xMacLow: 0.5,
             tempLowHigh: 34.0, tempLowMed: 35.4, tempHighMed: 38.0, tempHighHigh: 39.0
@@ -558,7 +604,7 @@ function ResetAlarmLimitsToDefault() {
     if (!al.behavior) al.behavior = {};
     al.behavior.neonatalO2Warn = true;
     al.behavior.validationDelaySec = 2;
-    al.behavior.escalatePersistent = true;
+    al.behavior.escalatePersistent = false;
     al.behavior.xMacWarn = true;
     al.behavior.stAlarmEnabled = true;
     SaveAlarmConfigFromState(al);
@@ -611,6 +657,11 @@ function AutoSetAlarmLimits() {
     if (typeof UpdateAlarms === "function") UpdateAlarms(true);
 }
 
+/**
+ * Evaluates all Drager physiological and technical alarm conditions in simulated time.
+ * @param {boolean} uiOnly True when triggered outside the 1 Hz simulation step.
+ * @returns {Array<object>} Validated active alarm descriptors.
+ */
 function EvaluateAlarms(uiOnly) {
     var list = [];
     if (!UserCaseRunning || !CurrentState || IsSimPaused()) {
@@ -621,6 +672,18 @@ function EvaluateAlarms(uiOnly) {
     var beh = al.behavior || {};
     var cat = GetCurrentPatientAgeCategory();
     var neoO2Warn = (cat === "neonatal" && beh.neonatalO2Warn !== false);
+    var curSec = (typeof CaseTimeInSec === "number" && isFinite(CaseTimeInSec)) ? CaseTimeInSec : 0;
+
+    var faultDisc = (typeof HasCircuitFault === "function") && HasCircuitFault("disconnect");
+    var faultAbsorb = (typeof HasCircuitFault === "function") && HasCircuitFault("exhaustedAbsorbent");
+    var faultVap = (typeof HasCircuitFault === "function") && HasCircuitFault("vaporizerEmpty");
+    var faultO2Low = (typeof HasCircuitFault === "function") && HasCircuitFault("o2SupplyLow");
+    var faultSampleOcc = (typeof HasCircuitFault === "function") && HasCircuitFault("sampleLineOccluded");
+    var faultWaterTrap = (typeof HasCircuitFault === "function") && HasCircuitFault("waterTrapFull");
+    var faultGasOff = faultSampleOcc || faultWaterTrap;
+    var faultEcgOff = (typeof HasCircuitFault === "function") && HasCircuitFault("ecgLeadsOff");
+    var faultSpo2Off = (typeof HasCircuitFault === "function") && HasCircuitFault("spo2SensorOff");
+    var faultTempOff = (typeof HasCircuitFault === "function") && HasCircuitFault("tempProbeUnplugged");
 
     var rhythm = CurrentState.rhythm || "Sinus1";
     var hrEl = $("txtHr");
@@ -650,11 +713,12 @@ function EvaluateAlarms(uiOnly) {
          (hemo && hemo.adenosinePauseSec > 0 && hemo.adenosinePauseSec < 4.5) ||
          (pauseElapsed >= 1.8 && pauseElapsed < 4.5))
     );
-    var isEcgArrest = (isDead || rhythm === "Asystole1" || rhythm === "Vfib2" || (!isTransientPause && (dispHr === 0 || PddHr < 11 || pauseElapsed >= 4.5)));
-    var isMechanicalArrest = (isEcgArrest || isPea || isPulselessVt);
+    var isEcgArrest = (!faultEcgOff) && (isDead || rhythm === "Asystole1" || rhythm === "Vfib2" || (!isTransientPause && (dispHr === 0 || PddHr < 11 || pauseElapsed >= 4.5)));
+    var isMechanicalArrest = (isDead || isPea || isPulselessVt || rhythm === "Asystole1" || rhythm === "Vfib2" || (!isTransientPause && PddHr < 11));
     var lim = GetAlarmLimits();
     var isVentPaused = (typeof UserVentPausedSec === "number" && UserVentPausedSec > 0);
     var isPosPressMode = (UserBreathModeStr === "ventilator" || UserBreathModeStr === "bagControl");
+    var cuffInflating = (UserMonitorDisplayStr === "nbp" && UserNbpModeStr === "inflating");
 
     if (UserConnectedFlag && isPosPressMode && !isVentPaused && PrpMonRr > 0) {
         al.ventActiveEver = true;
@@ -666,13 +730,30 @@ function EvaluateAlarms(uiOnly) {
     var dtSec = 0;
     if (!uiOnly) {
         dtSec = 1;
-        if (typeof CaseTimeInSec === "number" && isFinite(CaseTimeInSec)) {
-            if (typeof al.lastEvalCaseSec === "number" && isFinite(al.lastEvalCaseSec)) {
-                dtSec = (CaseTimeInSec >= al.lastEvalCaseSec)
-                    ? Math.min(CaseTimeInSec - al.lastEvalCaseSec, 5)
-                    : 1;
+        if (typeof al.lastEvalCaseSec === "number" && isFinite(al.lastEvalCaseSec)) {
+            dtSec = (curSec >= al.lastEvalCaseSec)
+                ? Math.min(curSec - al.lastEvalCaseSec, 5)
+                : 1;
+        }
+        al.lastEvalCaseSec = curSec;
+
+        if (UserConnectedFlag && !al.prevConnected) {
+            al.prevConnected = true;
+            if (!al.scioWarmupDone) {
+                al.scioWarmupDone = true;
+                al.scioWarmupUntilSec = curSec + 8;
+                al.scioLastZeroSec = curSec;
             }
-            al.lastEvalCaseSec = CaseTimeInSec;
+        } else if (!UserConnectedFlag) {
+            al.prevConnected = false;
+        }
+        if (UserConnectedFlag && al.scioLastZeroSec >= 0 && (curSec - al.scioLastZeroSec) >= 600) {
+            al.scioLastZeroSec = curSec;
+            al.scioZeroUntilSec = curSec + 5;
+        }
+        if (rhythm !== al.lastArrRhythm) {
+            al.lastArrRhythm = rhythm;
+            al.arrRelearnUntilSec = curSec + 7;
         }
     }
 
@@ -684,7 +765,8 @@ function EvaluateAlarms(uiOnly) {
             prio: prio,
             box: box,
             msg: msg,
-            delaySec: (extra && typeof extra.delaySec === "number") ? extra.delaySec : 0
+            delaySec: (extra && typeof extra.delaySec === "number") ? extra.delaySec : 0,
+            noEscalate: Boolean(extra && extra.noEscalate)
         };
         if (extra) {
             if (typeof extra.arrRank === "number") item.arrRank = extra.arrRank;
@@ -695,88 +777,129 @@ function EvaluateAlarms(uiOnly) {
 
     var valDelay = (typeof beh.validationDelaySec === "number") ? beh.validationDelaySec : 2;
 
-    // 1. GENERAL
-    if (!isDead && !isVentPaused && !UserConnectedFlag && CaseTimeInSec > 45 && PddDoa > 0.8) {
-        pushCand("circ_disc", "general", "medium", "fieldsetAgm", "CIRCUIT DISCONNECTED", { delaySec: 2 });
+    if (!isDead && !isVentPaused && faultDisc) {
+        pushCand("circ_disc", "general", "high", "fieldsetAgm", "BREATHING CIRC DISC", { delaySec: 0, noEscalate: true });
+    } else if (!isDead && !isVentPaused && !UserConnectedFlag && curSec > 45 && PddDoa > 0.8) {
+        pushCand("circ_disc", "general", "medium", "fieldsetAgm", "CIRCUIT DISCONNECTED", { delaySec: 2, noEscalate: true });
+    }
+    if (faultO2Low) {
+        pushCand("o2_supply_low", "general", "high", "fieldsetAgm", "O2 SUPPLY LOW", { delaySec: 0, noEscalate: true });
+    }
+    var fgDeficit = (typeof SimState !== "undefined" && SimState && SimState.vent && typeof SimState.vent.freshGasDeficitSec === "number")
+        ? SimState.vent.freshGasDeficitSec
+        : 0;
+    if (!isDead && !isVentPaused && UserConnectedFlag && !faultDisc && isPosPressMode && fgDeficit >= 6) {
+        if (fgDeficit >= 42) {
+            pushCand("fresh_gas_low", "general", "high", "fieldsetAwp", "FRESH GAS / BAG EMPTY", { delaySec: 0, noEscalate: true });
+        } else if (fgDeficit >= 20) {
+            pushCand("fresh_gas_low", "general", "medium", "fieldsetAwp", "BAG ALMOST EMPTY", { delaySec: 0, noEscalate: true });
+        } else {
+            pushCand("fresh_gas_low", "general", "low", "fieldsetAwp", "FRESH GAS LOW", { delaySec: 0, noEscalate: true });
+        }
+    }
+    if (faultAbsorb) {
+        pushCand("absorber_exhausted", "general", "low", "fieldsetAgm", "CHECK CO2 ABSORBER", { delaySec: 0, noEscalate: true });
+    }
+    if (faultVap) {
+        pushCand("vap_empty", "general", (UserVaporizerAmount > 0.1 ? "medium" : "low"), "fieldsetAgm", "VAPORIZER EMPTY", { delaySec: 0, noEscalate: true });
+    }
+    if (faultSampleOcc) {
+        pushCand("sample_occluded", "general", "low", "fieldsetAgm", "GAS SAMPLE OCCLUDED", { delaySec: 0, noEscalate: true });
+    } else if (faultWaterTrap) {
+        pushCand("water_trap", "general", "low", "fieldsetAgm", "CHECK WATER TRAP", { delaySec: 0, noEscalate: true });
+    }
+    if (UserConnectedFlag && !faultGasOff && curSec < (al.scioWarmupUntilSec || -1)) {
+        pushCand("scio_warmup", "general", "low", "fieldsetAgm", "GAS SENSOR WARMING", { delaySec: 0, noEscalate: true });
+    } else if (UserConnectedFlag && !faultGasOff && curSec < (al.scioZeroUntilSec || -1)) {
+        pushCand("scio_zero", "general", "low", "fieldsetAgm", "GAS MODULE ZEROING", { delaySec: 0, noEscalate: true });
     }
 
-    // 2. CARDIAC (Drager 1–12 ECG Arrhythmia Priority Ladder)
-    var isAsy = Boolean(isDead || rhythm === "Asystole1" || (rhythm !== "Vfib2" && !isTransientPause && (dispHr === 0 || PddHr < 11 || pauseElapsed >= 4.5)));
-    var isLethalEcgRhythm = (isAsy || rhythm === "Vfib2" || rhythm === "Vtach3");
+    if (faultEcgOff) {
+        pushCand("ecg_leads_off", "cardiac", "low", "fieldsetEcg", "ECG LEADS OFF", { delaySec: 0, noEscalate: true });
+    } else {
+        var isAsy = Boolean(isDead || rhythm === "Asystole1" || (rhythm !== "Vfib2" && !isTransientPause && (dispHr === 0 || PddHr < 11 || pauseElapsed >= 4.5)));
+        var isLethalEcgRhythm = (isAsy || rhythm === "Vfib2" || rhythm === "Vtach3");
 
-    if (isAsy) {
-        pushCand("arr_asy", "cardiac", "high", "fieldsetEcg", "*** ASY ***", { arrRank: 1, arrCode: "ASY", delaySec: 0 });
-    } else if (rhythm === "Vfib2") {
-        pushCand("arr_vf", "cardiac", "high", "fieldsetEcg", "*** VF ***", { arrRank: 2, arrCode: "VF", delaySec: 0 });
-    } else if (rhythm === "Vtach3") {
-        pushCand("arr_vt", "cardiac", "high", "fieldsetEcg", "*** VTACH ***", { arrRank: 3, arrCode: "VTACH", delaySec: 0 });
-    }
-
-    if (!isAsy && rhythm !== "Vfib2") {
-        var hasRun = Boolean((synth && synth.consecPvcCount >= 3) || latches.RUN > 0);
-        var hasCpt = Boolean(!hasRun && ((synth && synth.consecPvcCount === 2) || latches.CPT > 0));
-        var hasBgm = Boolean(rhythm === "Bigeminy" || rhythm === "Sinus3" || latches.BGM > 0);
-
-        if (hasRun) {
-            pushCand("arr_run", "cardiac", "medium", "fieldsetEcg", "RUN", { arrRank: 4, arrCode: "RUN", delaySec: 0 });
-        }
-        if (rhythm === "AIVR" || (arr && arr.aivrActive)) {
-            pushCand("arr_aivr", "cardiac", "medium", "fieldsetEcg", "AIVR", { arrRank: 5, arrCode: "AIVR", delaySec: 0 });
-        }
-        if (rhythm === "SVT" || (arr && arr.svtActive)) {
-            pushCand("arr_svt", "cardiac", "medium", "fieldsetEcg", "SVT", { arrRank: 6, arrCode: "SVT", delaySec: 0 });
-        }
-        if (hasCpt) {
-            pushCand("arr_cpt", "cardiac", "medium", "fieldsetEcg", "CPT", { arrRank: 7, arrCode: "CPT", delaySec: 0 });
-        }
-        if (hasBgm) {
-            pushCand("arr_bgm", "cardiac", "medium", "fieldsetEcg", "BGM", { arrRank: 8, arrCode: "BGM", delaySec: 0 });
+        if (isAsy) {
+            pushCand("arr_asy", "cardiac", "high", "fieldsetEcg", "ASY", { arrRank: 1, arrCode: "ASY", delaySec: 0 });
+        } else if (rhythm === "Vfib2") {
+            pushCand("arr_vf", "cardiac", "high", "fieldsetEcg", "VF", { arrRank: 2, arrCode: "VF", delaySec: 0 });
+        } else if (rhythm === "Vtach3") {
+            pushCand("arr_vt", "cardiac", "high", "fieldsetEcg", "VTACH", { arrRank: 3, arrCode: "VTACH", delaySec: 0 });
         }
 
-        if (!isLethalEcgRhythm && !isNaN(dispHr) && dispHr > 0 && rhythm !== "SVT" && rhythm !== "AIVR" && !isTransientPause) {
-            if (dispHr > lim.hrHighHigh) {
-                pushCand("hr_high", "cardiac", "high", "fieldsetEcg", "*** TACH " + dispHr.toFixed(0) + " ***", { arrRank: 9, arrCode: "TACH", delaySec: 0 });
-            } else if (dispHr > lim.hrHighMed) {
-                pushCand("hr_high", "cardiac", "medium", "fieldsetEcg", "TACH " + dispHr.toFixed(0), { arrRank: 9, arrCode: "TACH", delaySec: valDelay });
-            } else if (dispHr < lim.hrLowHigh) {
-                pushCand("hr_low", "cardiac", "high", "fieldsetEcg", "*** BRADY " + dispHr.toFixed(0) + " ***", { arrRank: 10, arrCode: "BRADY", delaySec: 0 });
-            } else if (dispHr < lim.hrLowMed) {
-                pushCand("hr_low", "cardiac", "medium", "fieldsetEcg", "BRADY " + dispHr.toFixed(0), { arrRank: 10, arrCode: "BRADY", delaySec: valDelay });
+        if (!isAsy && rhythm !== "Vfib2") {
+            var hasRun = Boolean((synth && synth.consecPvcCount >= 3) || latches.RUN > 0);
+            var hasCpt = Boolean(!hasRun && ((synth && synth.consecPvcCount === 2) || latches.CPT > 0));
+            var hasBgm = Boolean(rhythm === "Bigeminy" || rhythm === "Sinus3" || latches.BGM > 0);
+
+            if (hasRun) {
+                pushCand("arr_run", "cardiac", "medium", "fieldsetEcg", "RUN", { arrRank: 4, arrCode: "RUN", delaySec: 0 });
+            }
+            if (rhythm === "AIVR" || (arr && arr.aivrActive)) {
+                pushCand("arr_aivr", "cardiac", "medium", "fieldsetEcg", "AIVR", { arrRank: 5, arrCode: "AIVR", delaySec: 0 });
+            }
+            if (rhythm === "SVT" || (arr && arr.svtActive)) {
+                pushCand("arr_svt", "cardiac", "medium", "fieldsetEcg", "SVT", { arrRank: 6, arrCode: "SVT", delaySec: 0 });
+            }
+            if (hasCpt) {
+                pushCand("arr_cpt", "cardiac", "low", "fieldsetEcg", "CPT", { arrRank: 7, arrCode: "CPT", delaySec: 0, noEscalate: true });
+            }
+            if (hasBgm) {
+                pushCand("arr_bgm", "cardiac", "low", "fieldsetEcg", "BGM", { arrRank: 8, arrCode: "BGM", delaySec: 0, noEscalate: true });
+            }
+
+            if (!isLethalEcgRhythm && !isNaN(dispHr) && dispHr > 0 && rhythm !== "SVT" && rhythm !== "AIVR" && !isTransientPause) {
+                if (dispHr > lim.hrHighHigh) {
+                    pushCand("hr_high", "cardiac", "high", "fieldsetEcg", "TACH " + dispHr.toFixed(0), { arrRank: 9, arrCode: "TACH", delaySec: 0 });
+                } else if (dispHr > lim.hrHighMed) {
+                    pushCand("hr_high", "cardiac", "medium", "fieldsetEcg", "TACH " + dispHr.toFixed(0), { arrRank: 9, arrCode: "TACH", delaySec: valDelay });
+                } else if (dispHr < lim.hrLowHigh) {
+                    pushCand("hr_low", "cardiac", "high", "fieldsetEcg", "BRADY " + dispHr.toFixed(0), { arrRank: 10, arrCode: "BRADY", delaySec: 0 });
+                } else if (dispHr < lim.hrLowMed) {
+                    pushCand("hr_low", "cardiac", "medium", "fieldsetEcg", "BRADY " + dispHr.toFixed(0), { arrRank: 10, arrCode: "BRADY", delaySec: valDelay });
+                }
+            }
+
+            if ((isTransientPause && pauseElapsed >= 1.0) || (arr && arr.pauseActive) || latches.PAUSE > 0) {
+                pushCand("arr_pause", "cardiac", "medium", "fieldsetEcg", "PAUSE", { arrRank: 11, arrCode: "PAUSE", delaySec: 0 });
             }
         }
 
-        if ((isTransientPause && pauseElapsed >= 1.0) || (arr && arr.pauseActive) || latches.PAUSE > 0) {
-            pushCand("arr_pause", "cardiac", "medium", "fieldsetEcg", "PAUSE", { arrRank: 11, arrCode: "PAUSE", delaySec: 0 });
+        var hasCautery = Boolean(!isDead && ((arr && arr.artfActive && arr.artfReason === "Electrocautery") || (typeof SimState !== "undefined" && SimState && SimState.neuro && SimState.neuro.cauteryArtifact)));
+        var hasArtifact = Boolean(!isDead && ((arr && arr.artfActive) || hasCautery || latches.ARTF > 0));
+        if (hasArtifact) {
+            pushCand("arr_artf", "cardiac", "low", "fieldsetEcg", hasCautery ? "ECG ARTIFACT (CAUTERY)" : "ECG ARTIFACT", { arrRank: 12, arrCode: "ARTF", delaySec: 0, noEscalate: true });
         }
-    }
 
-    if (!isDead && ((arr && arr.artfActive) || latches.ARTF > 0)) {
-        pushCand("arr_artf", "cardiac", "medium", "fieldsetEcg", "ARTF", { arrRank: 12, arrCode: "ARTF", delaySec: 0 });
-    }
-
-    if (!isLethalEcgRhythm && !isNaN(dispHr)) {
-        if (rhythm === "Afib6") {
-            pushCand("arr_afib", "cardiac", "medium", "fieldsetEcg", "ATRIAL FIB", { arrRank: 13, delaySec: 2 });
-        } else if ((rhythm === "Trigeminy" || rhythm === "Sinus2" || rhythm === "PVC") && !(latches.RUN > 0 || latches.CPT > 0 || latches.BGM > 0)) {
-            pushCand("arr_pvc", "cardiac", "medium", "fieldsetEcg", "PVC", { arrRank: 13, delaySec: 0 });
+        if (!isLethalEcgRhythm && !isNaN(dispHr)) {
+            if (rhythm === "Afib6") {
+                pushCand("arr_afib", "cardiac", "medium", "fieldsetEcg", "ATRIAL FIB", { arrRank: 13, delaySec: 2 });
+            } else if ((rhythm === "Trigeminy" || rhythm === "Sinus2" || rhythm === "PVC") && !(latches.RUN > 0 || latches.CPT > 0 || latches.BGM > 0)) {
+                pushCand("arr_pvc", "cardiac", "low", "fieldsetEcg", "PVC", { arrRank: 13, delaySec: 0, noEscalate: true });
+            }
         }
-    }
 
-    // II + V5 ST Deviation Alarm (default ±0.5 mm configurable)
-    var stII = Math.abs(CurrentState.stSegII || 0);
-    var stV5 = Math.abs(CurrentState.stSegV5 || 0);
-    var stMax = Math.max(stII, stV5);
-    var stThreshMed = (typeof lim.stDevMed === "number" && lim.stDevMed > 0) ? lim.stDevMed : 0.5;
-    var stThreshHigh = (typeof lim.stDevHigh === "number" && lim.stDevHigh > stThreshMed) ? lim.stDevHigh : 1.5;
-    if (beh.stAlarmEnabled !== false && stMax > stThreshMed && !isEcgArrest && !isNaN(dispHr)) {
-        var leads = [];
-        if (stII > stThreshMed) leads.push("II");
-        if (stV5 > stThreshMed) leads.push("V5");
-        var leadTag = leads.length ? leads.join("+") : "ST";
-        if (stMax >= stThreshHigh) {
-            pushCand("st_dev", "cardiac", "high", "fieldsetEcg", "ST " + leadTag + " " + stMax.toFixed(1) + "mm", { arrRank: 14, delaySec: valDelay + 2 });
+        var stCannotAnalyze = Boolean(beh.stAlarmEnabled !== false && !isEcgArrest && !isNaN(dispHr) && (hasArtifact || dispHr > 180));
+        if (stCannotAnalyze) {
+            pushCand("cannot_analyze_st", "cardiac", "low", "fieldsetEcg", "CANNOT ANALYZE ST", { arrRank: 14, delaySec: hasCautery ? 0 : (valDelay + 1), noEscalate: true });
         } else {
-            pushCand("st_dev", "cardiac", "medium", "fieldsetEcg", "ST " + leadTag + " " + stMax.toFixed(1) + "mm", { arrRank: 14, delaySec: valDelay + 2 });
+            var stII = Math.abs(CurrentState.stSegII || 0);
+            var stV5 = Math.abs(CurrentState.stSegV5 || 0);
+            var stMax = Math.max(stII, stV5);
+            var stThreshMed = (typeof lim.stDevMed === "number" && lim.stDevMed > 0) ? lim.stDevMed : 0.5;
+            var stThreshHigh = (typeof lim.stDevHigh === "number" && lim.stDevHigh > stThreshMed) ? lim.stDevHigh : 1.5;
+            if (beh.stAlarmEnabled !== false && stMax > stThreshMed && !isEcgArrest && !isNaN(dispHr)) {
+                var leads = [];
+                if (stII > stThreshMed) leads.push("II");
+                if (stV5 > stThreshMed) leads.push("V5");
+                var leadTag = leads.length ? leads.join("+") : "ST";
+                if (stMax >= stThreshHigh) {
+                    pushCand("st_dev", "cardiac", "high", "fieldsetEcg", "ST " + leadTag + " " + stMax.toFixed(1) + "mm", { arrRank: 14, delaySec: valDelay + 2 });
+                } else {
+                    pushCand("st_dev", "cardiac", "medium", "fieldsetEcg", "ST " + leadTag + " " + stMax.toFixed(1) + "mm", { arrRank: 14, delaySec: valDelay + 2 });
+                }
+            }
         }
     }
 
@@ -792,6 +915,9 @@ function EvaluateAlarms(uiOnly) {
         } else if (UserMonitorDisplayStr === "nbp" && sdEl && sdEl.textContent === "====") {
             al.cachedBpSys = NaN;
             al.cachedBpMean = NaN;
+            if (!isMechanicalArrest) {
+                pushCand("nbp_unreliable", "cardiac", "low", "fieldsetP1", "NBP CANNOT MEASURE", { delaySec: 0, noEscalate: true });
+            }
         } else if (UserMonitorDisplayStr === "abp" && (!sdEl || sdEl.offsetParent === null) && UserInsertedArtLineFlag && typeof PddAbpS === "number" && PddAbpS > 0 && PddAbpM > 0) {
             al.cachedBpSys = PddAbpS;
             al.cachedBpMean = PddAbpM;
@@ -822,12 +948,12 @@ function EvaluateAlarms(uiOnly) {
         al.abpNoPulseConfirmed = true;
     }
     if (artFlatline && (isDead || al.abpNoPulseConfirmed)) {
-        pushCand("art_nopulse", "cardiac", "high", "fieldsetP1", "*** ART NO PULSE ***", { delaySec: 0 });
+        pushCand("art_nopulse", "cardiac", "high", "fieldsetP1", "ART NO PULSE", { delaySec: 0 });
     } else if (!isMechanicalArrest && !isNaN(al.cachedBpSys) && !isNaN(al.cachedBpMean)) {
         if (al.cachedBpSys < lim.sbpLowHigh || al.cachedBpMean < lim.mapLowHigh) {
-            pushCand("bp_low", "cardiac", "high", "fieldsetP1", "*** BP LOW " + al.cachedBpSys.toFixed(0) + " ***", { delaySec: 0 });
+            pushCand("bp_low", "cardiac", "high", "fieldsetP1", "BP LOW " + al.cachedBpSys.toFixed(0), { delaySec: 0 });
         } else if (al.cachedBpSys > lim.sbpHighHigh || al.cachedBpMean > lim.mapHighHigh) {
-            pushCand("bp_high", "cardiac", "high", "fieldsetP1", "*** BP HIGH " + al.cachedBpSys.toFixed(0) + " ***", { delaySec: 0 });
+            pushCand("bp_high", "cardiac", "high", "fieldsetP1", "BP HIGH " + al.cachedBpSys.toFixed(0), { delaySec: 0 });
         } else if (al.cachedBpSys < lim.sbpLowMed || al.cachedBpMean < lim.mapLowMed) {
             pushCand("bp_low", "cardiac", "medium", "fieldsetP1", "BP LOW " + al.cachedBpSys.toFixed(0), { delaySec: valDelay });
         } else if (al.cachedBpSys > lim.sbpHighMed || al.cachedBpMean > lim.mapHighMed) {
@@ -835,41 +961,51 @@ function EvaluateAlarms(uiOnly) {
         }
     }
 
-    // 3. OXYGEN & NO-PERFUSION SpO2 BLANKING
-    var noPerfusion = isDead || (isMechanicalArrest && !UserDoingCprFlag) || (!UserDoingCprFlag && CurrentState.spSignal === 0);
-    if (!noPerfusion) {
+    var noPerfusion = !faultSpo2Off && (isDead || (isMechanicalArrest && !UserDoingCprFlag) || (!UserDoingCprFlag && CurrentState.spSignal === 0));
+    if (faultSpo2Off) {
         al.spo2NoPerfConfirmed = false;
         if (!uiOnly) { al.noPerfusionSec = 0; }
-    } else if (!uiOnly) {
-        al.noPerfusionSec += dtSec;
-        al.spo2NoPerfConfirmed = Boolean(isDead || al.noPerfusionSec >= 6);
-    } else if (isDead) {
-        al.spo2NoPerfConfirmed = true;
-    }
+        pushCand("spo2_sensor_off", "perfusion", "low", "fieldsetSpo2", "SpO2 SENSOR OFF", { delaySec: 0, noEscalate: true });
+    } else {
+        if (!noPerfusion) {
+            al.spo2NoPerfConfirmed = false;
+            if (!uiOnly) { al.noPerfusionSec = 0; }
+        } else if (!uiOnly && !cuffInflating) {
+            al.noPerfusionSec += dtSec;
+            al.spo2NoPerfConfirmed = Boolean(isDead || al.noPerfusionSec >= 6);
+        } else if (isDead) {
+            al.spo2NoPerfConfirmed = true;
+        }
 
-    if (noPerfusion && (isDead || al.spo2NoPerfConfirmed)) {
-        if ($("txtSpo2Sat"))    { $("txtSpo2Sat").innerHTML = "---"; }
-        if ($("txtSpo2Hr"))     { $("txtSpo2Hr").innerHTML = "Rate ---"; }
-        if ($("txtSpo2signal")) { $("txtSpo2signal").innerHTML = ""; }
-        pushCand("spo2_nopulse", "perfusion", "high", "fieldsetSpo2", "*** SpO2 NO PULSE ***", { delaySec: 0 });
-    } else if (!isDead && UserDoingCprFlag && isMechanicalArrest) {
-        if ($("txtSpo2Sat") && typeof PrpSpO2 === "number") { $("txtSpo2Sat").innerHTML = PrpSpO2.toFixed(0); }
-        if ($("txtSpo2Hr"))     { $("txtSpo2Hr").innerHTML = "Rate 100"; }
-        if ($("txtSpo2signal")) { $("txtSpo2signal").innerHTML = "*"; }
-    }
+        if (noPerfusion && (isDead || al.spo2NoPerfConfirmed)) {
+            if ($("txtSpo2Sat"))    { $("txtSpo2Sat").innerHTML = "---"; }
+            if ($("txtSpo2Hr"))     { $("txtSpo2Hr").innerHTML = "Rate ---"; }
+            if ($("txtSpo2signal")) { $("txtSpo2signal").innerHTML = ""; }
+            pushCand("spo2_nopulse", "perfusion", "high", "fieldsetSpo2", "SpO2 NO PULSE", { delaySec: 0 });
+        } else if (!isDead && UserDoingCprFlag && isMechanicalArrest) {
+            if ($("txtSpo2Sat") && typeof PrpSpO2 === "number") { $("txtSpo2Sat").innerHTML = PrpSpO2.toFixed(0); }
+            if ($("txtSpo2Hr"))     { $("txtSpo2Hr").innerHTML = "Rate 100"; }
+            if ($("txtSpo2signal")) { $("txtSpo2signal").innerHTML = "*"; }
+        }
 
-    var spo2El = $("txtSpo2Sat");
-    var dispSpo2 = ReadMonitorNum("txtSpo2Sat");
-    if (isNaN(dispSpo2) && !noPerfusion && (!spo2El || spo2El.offsetParent === null) && typeof PrpSpO2 === "number" && isFinite(PrpSpO2)) {
-        dispSpo2 = PrpSpO2;
-    }
-    if (!isNaN(dispSpo2)) {
-        if (dispSpo2 < lim.spo2LowHigh) {
-            pushCand("spo2_low", "oxygen", "high", "fieldsetSpo2", "*** SpO2 LOW " + dispSpo2.toFixed(0) + "% ***", { delaySec: 0 });
-        } else if (dispSpo2 < lim.spo2LowMed) {
-            pushCand("spo2_low", "oxygen", "medium", "fieldsetSpo2", "SpO2 LOW " + dispSpo2.toFixed(0) + "%", { delaySec: valDelay + 1 });
-        } else if (neoO2Warn && lim.spo2High < 100 && dispSpo2 > lim.spo2High) {
-            pushCand("spo2_high", "oxygen", "low", "fieldsetSpo2", "SpO2 HIGH " + dispSpo2.toFixed(0) + "%", { delaySec: valDelay + 3 });
+        var spo2El = $("txtSpo2Sat");
+        var dispSpo2 = ReadMonitorNum("txtSpo2Sat");
+        if (isNaN(dispSpo2) && !noPerfusion && (!spo2El || spo2El.offsetParent === null) && typeof PrpSpO2 === "number" && isFinite(PrpSpO2)) {
+            dispSpo2 = PrpSpO2;
+        }
+        if (!isNaN(dispSpo2) && !cuffInflating) {
+            if (dispSpo2 < lim.spo2LowHigh) {
+                pushCand("spo2_low", "oxygen", "high", "fieldsetSpo2", "SpO2 LOW " + dispSpo2.toFixed(0) + "%", { delaySec: 0 });
+            } else if (dispSpo2 < lim.spo2LowMed) {
+                pushCand("spo2_low", "oxygen", "medium", "fieldsetSpo2", "SpO2 LOW " + dispSpo2.toFixed(0) + "%", { delaySec: valDelay + 1 });
+            } else if (neoO2Warn && lim.spo2High < 100 && dispSpo2 > lim.spo2High) {
+                pushCand("spo2_high", "oxygen", "low", "fieldsetSpo2", "SpO2 HIGH " + dispSpo2.toFixed(0) + "%", { delaySec: valDelay + 3, noEscalate: true });
+            }
+        }
+        if (!noPerfusion && !isDead && UserDoingCprFlag && isMechanicalArrest) {
+            pushCand("low_perf", "perfusion", "medium", "fieldsetSpo2", "SpO2 LOW PERFUSION", { delaySec: 0 });
+        } else if (!noPerfusion && !isMechanicalArrest && !cuffInflating && CurrentState.spSignal === 1) {
+            pushCand("low_perf", "perfusion", "low", "fieldsetSpo2", "SpO2 LOW PERF", { delaySec: valDelay + 2, noEscalate: true });
         }
     }
 
@@ -878,21 +1014,20 @@ function EvaluateAlarms(uiOnly) {
     if (isNaN(dispFiO2) && (!fiO2El || fiO2El.offsetParent === null) && typeof PrpFiO2 === "number" && isFinite(PrpFiO2)) {
         dispFiO2 = PrpFiO2;
     }
-    if (UserConnectedFlag && !isNaN(dispFiO2)) {
+    if (UserConnectedFlag && !faultGasOff && !isNaN(dispFiO2)) {
         if (dispFiO2 < lim.fio2LowHigh) {
-            pushCand("fio2_low", "oxygen", "high", "fieldsetAgm", "*** FiO2 LOW " + dispFiO2.toFixed(0) + "% ***", { delaySec: 0 });
+            pushCand("fio2_low", "oxygen", "high", "fieldsetAgm", "FiO2 LOW " + dispFiO2.toFixed(0) + "%", { delaySec: 0 });
         } else if (dispFiO2 < lim.fio2LowMed) {
             pushCand("fio2_low", "oxygen", "medium", "fieldsetAgm", "FiO2 LOW " + dispFiO2.toFixed(0) + "%", { delaySec: valDelay });
         }
     }
 
-    // 4. VENTILATION & CO2 (PIP, PEEP, MV, APNEA, EtCO2)
     var etco2El = $("txtEtCO2");
     var dispEtCO2 = ReadMonitorNum("txtEtCO2");
     if (isNaN(dispEtCO2) && (!etco2El || etco2El.offsetParent === null) && typeof PrpEtCO2 === "number" && isFinite(PrpEtCO2)) {
         dispEtCO2 = PrpEtCO2;
     }
-    var apneaThresh = (typeof lim.apneaSec === "number" && lim.apneaSec > 0) ? lim.apneaSec : 10;
+    var apneaThresh = (typeof lim.apneaSec === "number" && lim.apneaSec > 0) ? lim.apneaSec : 13;
     var co2ApneaThresh = (typeof lim.co2ApneaSec === "number" && lim.co2ApneaSec > 0) ? lim.co2ApneaSec : apneaThresh;
     var engNoBreathSec = (typeof SimState !== "undefined" && SimState && SimState.resp && typeof SimState.resp.agmNoBreathSec === "number")
         ? SimState.resp.agmNoBreathSec
@@ -901,7 +1036,7 @@ function EvaluateAlarms(uiOnly) {
         !(PrpMonRr >= 1) ||
         engNoBreathSec >= apneaThresh
     ));
-    var noCo2Detected = (!isVentPaused && UserConnectedFlag && (
+    var noCo2Detected = (!isVentPaused && UserConnectedFlag && !faultGasOff && (
         !(PrpEtCO2 >= 4) ||
         (!isNaN(dispEtCO2) && dispEtCO2 < 4)
     ));
@@ -919,11 +1054,11 @@ function EvaluateAlarms(uiOnly) {
         }
     }
     var isApneaAlarm = (!isVentPaused && UserConnectedFlag && al.apneaSec >= apneaThresh);
-    var isCo2ApneaAlarm = (!isVentPaused && UserConnectedFlag && al.co2ApneaSec >= co2ApneaThresh);
+    var isCo2ApneaAlarm = (!isVentPaused && UserConnectedFlag && !faultGasOff && al.co2ApneaSec >= co2ApneaThresh);
     if (isApneaAlarm) {
-        pushCand("apnea", "ventilation", "high", "fieldsetAgm", "*** APNEA ***", { delaySec: 0 });
+        pushCand("apnea", "ventilation", "high", "fieldsetAgm", "APNEA", { delaySec: 0 });
     } else if (isCo2ApneaAlarm) {
-        pushCand("co2_apnea", "ventilation", "high", "fieldsetAgm", "*** NO CO2 / APNEA ***", { delaySec: 0 });
+        pushCand("co2_apnea", "ventilation", "high", "fieldsetAgm", "NO CO2 / APNEA", { delaySec: 0 });
     } else if (!isVentPaused && UserConnectedFlag && UserBreathModeStr === "ventilator" && UserVentSubMode === "PSV" && UserApneaBackup && PrpSpontEffort <= 0.08) {
         pushCand("psv_backup", "ventilation", "medium", "fieldsetAwp", "PSV APNEA BACKUP", { delaySec: 0 });
     }
@@ -935,10 +1070,10 @@ function EvaluateAlarms(uiOnly) {
     }
     if (UserConnectedFlag && !isVentPaused && !isNaN(dispPip)) {
         if (dispPip > lim.pawHighHigh) {
-            pushCand("paw_high", "ventilation", "high", "fieldsetAwp", "*** PAW HIGH " + dispPip.toFixed(0) + " ***", { delaySec: 0 });
+            pushCand("paw_high", "ventilation", "high", "fieldsetAwp", "PAW HIGH " + dispPip.toFixed(0), { delaySec: 0 });
         } else if (dispPip > lim.pawHighMed) {
             pushCand("paw_high", "ventilation", "medium", "fieldsetAwp", "PAW HIGH " + dispPip.toFixed(0), { delaySec: valDelay });
-        } else if (isPosPressMode && !isApneaAlarm && lim.pawLow > 0 && dispPip < lim.pawLow && CaseTimeInSec > 15) {
+        } else if (isPosPressMode && !isApneaAlarm && lim.pawLow > 0 && dispPip < lim.pawLow && curSec > 15) {
             pushCand("paw_low", "ventilation", "high", "fieldsetAwp", "PAW LOW " + dispPip.toFixed(0), { delaySec: valDelay + 1 });
         }
     }
@@ -952,7 +1087,7 @@ function EvaluateAlarms(uiOnly) {
         if (dispPeep > lim.peepHigh) {
             pushCand("peep_high", "ventilation", "medium", "fieldsetAwp", "PEEP HIGH " + dispPeep.toFixed(0), { delaySec: valDelay + 2 });
         } else if (lim.peepLow > 0 && isPosPressMode && dispPeep < lim.peepLow) {
-            pushCand("peep_low", "ventilation", "low", "fieldsetAwp", "PEEP LOW " + dispPeep.toFixed(0), { delaySec: valDelay + 2 });
+            pushCand("peep_low", "ventilation", "low", "fieldsetAwp", "PEEP LOW " + dispPeep.toFixed(0), { delaySec: valDelay + 2, noEscalate: true });
         }
     }
 
@@ -974,12 +1109,12 @@ function EvaluateAlarms(uiOnly) {
         }
     }
 
-    if (UserConnectedFlag && !isVentPaused && !isNaN(dispEtCO2)) {
+    if (UserConnectedFlag && !faultGasOff && !isVentPaused && !isNaN(dispEtCO2)) {
         if (dispEtCO2 > lim.etco2HighHigh) {
-            pushCand("etco2_high", "ventilation", "high", "fieldsetAgm", "*** EtCO2 HIGH " + dispEtCO2.toFixed(0) + " ***", { delaySec: 0 });
+            pushCand("etco2_high", "ventilation", "high", "fieldsetAgm", "EtCO2 HIGH " + dispEtCO2.toFixed(0), { delaySec: 0 });
         } else if (!isApneaAlarm && !isCo2ApneaAlarm && dispEtCO2 < lim.etco2LowHigh && (dispEtCO2 > 0 || PrpMonRr >= 1)) {
             if (PrpMonRr >= 1 || dispEtCO2 > 4) {
-                pushCand("etco2_low", "ventilation", "high", "fieldsetAgm", "*** EtCO2 LOW " + dispEtCO2.toFixed(0) + " ***", { delaySec: valDelay });
+                pushCand("etco2_low", "ventilation", "high", "fieldsetAgm", "EtCO2 LOW " + dispEtCO2.toFixed(0), { delaySec: valDelay });
             }
         } else if (dispEtCO2 > lim.etco2HighMed) {
             pushCand("etco2_high", "ventilation", "medium", "fieldsetAgm", "EtCO2 HIGH " + dispEtCO2.toFixed(0), { delaySec: valDelay + 1 });
@@ -988,64 +1123,86 @@ function EvaluateAlarms(uiOnly) {
         }
     }
 
+    var fiCo2Val = (typeof SimState !== "undefined" && SimState && SimState.gas && typeof SimState.gas.fiCo2 === "number")
+        ? SimState.gas.fiCo2
+        : 0;
+    if (UserConnectedFlag && !faultGasOff && !isVentPaused && fiCo2Val >= 4.0) {
+        pushCand("in_co2_high", "ventilation", "medium", "fieldsetAgm", "INSP CO2 HIGH " + fiCo2Val.toFixed(0), { delaySec: valDelay, noEscalate: true });
+    }
+
+    if (UserConnectedFlag && !faultGasOff && !isVentPaused) {
+        var activeAgentCnt = 0;
+        if (((PrpAlvDes || 0) + (PrpFiDes || 0)) >= 0.25) activeAgentCnt += 1;
+        if (((PrpAlvIso || 0) + (PrpFiIso || 0)) >= 0.15) activeAgentCnt += 1;
+        if (((PrpAlvSev || 0) + (PrpFiSev || 0)) >= 0.18) activeAgentCnt += 1;
+        if (((PrpAlvEnf || 0) + (PrpFiEnf || 0)) >= 0.15) activeAgentCnt += 1;
+        if (((PrpAlvHal || 0) + (PrpFiHal || 0)) >= 0.15) activeAgentCnt += 1;
+        if (activeAgentCnt >= 2) {
+            pushCand("second_agent", "ventilation", "low", "fieldsetAgm", "2ND AGENT DETECTED", { delaySec: 1, noEscalate: true });
+        }
+    }
+
+    if (UserVaporizerAmount > (al.lastXMacDial || 0) + 0.1) {
+        al.xMacWashoutAcked = false;
+    }
+    al.lastXMacDial = UserVaporizerAmount;
+
     var macEl = $("txtMac");
     var dispMac = ReadMonitorNum("txtMac");
     if (isNaN(dispMac) && (!macEl || macEl.offsetParent === null) && typeof PrpMac === "number" && isFinite(PrpMac)) {
         dispMac = PrpMac;
     }
     var isMaintenancePhase = (SimState && SimState.case && SimState.case.surgicalPhase === "operating") || (UserSurgeonModeStr === "operating");
-    if (beh.xMacWarn !== false && UserConnectedFlag && !isVentPaused && !isMechanicalArrest && al.agentActiveEver && isMaintenancePhase && !isNaN(dispMac)) {
+    if (beh.xMacWarn !== false && UserConnectedFlag && !faultGasOff && !isVentPaused && !isMechanicalArrest && al.agentActiveEver && isMaintenancePhase && !isNaN(dispMac)) {
         if (lim.xMacLow > 0 && dispMac < lim.xMacLow) {
-            pushCand("xmac_low", "ventilation", (dispMac < 0.3 ? "medium" : "low"), "fieldsetAgm", "xMAC LOW " + dispMac.toFixed(1), { delaySec: valDelay + 4 });
+            var xMacStartedAt = al.conditionStartSec["xmac_low"];
+            var xMacActiveSec = (xMacStartedAt !== undefined) ? Math.max(0, curSec - xMacStartedAt) : 0;
+            var xMacPrio = (xMacActiveSec >= 60 && !al.xMacWashoutAcked && dispMac < 0.3) ? "medium" : "low";
+            pushCand("xmac_low", "ventilation", xMacPrio, "fieldsetAgm", "xMAC LOW " + dispMac.toFixed(1), { delaySec: valDelay + 4, noEscalate: true });
         }
     }
 
-    var tempEl = $("txtTemperature");
-    var dispTemp = ReadMonitorNum("txtTemperature");
-    if (isNaN(dispTemp) && (!tempEl || tempEl.offsetParent === null) && typeof PrpTemperature === "number" && isFinite(PrpTemperature)) {
-        dispTemp = PrpTemperature;
-    }
-    if (!isNaN(dispTemp)) {
-        if (dispTemp >= lim.tempHighHigh) {
-            pushCand("temp_high", "temperature", "high", "fieldsetTemp", "*** TEMP HIGH " + dispTemp.toFixed(1) + " ***", { delaySec: 0 });
-        } else if (dispTemp <= lim.tempLowHigh) {
-            pushCand("temp_low", "temperature", "high", "fieldsetTemp", "*** TEMP LOW " + dispTemp.toFixed(1) + " ***", { delaySec: 0 });
-        } else if (dispTemp >= lim.tempHighMed) {
-            pushCand("temp_high", "temperature", "medium", "fieldsetTemp", "TEMP HIGH " + dispTemp.toFixed(1), { delaySec: valDelay + 2 });
-        } else if (dispTemp <= lim.tempLowMed) {
-            pushCand("temp_low", "temperature", "medium", "fieldsetTemp", "TEMP LOW " + dispTemp.toFixed(1), { delaySec: valDelay + 2 });
+    if (faultTempOff) {
+        pushCand("temp_unplugged", "temperature", "low", "fieldsetTemp", "TEMP UNPLUGGED", { delaySec: 0, noEscalate: true });
+    } else {
+        var tempEl = $("txtTemperature");
+        var dispTemp = ReadMonitorNum("txtTemperature");
+        if (isNaN(dispTemp) && (!tempEl || tempEl.offsetParent === null) && typeof PrpTemperature === "number" && isFinite(PrpTemperature)) {
+            dispTemp = PrpTemperature;
+        }
+        if (!isNaN(dispTemp)) {
+            if (dispTemp >= lim.tempHighHigh) {
+                pushCand("temp_high", "temperature", "high", "fieldsetTemp", "TEMP HIGH " + dispTemp.toFixed(1), { delaySec: 0 });
+            } else if (dispTemp <= lim.tempLowHigh) {
+                pushCand("temp_low", "temperature", "high", "fieldsetTemp", "TEMP LOW " + dispTemp.toFixed(1), { delaySec: 0 });
+            } else if (dispTemp >= lim.tempHighMed) {
+                pushCand("temp_high", "temperature", "medium", "fieldsetTemp", "TEMP HIGH " + dispTemp.toFixed(1), { delaySec: valDelay + 2 });
+            } else if (dispTemp <= lim.tempLowMed) {
+                pushCand("temp_low", "temperature", "medium", "fieldsetTemp", "TEMP LOW " + dispTemp.toFixed(1), { delaySec: valDelay + 2 });
+            }
         }
     }
 
-    // 7. PERFUSION
-    if (!noPerfusion && !isDead && UserDoingCprFlag && isMechanicalArrest) {
-        pushCand("low_perf", "perfusion", "medium", "fieldsetSpo2", "SpO2 LOW PERFUSION", { delaySec: 0 });
-    } else if (!noPerfusion && !isMechanicalArrest && CurrentState.spSignal === 1) {
-        pushCand("low_perf", "perfusion", "medium", "fieldsetSpo2", "LOW PERFUSION", { delaySec: valDelay + 2 });
-    }
-
-    // Apply Drager validation delay & optional persistence escalation
-    var nowMs = Date.now();
     var seenKeys = {};
     for (var ci = 0; ci < candidates.length; ci++) {
         var c = candidates[ci];
         seenKeys[c.key] = true;
-        if (!al.conditionStartMs[c.key]) {
-            al.conditionStartMs[c.key] = nowMs;
+        if (al.conditionStartSec[c.key] === undefined) {
+            al.conditionStartSec[c.key] = curSec;
         }
-        var activeForSec = (nowMs - al.conditionStartMs[c.key]) / 1000.0;
+        var activeForSec = Math.max(0, curSec - al.conditionStartSec[c.key]);
         if (c.delaySec <= 0 || activeForSec >= c.delaySec) {
-            if (beh.escalatePersistent && c.prio === "low" && activeForSec >= 25) {
+            if (beh.escalatePersistent && !c.noEscalate && c.prio === "low" && activeForSec >= 25) {
                 c.prio = "medium";
             }
             list.push(c);
         }
     }
 
-    // Prune cleared condition timers & resolved ack keys
-    for (var tk in al.conditionStartMs) {
-        if (Object.prototype.hasOwnProperty.call(al.conditionStartMs, tk) && !seenKeys[tk]) {
-            delete al.conditionStartMs[tk];
+    for (var tk in al.conditionStartSec) {
+        if (Object.prototype.hasOwnProperty.call(al.conditionStartSec, tk) && !seenKeys[tk]) {
+            delete al.conditionStartSec[tk];
+            if (al.conditionStartMs && al.conditionStartMs[tk] !== undefined) delete al.conditionStartMs[tk];
             if (al.ackedKeys && al.ackedKeys[tk]) delete al.ackedKeys[tk];
         }
     }
@@ -1061,6 +1218,9 @@ function ClearAlarmClasses() {
     }
 }
 
+/**
+ * Updates the top Drager monitor alarm header banner, cycling tied top-priority messages.
+ */
 function UpdateAlarmHeaderUi() {
     var bar = $("divDragerAlarmBar");
     var btn = $("btnAudioPause");
@@ -1068,9 +1228,10 @@ function UpdateAlarmHeaderUi() {
 
     var al = EnsureAlarmState();
     var isSimPaused = IsSimPaused();
+    var curSec = (typeof CaseTimeInSec === "number" && isFinite(CaseTimeInSec)) ? CaseTimeInSec : 0;
 
-    if (al.pausedUntilSec > CaseTimeInSec) {
-        var rem = Math.max(0, Math.ceil(al.pausedUntilSec - CaseTimeInSec));
+    if (al.pausedUntilSec > curSec) {
+        var rem = Math.max(0, Math.ceil(al.pausedUntilSec - curSec));
         var mm = Math.floor(rem / 60);
         var ss = rem % 60;
         btn.innerHTML = "Ack " + mm + ":" + (ss < 10 ? "0" : "") + ss;
@@ -1080,30 +1241,68 @@ function UpdateAlarmHeaderUi() {
         btn.classList.remove("paused");
     }
 
-    bar.classList.remove("alarm-high", "alarm-medium", "alarm-low", "alarm-idle");
     if (!UserCaseRunning || isSimPaused || al.activeAlarms.length === 0) {
-        bar.classList.add("alarm-idle");
+        if (!bar.classList.contains("alarm-idle")) {
+            bar.classList.remove("alarm-high", "alarm-medium", "alarm-low");
+            bar.classList.add("alarm-idle");
+        }
+        var relearning = Boolean(UserCaseRunning && !isSimPaused && curSec < (al.arrRelearnUntilSec || 0));
         bar.innerHTML = !UserCaseRunning
             ? "STANDBY"
             : (isSimPaused
                 ? "PAUSED"
                 : (typeof UserVentPausedSec === "number" && UserVentPausedSec > 0
                     ? ("VENT PAUSED " + Math.ceil(UserVentPausedSec) + "s")
-                    : "MONITORING"));
+                    : (relearning ? "ARR RELEARNING" : "MONITORING")));
         return;
     }
 
-    var top = al.activeAlarms[0];
+    var topPrio = al.activeAlarms[0].prio;
+    var pool = [];
+    for (var pi = 0; pi < al.activeAlarms.length; pi++) {
+        if (al.activeAlarms[pi].prio === topPrio) {
+            pool.push(al.activeAlarms[pi]);
+        }
+    }
+    var idx = pool.length > 1 ? ((al.cycleIndex || 0) % pool.length) : 0;
+    var shown = pool[idx] || al.activeAlarms[0];
     var extra = al.activeAlarms.length > 1 ? (" (+" + (al.activeAlarms.length - 1) + ")") : "";
-    var ackTag = (al.pausedUntilSec > CaseTimeInSec && al.ackedKeys && al.ackedKeys[top.key]) ? " [ACK]" : "";
-    bar.classList.add("alarm-" + top.prio);
-    bar.innerHTML = top.msg + extra + ackTag;
+    var ackTag = (al.pausedUntilSec > curSec && al.ackedKeys && al.ackedKeys[shown.key]) ? " [ACK]" : "";
+    var targetCls = "alarm-" + shown.prio;
+    if (!bar.classList.contains(targetCls)) {
+        bar.classList.remove("alarm-high", "alarm-medium", "alarm-low", "alarm-idle");
+        bar.classList.add(targetCls);
+    }
+    bar.innerHTML = shown.msg + extra + ackTag;
 }
 
+/**
+ * Phase-locks CSS alarm flash animations across the top banner and all monitor fieldsets.
+ */
+function SyncAlarmFlashAnimations() {
+    var ids = ["divDragerAlarmBar", "fieldsetEcg", "fieldsetP1", "fieldsetSpo2", "fieldsetAgm", "fieldsetAwp", "fieldsetSpiro", "fieldsetTemp"];
+    for (var i = 0; i < ids.length; i++) {
+        var el = $(ids[i]);
+        if (!el || typeof el.getAnimations !== "function") continue;
+        var anims = el.getAnimations();
+        for (var j = 0; j < anims.length; j++) {
+            var a = anims[j];
+            if (a && (a.animationName === "dragerFlashHigh" || a.animationName === "dragerFlashMedium")) {
+                if (a.startTime !== 0) a.startTime = 0;
+            }
+        }
+    }
+}
+
+/**
+ * Evaluates alarms, updates monitor fieldsets and banner cycling, and rotates IEC audio melodies.
+ * @param {boolean} uiOnly True when refreshing visuals without advancing audio playback cadence.
+ */
 function UpdateAlarms(uiOnly) {
     if (IsSimPaused()) return;
 
     var al = EnsureAlarmState();
+    var curSec = (typeof CaseTimeInSec === "number" && isFinite(CaseTimeInSec)) ? CaseTimeInSec : 0;
     al.activeAlarms = EvaluateAlarms(uiOnly);
     for (var mi = 0; mi < al.activeAlarms.length; mi++) {
         var am = al.activeAlarms[mi];
@@ -1122,16 +1321,16 @@ function UpdateAlarms(uiOnly) {
         return 0;
     });
 
-    // Record transitions in Alarm History + check Acknowledge breakthrough
     var newActiveMap = {};
+    var newlyTriggeredByPrio = {};
     var breakthrough = false;
     for (var hi = 0; hi < al.activeAlarms.length; hi++) {
         var curA = al.activeAlarms[hi];
-        newActiveMap[curA.key] = { prio: curA.prio, msg: curA.msg };
+        newActiveMap[curA.key] = { prio: curA.prio, msg: curA.msg, cat: curA.cat };
         if (!al.prevActiveMap[curA.key] || rank[curA.prio] > rank[al.prevActiveMap[curA.key].prio]) {
             PushAlarmHistoryEntry(al, "ON", curA.prio, curA.msg);
-            // Breakthrough: any new high/medium alarm or escalation above last Acked priority cancels audio silence
-            if (al.pausedUntilSec > CaseTimeInSec && !al.ackedKeys[curA.key] &&
+            if (!newlyTriggeredByPrio[curA.prio]) newlyTriggeredByPrio[curA.prio] = curA.cat;
+            if (al.pausedUntilSec > curSec && !al.ackedKeys[curA.key] &&
                 (rank[curA.prio] >= 2 || rank[curA.prio] > (al.lastAckPrioRank || 0))) {
                 breakthrough = true;
             }
@@ -1148,7 +1347,13 @@ function UpdateAlarms(uiOnly) {
         al.pausedUntilSec = 0;
     }
 
-    // Update dedicated ECG box arrhythmia code
+    if (!uiOnly && al.activeAlarms.length > 0 && curSec - (al.cycleLastCaseSec || 0) >= 2) {
+        al.cycleLastCaseSec = curSec;
+        al.cycleIndex = ((al.cycleIndex || 0) + 1) % Math.max(1, al.activeAlarms.length);
+    } else if (al.activeAlarms.length <= 1) {
+        al.cycleIndex = 0;
+    }
+
     var bestEcgArr = null;
     for (var ai = 0; ai < al.activeAlarms.length; ai++) {
         var item = al.activeAlarms[ai];
@@ -1164,7 +1369,6 @@ function UpdateAlarms(uiOnly) {
         UpdateEcgArrBadge("", "");
     }
 
-    ClearAlarmClasses();
     var boxTop = {};
     for (var i = 0; i < al.activeAlarms.length; i++) {
         var a = al.activeAlarms[i];
@@ -1172,21 +1376,30 @@ function UpdateAlarms(uiOnly) {
             boxTop[a.box] = a.prio;
         }
     }
-    for (var boxId in boxTop) {
-        if (Object.prototype.hasOwnProperty.call(boxTop, boxId)) {
-            var el = $(boxId);
-            if (el) { el.classList.add("alarm-" + boxTop[boxId]); }
+    var boxes = ["fieldsetEcg", "fieldsetP1", "fieldsetSpo2", "fieldsetAgm", "fieldsetAwp", "fieldsetSpiro", "fieldsetTemp"];
+    for (var bi = 0; bi < boxes.length; bi++) {
+        var boxId = boxes[bi];
+        var el = $(boxId);
+        if (!el) continue;
+        var nextCls = boxTop[boxId] ? ("alarm-" + boxTop[boxId]) : "";
+        var prioClasses = ["alarm-high", "alarm-medium", "alarm-low"];
+        for (var ci = 0; ci < prioClasses.length; ci++) {
+            if (prioClasses[ci] !== nextCls) el.classList.remove(prioClasses[ci]);
+        }
+        if (nextCls && !el.classList.contains(nextCls)) {
+            el.classList.add(nextCls);
         }
     }
 
     UpdateAlarmHeaderUi();
+    SyncAlarmFlashAnimations();
 
     if (al.activeAlarms.length === 0) {
         al.lastPrio = "";
         return;
     }
 
-    if (!uiOnly && CurrentState && CurrentState.finalState === 0 && CaseTimeInSec >= al.pausedUntilSec) {
+    if (!uiOnly && CurrentState && CurrentState.finalState === 0 && curSec >= al.pausedUntilSec) {
         var burstActive = Boolean(
             typeof SynthAudioCtx !== "undefined" &&
             SynthAudioCtx &&
@@ -1195,14 +1408,34 @@ function UpdateAlarms(uiOnly) {
         if (burstActive) return;
 
         var top = al.activeAlarms[0];
+        var catsAtTopPrio = [];
+        for (var ki = 0; ki < al.activeAlarms.length; ki++) {
+            var ca = al.activeAlarms[ki];
+            if (ca.prio === top.prio && catsAtTopPrio.indexOf(ca.cat) === -1) {
+                catsAtTopPrio.push(ca.cat);
+            }
+        }
         var nowMs = Date.now();
-        var intervalMs = (top.prio === "high") ? 5600 : ((top.prio === "medium") ? 12000 : 18000);
+        var intervalMs = (top.prio === "high") ? 4500 : ((top.prio === "medium") ? 7000 : 16000);
         var escalated = rank[top.prio] > (rank[al.lastPrio] || 0);
+        var newCat = newlyTriggeredByPrio[top.prio] || "";
+        var newCatArrived = Boolean(newCat && newCat !== al.lastPlayedCatByPrio[top.prio]);
 
-        if (escalated || (nowMs - al.lastPlayTime >= intervalMs)) {
-            if (PlayIecAlarmBurst(top.cat, top.prio)) {
+        if (escalated || newCatArrived || (nowMs - al.lastPlayTime >= intervalMs)) {
+            var chosenCat = top.cat;
+            if (catsAtTopPrio.length > 0) {
+                if (newCat && catsAtTopPrio.indexOf(newCat) !== -1) {
+                    chosenCat = newCat;
+                    al.catAudioIdx = catsAtTopPrio.indexOf(newCat);
+                } else {
+                    al.catAudioIdx = ((al.catAudioIdx || 0) + 1) % catsAtTopPrio.length;
+                    chosenCat = catsAtTopPrio[al.catAudioIdx];
+                }
+            }
+            if (PlayIecAlarmBurst(chosenCat, top.prio)) {
                 al.lastPlayTime = nowMs;
                 al.lastPrio = top.prio;
+                al.lastPlayedCatByPrio[top.prio] = chosenCat;
             }
         }
     }
@@ -1301,6 +1534,17 @@ function InstallAlarmHooks() {
         });
         obs.observe(mon, { attributes: true, attributeFilter: ["class"] });
         mon._alarmObsAttached = true;
+    }
+
+    var bar = (typeof $ === "function") ? $("divDragerAlarmBar") : null;
+    if (bar && !bar._cycleHooked) {
+        bar.addEventListener("click", function () {
+            var alState = EnsureAlarmState();
+            if (!alState || !alState.activeAlarms || alState.activeAlarms.length <= 1) return;
+            alState.cycleIndex = ((alState.cycleIndex || 0) + 1) % alState.activeAlarms.length;
+            UpdateAlarmHeaderUi();
+        });
+        bar._cycleHooked = true;
     }
 }
 

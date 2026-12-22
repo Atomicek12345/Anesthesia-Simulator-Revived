@@ -170,22 +170,22 @@ function InjectA500MixerStyles() {
     st.id = "a500MixerStyles";
     st.textContent =
         ".a500-carrier-row { display:flex; align-items:center; gap:5px; width:100%; }" +
-        "#divN2O .a500-btn { box-sizing:border-box; position:static; width:auto; min-width:44px; height:24px; padding:0 8px; border:1px solid #262c38; border-radius:2px; font-family:var(--ui-font); font-size:11.5px; font-weight:600; line-height:22px; text-align:center; }" +
-        "#divN2O .a500-flush { margin-left:auto; min-width:34px; height:24px; padding:0 6px; border:1px solid #262c38; border-radius:2px; display:inline-flex; align-items:center; justify-content:center; font-family:var(--ui-font); font-size:10.5px; line-height:1; }" +
-        "#selSetO2, #selTotalFgf { -webkit-appearance:none; appearance:none; width:auto; min-width:0; margin-right:6px; background-color:#151820; color:#f3f4f6; border:1px solid #262c38; border-radius:2px; padding:2px 16px 2px 5px; font-family:var(--ui-font); font-variant-numeric:tabular-nums; font-size:12px; cursor:pointer; background-repeat:no-repeat; background-position:right 4px center; background-size:9px 5px; background-image:url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' fill='none' stroke='%23e5e7eb' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>\"); }" +
-        "#divVirtualFlowTubes { position:absolute; top:5px; left:2px; width:27px; height:102px; background:#0b0d10; border:1px solid #262c38; border-radius:2px; display:flex; flex-direction:column; box-sizing:border-box; z-index:3; overflow:hidden; font-family:var(--ui-font); }" +
+        "#divN2O .a500-btn { box-sizing:border-box; position:static; width:auto; min-width:44px; height:24px; padding:0 8px; border:1px solid var(--border-control); border-radius:2px; font-family:var(--ui-font); font-size:11.5px; font-weight:600; line-height:22px; text-align:center; }" +
+        "#divN2O .a500-flush { margin-left:auto; min-width:34px; height:24px; padding:0 6px; border:1px solid var(--border-control); border-radius:2px; display:inline-flex; align-items:center; justify-content:center; font-family:var(--ui-font); font-size:10.5px; line-height:1; }" +
+        "#selSetO2, #selTotalFgf { -webkit-appearance:none; appearance:none; width:auto; min-width:0; margin-right:6px; background-color:var(--bg-monitor-input); color:var(--text-monitor-btn); border:1px solid var(--border-monitor-input); border-radius:2px; padding:2px 16px 2px 5px; font-family:var(--ui-font); font-variant-numeric:tabular-nums; font-size:12px; cursor:pointer; background-repeat:no-repeat; background-position:right 6px center, right 3px center; background-size:4px 4px, 4px 4px; background-image:linear-gradient(45deg, transparent 50%, var(--text-monitor-btn) 50%), linear-gradient(135deg, var(--text-monitor-btn) 50%, transparent 50%); }" +
+        "#divVirtualFlowTubes { position:absolute; top:5px; left:2px; width:27px; height:102px; background:var(--bg-backdrop); border:1px solid var(--border-monitor-resp); border-radius:2px; display:flex; flex-direction:column; box-sizing:border-box; z-index:3; overflow:hidden; font-family:var(--ui-font); }" +
         ".vf-tubes { flex:1; display:flex; gap:1px; padding:2px 1px 1px 1px; box-sizing:border-box; }" +
-        ".vf-track { flex:1; height:100%; background:#101318; border:1px solid #1e232d; box-sizing:border-box; position:relative; overflow:hidden; }" +
+        ".vf-track { flex:1; height:100%; background:var(--bg-recessed); border:1px solid var(--border-monitor); box-sizing:border-box; position:relative; overflow:hidden; }" +
         ".vf-fill { position:absolute; left:0; right:0; bottom:0; height:0%; z-index:1; box-sizing:border-box; }" +
         ".vf-fill.is-zero { border-top-color:transparent !important; }" +
-        ".vf-fill-n2o { background:#2563eb; border-top:1px solid #93c5fd; }" +
-        ".vf-fill-air { background:#ca8a04; border-top:1px solid #fde047; }" +
-        ".vf-fill-o2  { background:#cbd5e1; border-top:1px solid #ffffff; }" +
-        ".vf-labels { height:14px; display:flex; align-items:center; gap:1px; padding:0 1px; background:#14171d; border-top:1px solid #262c38; box-sizing:border-box; }" +
+        ".vf-fill-n2o { background:var(--gas-n2o-fill); border-top:1px solid var(--gas-n2o-edge); }" +
+        ".vf-fill-air { background:var(--gas-air-fill); border-top:1px solid var(--gas-air-edge); }" +
+        ".vf-fill-o2  { background:var(--gas-o2-fill); border-top:1px solid var(--gas-o2-edge); }" +
+        ".vf-labels { height:14px; display:flex; align-items:center; gap:1px; padding:0 1px; background:var(--bg-header); border-top:1px solid var(--border-monitor-resp); box-sizing:border-box; }" +
         ".vf-lbl { flex:1; text-align:center; font-family:var(--ui-font); font-size:8.5px; line-height:1; font-weight:700; }" +
-        ".vf-lbl-n2o { color:#60a5fa; }" +
-        ".vf-lbl-air { color:#FCE300; }" +
-        ".vf-lbl-o2  { color:#e2e8f0; }" +
+        ".vf-lbl-n2o { color:var(--gas-n2o-text); }" +
+        ".vf-lbl-air { color:var(--gas-air-text); }" +
+        ".vf-lbl-o2  { color:var(--gas-o2-text); }" +
         "#divVaporizer, #selVaporizer, #selVapAmount { border-radius:2px; font-family:var(--ui-font); font-variant-numeric:tabular-nums; }" +
         "#vapIsoFooter, #vapPctText { font-family:var(--ui-font); font-variant-numeric:tabular-nums; }";
     document.head.appendChild(st);

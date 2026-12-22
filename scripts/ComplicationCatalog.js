@@ -302,7 +302,11 @@ var ComplicationCatalog = [
         onStart: function (inst) { inst.hint = "CRITICAL: Absent EtCO2 & falling SpO2 - esophageal intubation! Verify by laryngoscopy/FO and re-intubate trachea."; },
         onTick: function () {},
         isResolved: function () { return UserAirwayStr !== "tube" || PrpTubeStatusStr === "tubeInTrachea"; },
-        onResolve: function () {},
+        onResolve: function (inst) {
+            if (inst && inst.saved && inst.saved.rhythm && inst.saved.rhythm !== "Asystole1" && inst.saved.rhythm !== "Vfib2") {
+                CcRestoreState(inst);
+            }
+        },
         explain: "ETT positioned posteriorly in esophagus delivers zero alveolar ventilation.",
         fixSummary: "Remove esophageal tube immediately, mask ventilate with 100% O2, and re-intubate."
     },
@@ -898,11 +902,17 @@ var ComplicationCatalog = [
             CurrentState.cvp = (CurrentState.cvp || 8) + 9;
             CurrentState.papS = (CurrentState.papS || 24) + 20;
             CurrentState.papM = (CurrentState.papM || 15) + 14;
-            PddTransientEtco2 -= 12;
+            inst.etco2Drop = 12;
+            PddTransientEtco2 -= inst.etco2Drop;
         },
         onTick: function () {},
         isResolved: function () { return (CcDrugCe("Epinephrine") >= 0.04 || CcDrugCe("Milrinone") >= 0.04 || UserAspiratedCvpFlag || UserFloodedFieldFlag) && PddAbpM >= CcMinMapForPatient(); },
-        onResolve: function (inst) { CcRestoreState(inst); },
+        onResolve: function (inst) {
+            var rec = Math.min(inst.etco2Drop || 0, Math.max(0, -PddTransientEtco2));
+            PddTransientEtco2 += rec;
+            inst.etco2Drop = 0;
+            CcRestoreState(inst);
+        },
         explain: "Venous air/thromboembolism obstructs RV outflow causing acute cor pulmonale and low EtCO2.",
         fixSummary: "100% O2, discontinue N2O, Flood Field/Aspirate CVP, support RV with Epinephrine or Milrinone."
     },
@@ -1011,7 +1021,12 @@ var ComplicationCatalog = [
             }
         },
         isResolved: function () { return CurrentState.rhythm === "Sinus1" && PddHr >= 45; },
-        onResolve: function () { UserDefibedEnergy = 0; },
+        onResolve: function (inst) {
+            UserDefibedEnergy = 0;
+            if (inst && inst.saved && inst.saved.rhythm && inst.saved.rhythm !== "Asystole1" && inst.saved.rhythm !== "Vfib2") {
+                CcRestoreState(inst);
+            }
+        },
         explain: "Chaotic ventricular electrical activity producing zero cardiac output.",
         fixSummary: "Unsynchronized defibrillation (200J), high-quality CPR, Epinephrine 1 mg, Amiodarone 300 mg."
     },
@@ -1039,7 +1054,11 @@ var ComplicationCatalog = [
             var okHr = (cat === "neonatal") ? 85 : ((cat === "pediatric") ? 65 : 45);
             return CurrentState.rhythm === "Sinus1" && PddHr >= okHr;
         },
-        onResolve: function () {},
+        onResolve: function (inst) {
+            if (inst && inst.saved && inst.saved.rhythm && inst.saved.rhythm !== "Asystole1" && inst.saved.rhythm !== "Vfib2") {
+                CcRestoreState(inst);
+            }
+        },
         explain: "Unopposed surgical vagal reflex or severe conduction arrest halting cardiac activity.",
         fixSummary: "Stop surgical traction, Start CPR immediately, give IV Epinephrine 1 mg / Atropine."
     },

@@ -1094,7 +1094,8 @@ function StepHemoSynth(steps, dtPerStep) {
     st.arrLatches.PAUSE = Math.max(0, st.arrLatches.PAUSE - latchDt);
     st.arrLatches.ARTF = Math.max(0, st.arrLatches.ARTF - latchDt);
 
-    if (arr && arr.artfActive && !isDead) {
+    var neuroCautery = Boolean(typeof SimState !== "undefined" && SimState && SimState.neuro && SimState.neuro.cauteryArtifact);
+    if (!isDead && ((arr && arr.artfActive) || neuroCautery)) {
         st.arrLatches.ARTF = Math.max(st.arrLatches.ARTF, 3.0);
     }
     if (rhythm === "Bigeminy" || rhythm === "Sinus3") {
@@ -1194,14 +1195,16 @@ function StepHemoSynth(steps, dtPerStep) {
                 st.arrLatches.PAUSE = 6.0;
             }
             st.noQrsSec = 0;
-            var hrStr = hr.toFixed(0);
+            var faultEcgLead = (typeof HasCircuitFault === "function") && HasCircuitFault("ecgLeadsOff");
+            var faultSpo2Lead = (typeof HasCircuitFault === "function") && HasCircuitFault("spo2SensorOff");
+            var hrStr = faultEcgLead ? "---" : hr.toFixed(0);
             if (st._lastHrStr !== hrStr) {
                 st._lastHrStr = hrStr;
                 var hrBeatEl = $("txtHr");
                 if (hrBeatEl) hrBeatEl.innerHTML = hrStr;
                 if (typeof UpdateAlarms === "function") { UpdateAlarms(true); }
             }
-            if (UserSoundFlag && !isMechanicalArrest && CurrentState.spSignal > 0) {
+            if (UserSoundFlag && !isMechanicalArrest && !faultSpo2Lead && CurrentState.spSignal > 0) {
                 PlayPulseBeep(PrpSpO2, st.beatIsPvc ? 0.42 : 1.0);
             }
         }
@@ -1253,10 +1256,10 @@ function StepHemoSynth(steps, dtPerStep) {
 
         var artfNoiseII = 0;
         var artfNoiseV5 = 0;
-        if (arr && arr.artfActive && !isDead && arr.artfReason !== "CPR Compressions") {
+        if (!isDead && ((arr && arr.artfActive && arr.artfReason !== "CPR Compressions") || neuroCautery)) {
             var aT = st.artfTime;
-            var aInt = arr.artfIntensity || 0.7;
-            if (arr.artfReason === "Electrocautery") {
+            var aInt = (arr && arr.artfActive) ? (arr.artfIntensity || 0.7) : 0.95;
+            if ((arr && arr.artfReason === "Electrocautery") || neuroCautery) {
                 artfNoiseII = aInt * (5.5 * Math.sin(aT * 185.0) + 4.0 * Math.cos(aT * 312.0) + (Math.random() - 0.5) * 9.0);
                 artfNoiseV5 = aInt * (5.0 * Math.cos(aT * 204.0) + 3.8 * Math.sin(aT * 289.0) + (Math.random() - 0.5) * 8.5);
             } else {
@@ -1265,7 +1268,12 @@ function StepHemoSynth(steps, dtPerStep) {
             }
         }
 
-        if (HemoZapCount > 100) {
+        var faultEcgWave = (typeof HasCircuitFault === "function") && HasCircuitFault("ecgLeadsOff");
+        var faultSpo2Wave = (typeof HasCircuitFault === "function") && HasCircuitFault("spo2SensorOff");
+        if (faultEcgWave) {
+            EcgIIY2 = EcgIIBaseline;
+            EcgV5Y2 = EcgV5Baseline;
+        } else if (HemoZapCount > 100) {
             EcgIIY2 = EcgIIBaseline + zHt;
             EcgV5Y2 = EcgV5Baseline + zHt;
         } else {
@@ -1281,9 +1289,9 @@ function StepHemoSynth(steps, dtPerStep) {
         }
 
         SpO2Y1 = SpO2Y2;
-        var effSpSignal = (!isDead && UserDoingCprFlag) ? Math.max(1, CurrentState.spSignal) : (isMechanicalArrest ? 0 : CurrentState.spSignal);
-        var plethWave = isMechanicalArrest ? 0 : (SynthSpo2Sample(st.beatPhase, rhythm) * respAmpMod * st.beatPulseScale * plethPerfScale);
-        var targetSpO2Y = SpO2Baseline + effSpSignal * 0.33 * (plethWave + cHt);
+        var effSpSignal = (faultSpo2Wave) ? 0 : ((!isDead && UserDoingCprFlag) ? Math.max(1, CurrentState.spSignal) : (isMechanicalArrest ? 0 : CurrentState.spSignal));
+        var plethWave = (isMechanicalArrest || faultSpo2Wave) ? 0 : (SynthSpo2Sample(st.beatPhase, rhythm) * respAmpMod * st.beatPulseScale * plethPerfScale);
+        var targetSpO2Y = SpO2Baseline + effSpSignal * 0.33 * (plethWave + (faultSpo2Wave ? 0 : cHt));
         SpO2Y2 = SpO2Y1 + 0.22 * (targetSpO2Y - SpO2Y1);
 
         var tmpP1Flag = false;
@@ -1340,7 +1348,7 @@ function StepHemoSynth(steps, dtPerStep) {
         st.hrBufSpo2[hrIdx] = SpO2Y2;
         st.hrBufValid[hrIdx] = 1;
         st.hrBufP1Valid[hrIdx] = tmpP1Flag ? 1 : 0;
-        for (var hrg = 1; hrg <= 18; hrg++) {
+        for (var hrg = 1; hrg <= 1; hrg++) {
             var hrGp = hrIdx + hrg;
             if (hrGp >= hrLen) hrGp -= hrLen;
             st.hrBufValid[hrGp] = 0;
@@ -1359,7 +1367,7 @@ function StepHemoSynth(steps, dtPerStep) {
             else if (UserMonitorDisplayStr === "co") st.p1StrokeColor = "#E6953E";
             else st.p1StrokeColor = "#4DA6F0";
         }
-        for (var hg = 1; hg <= 7; hg++) {
+        for (var hg = 1; hg <= 1; hg++) {
             var gp = HemoSweepPosition + hg;
             if (gp > SweepWidth) gp -= SweepWidth;
             st.bufHemoValid[gp] = 0;
@@ -1544,6 +1552,11 @@ function SampleBreathTrajAtPhase(traj, phase) {
     };
 }
 
+/**
+ * Advances respiratory waveform synthesis substeps, capnography, and spirometry loop sampling.
+ * @param {number} steps Fixed-timestep substeps to advance.
+ * @param {number} dtPerStep Simulated seconds per substep.
+ */
 function StepRespSynth(steps, dtPerStep) {
     var st = EnsureSynthState();
     if (!st.breathVar) { st.breathVar = CreateDefaultBreathVar(); }
@@ -1757,7 +1770,8 @@ function StepRespSynth(steps, dtPerStep) {
                 ? Math.max(scaleCO2, ((PrpArtPco2 || 38) / 40.0) * coPerfScale)
                 : scaleCO2;
 
-            CO2Y2 = inActiveWave
+            var faultGasWave = (typeof HasCircuitFault === "function") && (HasCircuitFault("sampleLineOccluded") || HasCircuitFault("waterTrapFull"));
+            CO2Y2 = (inActiveWave && !faultGasWave)
                 ? (CO2Baseline + effCo2Scale * SynthCo2Sample(wavePhase, PrpRespWaveStr, spontEffort, UserBreathModeStr, st.respBreathCount, bv))
                 : CO2Baseline;
 
@@ -1796,7 +1810,7 @@ function StepRespSynth(steps, dtPerStep) {
         st.respBufCo2[rIdx] = CO2Y2;
         st.respBufPaw[rIdx] = APY2;
         st.respBufValid[rIdx] = 1;
-        for (var rrg = 1; rrg <= 12; rrg++) {
+        for (var rrg = 1; rrg <= 1; rrg++) {
             var rrGp = rIdx + rrg;
             if (rrGp >= respLen) rrGp -= respLen;
             st.respBufValid[rrGp] = 0;
@@ -1805,7 +1819,7 @@ function StepRespSynth(steps, dtPerStep) {
         st.bufCo2[RespSweepPosition] = CO2Y2;
         st.bufPaw[RespSweepPosition] = APY2;
         st.bufRespValid[RespSweepPosition] = 1;
-        for (var rg = 1; rg <= 6; rg++) {
+        for (var rg = 1; rg <= 1; rg++) {
             var rGp = RespSweepPosition + rg;
             if (rGp > SweepWidth) rGp -= SweepWidth;
             st.bufRespValid[rGp] = 0;
@@ -2365,7 +2379,7 @@ function RenderVentLoops() {
     if (refPts) {
         pvCtx.save();
         pvCtx.setLineDash([2.5, 2.5]);
-        pvCtx.strokeStyle = "#64748b";
+        pvCtx.strokeStyle = "#646a73";
         pvCtx.lineWidth = 1.1;
         pvCtx.lineCap = "round";
         pvCtx.lineJoin = "round";
@@ -2402,20 +2416,20 @@ function RenderVentLoops() {
 
     pvCtx.font = "600 8.5px 'IBM Plex Mono', monospace";
     pvCtx.textBaseline = "top";
-    pvCtx.fillStyle = "#7dd3fc";
+    pvCtx.fillStyle = "#8fd4f2";
     pvCtx.fillText("P-V", 4, 3);
-    pvCtx.fillStyle = "#64748b";
+    pvCtx.fillStyle = "#646a73";
     pvCtx.textAlign = "right";
     pvCtx.fillText(Math.round(maxVol) + "mL", w - 4, 3);
     pvCtx.textBaseline = "bottom";
     pvCtx.fillText(Math.round(maxPaw) + "cm", w - 4, h - 2);
     pvCtx.textAlign = "left";
     if (refPts) {
-        pvCtx.fillStyle = "#fbbf24";
+        pvCtx.fillStyle = "#d9a345";
         pvCtx.fillText("REF", 4, h - 2);
     }
     if (statusLabel) {
-        pvCtx.fillStyle = "#94a3b8";
+        pvCtx.fillStyle = "#868d98";
         pvCtx.textAlign = "center";
         pvCtx.textBaseline = "middle";
         pvCtx.fillText(statusLabel, w * 0.5, h * 0.5);
@@ -2451,7 +2465,7 @@ function RenderVentLoops() {
     if (refPts) {
         fvCtx.save();
         fvCtx.setLineDash([2.5, 2.5]);
-        fvCtx.strokeStyle = "#64748b";
+        fvCtx.strokeStyle = "#646a73";
         fvCtx.lineWidth = 1.1;
         fvCtx.lineCap = "round";
         fvCtx.lineJoin = "round";
@@ -2488,20 +2502,20 @@ function RenderVentLoops() {
 
     fvCtx.font = "600 8.5px 'IBM Plex Mono', monospace";
     fvCtx.textBaseline = "top";
-    fvCtx.fillStyle = "#7dd3fc";
+    fvCtx.fillStyle = "#8fd4f2";
     fvCtx.fillText("F-V", 4, 3);
-    fvCtx.fillStyle = "#64748b";
+    fvCtx.fillStyle = "#646a73";
     fvCtx.textAlign = "right";
     fvCtx.fillText(Math.round(maxFlow) + "L/m", fw - 4, 3);
     fvCtx.textBaseline = "bottom";
     fvCtx.fillText(Math.round(maxVol) + "mL", fw - 4, fh - 2);
     fvCtx.textAlign = "left";
     if (refPts) {
-        fvCtx.fillStyle = "#fbbf24";
+        fvCtx.fillStyle = "#d9a345";
         fvCtx.fillText("REF", 4, fh - 2);
     }
     if (statusLabel) {
-        fvCtx.fillStyle = "#94a3b8";
+        fvCtx.fillStyle = "#868d98";
         fvCtx.textAlign = "center";
         fvCtx.textBaseline = "middle";
         fvCtx.fillText(statusLabel, fw * 0.5, fh * 0.5);
@@ -2599,13 +2613,13 @@ function RenderEegCanvas() {
     if (txtIdx) {
         var idxStr = (idxVal < 10 ? "0" : "") + String(idxVal);
         if (txtIdx.textContent !== idxStr) txtIdx.textContent = idxStr;
-        var idxColor = (idxVal >= 40 && idxVal <= 60) ? "#4ade80" : ((idxVal > 65 || idxVal < 25) ? "#fbbf24" : "#38bdf8");
+        var idxColor = (idxVal >= 40 && idxVal <= 60) ? "#62cf72" : ((idxVal > 65 || idxVal < 25) ? "#e6b83e" : "#8fd4f2");
         if (txtIdx.style.color !== idxColor) txtIdx.style.color = idxColor;
     }
     if (txtSr) {
         var srStr = "SR " + srVal + "%";
         if (txtSr.textContent !== srStr) txtSr.textContent = srStr;
-        var srColor = (srVal >= 10) ? "#fbbf24" : "#94a3b8";
+        var srColor = (srVal >= 10) ? "#e6b83e" : "#868d98";
         if (txtSr.style.color !== srColor) txtSr.style.color = srColor;
     }
     if (txtArt) {
@@ -2636,7 +2650,7 @@ function RenderEegCanvas() {
     var samples = neuro.eegWaveSamples || [];
     if (samples.length < 2) return;
 
-    ctx.strokeStyle = neuro.cauteryArtifact ? "#fbbf24" : ((srVal >= 92 || idxVal <= 3) ? "#64748b" : "#4ade80");
+    ctx.strokeStyle = neuro.cauteryArtifact ? "#e6b83e" : ((srVal >= 92 || idxVal <= 3) ? "#646a73" : "#62cf72");
     ctx.lineWidth = 1.2;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";

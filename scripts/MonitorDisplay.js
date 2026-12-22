@@ -94,10 +94,13 @@ function IsBreathDataValid() {
 
 function RefreshAgmDisplay() {
     $("tableAgm").show();
-    var expValid = IsBreathDataValid();
+    var faultGasOff = (typeof HasCircuitFault === "function") && (HasCircuitFault("sampleLineOccluded") || HasCircuitFault("waterTrapFull"));
+    var expValid = IsBreathDataValid() && !faultGasOff;
     $("txtEtCO2").innerHTML = expValid ? PrpEtCO2.toFixed(0) : "--";
-    $("txtI-O2").innerHTML = expValid ? PrpFiO2.toFixed(0) : "--";
-    $("txtI-Vap").innerHTML = expValid ? PrpFiAgt.toFixed(1) : "--";
+    var fiCo2Val = (typeof SimState !== "undefined" && SimState && SimState.gas && typeof SimState.gas.fiCo2 === "number") ? SimState.gas.fiCo2 : 0;
+    $("txtEtCO2").title = expValid ? ("EtCO2 " + PrpEtCO2.toFixed(0) + " / FiCO2 " + fiCo2Val.toFixed(0) + " mmHg") : "";
+    $("txtI-O2").innerHTML = (UserConnectedFlag && !faultGasOff && typeof PrpFiO2 === "number") ? PrpFiO2.toFixed(0) : "--";
+    $("txtI-Vap").innerHTML = (UserConnectedFlag && !faultGasOff && typeof PrpFiAgt === "number") ? PrpFiAgt.toFixed(1) : "--";
     $("txtE-O2").innerHTML = expValid ? PrpFeO2.toFixed(0) : "--";
     $("txtE-Vap").innerHTML = expValid ? PrpFeAgt.toFixed(1) : "--";
 
@@ -188,17 +191,28 @@ function UpdateNumberDisplay() {
     var isDead = Boolean(hemo && hemo.dead);
     var isPauseWindow = Boolean(!isDead && ((arr && arr.pauseActive) || (hemo && hemo.adenosinePauseSec > 0 && hemo.adenosinePauseSec < 4.5)) && curRhythm !== "Asystole1" && curRhythm !== "Vfib2");
 
-    if (isDead || curRhythm === "Asystole1" || curRhythm === "Vfib2") {
-        $("txtHr").innerHTML = "0";
-    } else if (isPauseWindow) {
+    var faultEcgOff = (typeof HasCircuitFault === "function") && HasCircuitFault("ecgLeadsOff");
+    var faultSpo2Off = (typeof HasCircuitFault === "function") && HasCircuitFault("spo2SensorOff");
+    var faultTempOff = (typeof HasCircuitFault === "function") && HasCircuitFault("tempProbeUnplugged");
+    var faultGasOff = (typeof HasCircuitFault === "function") && (HasCircuitFault("sampleLineOccluded") || HasCircuitFault("waterTrapFull"));
+
+    if (faultEcgOff) {
         $("txtHr").innerHTML = "---";
-    } else if (forceAll || PddHr < 15) {
-        $("txtHr").innerHTML = PddHr.toFixed(0);
-    }
-    if (forceAll || CaseTimeInSec >= MonNextStTime) {
-        $("txtII").innerHTML = "II " + CurrentState.stSegII.toFixed(1);
-        $("txtV5").innerHTML = "V5 " + CurrentState.stSegV5.toFixed(1);
-        MonNextStTime = CaseTimeInSec + 5;
+        $("txtII").innerHTML = "II --";
+        $("txtV5").innerHTML = "V5 --";
+    } else {
+        if (isDead || curRhythm === "Asystole1" || curRhythm === "Vfib2") {
+            $("txtHr").innerHTML = "0";
+        } else if (isPauseWindow) {
+            $("txtHr").innerHTML = "---";
+        } else if (forceAll || PddHr < 15) {
+            $("txtHr").innerHTML = PddHr.toFixed(0);
+        }
+        if (forceAll || CaseTimeInSec >= MonNextStTime) {
+            $("txtII").innerHTML = "II " + CurrentState.stSegII.toFixed(1);
+            $("txtV5").innerHTML = "V5 " + CurrentState.stSegV5.toFixed(1);
+            MonNextStTime = CaseTimeInSec + 5;
+        }
     }
     $("btnPlaySound").hide();
 
@@ -264,7 +278,11 @@ function UpdateNumberDisplay() {
         }
     }
 
-    if (forceAll || CaseTimeInSec >= MonNextSpo2Time) {
+    if (faultSpo2Off) {
+        $("txtSpo2Sat").innerHTML = "---";
+        $("txtSpo2Hr").innerHTML = "Rate ---";
+        $("txtSpo2signal").innerHTML = "";
+    } else if (forceAll || CaseTimeInSec >= MonNextSpo2Time) {
         var rhythm = CurrentState.rhythm || "Sinus1";
         var isArrest = (isDead || isPea || isPulselessVt || rhythm === "Asystole1" || rhythm === "Vfib2" || PddHr < 11);
         var spAl = (typeof SimState !== "undefined" && SimState) ? SimState.alarms : null;
@@ -293,8 +311,11 @@ function UpdateNumberDisplay() {
     var connChanged = (UserConnectedFlag !== MonLastConnected);
     var isBreathing = (UserConnectedFlag && PrpMonRr > 0 && PrpMonTv > 0);
     var curExpValid = IsBreathDataValid();
-    var expValidChanged = (monState && monState.lastExpValid !== curExpValid);
-    if (monState) { monState.lastExpValid = curExpValid; }
+    var expValidChanged = (monState && (monState.lastExpValid !== curExpValid || monState.lastFaultGasOff !== faultGasOff));
+    if (monState) {
+        monState.lastExpValid = curExpValid;
+        monState.lastFaultGasOff = faultGasOff;
+    }
 
     if (forceAll || connChanged || expValidChanged || (!isBreathing && CaseTimeInSec >= MonNextAgmTime)) {
         RefreshAgmDisplay();
@@ -307,10 +328,16 @@ function UpdateNumberDisplay() {
     MonLastConnected = UserConnectedFlag;
 
     var lastShownTemp = parseFloat($("txtTemperature").innerHTML);
-    if (forceAll || CaseTimeInSec >= MonNextTempTime || isNaN(lastShownTemp) || Math.abs(PrpTemperature - lastShownTemp) >= 0.2) {
+    if (faultTempOff) {
+        $("txtTemperature").show();
+        $("txtTemperature").innerHTML = "--.-";
+    } else if (forceAll || CaseTimeInSec >= MonNextTempTime || isNaN(lastShownTemp) || Math.abs(PrpTemperature - lastShownTemp) >= 0.2) {
         $("txtTemperature").show();
         $("txtTemperature").innerHTML = PrpTemperature.toFixed(1);
         MonNextTempTime = CaseTimeInSec + 12;
+    }
+    if (typeof RefreshCeCpStrip === "function" && SimState && SimState.ui && SimState.ui.activeTab === "drugs" && SimState.drugs && SimState.drugs.ceStripOpen) {
+        RefreshCeCpStrip();
     }
 }
 
