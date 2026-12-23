@@ -140,8 +140,8 @@
 	--alarm-med-text: #ebc42e;
 	--alarm-pause-bg: #d6a814;
 	--alarm-pause-border: #f2dc7e;
-	--alarm-low-bg: #0d566b;
-	--alarm-low-fg: #eef9fc;
+	--alarm-low-bg: #25bed8;
+	--alarm-low-fg: #071317;
 	--alarm-low-text: #5cc4d8;
 
 	/* Medical Gas Flowmeter Indicators (Fixed Roles) */
@@ -537,9 +537,15 @@ td {
 	cursor: pointer;
 }
 
-#divOverflowMenu button:hover {
+#divOverflowMenu button:hover:not(:disabled) {
 	background-color: var(--bg-menu-hover);
 	color: var(--text-inverse);
+}
+
+#divOverflowMenu button:disabled {
+	color: var(--text-disabled);
+	cursor: default;
+	background: transparent;
 }
 
 /* --- Zone 2: 4 Workflow Tabs (34px, seamless header strip) --- */
@@ -2517,21 +2523,24 @@ td {
 #divMonitorHeader {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 0;
 	width: 470px;
 	height: 26px;
 	margin: 0;
-	padding: 0 6px;
+	padding: 0;
 	box-sizing: border-box;
 	background-color: var(--accent-primary);
 	border-bottom: 1px solid var(--border-header);
 }
 
 #divDragerAlarmBar {
-	flex: 1;
+	flex: 0 0 314px;
+	width: 314px;
 	min-width: 0;
 	height: 20px;
+	margin: 0 3px;
 	padding: 0 6px;
+	box-sizing: border-box;
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
@@ -2547,43 +2556,59 @@ td {
 
 #divDragerAlarmBar.alarm-idle {
 	background: transparent;
-	padding-left: 140px;
 	color: var(--text-monitor-idle);
 	font-weight: 400;
 	letter-spacing: 0;
 	text-align: center;
 }
 
-#btnHeaderTone {
-	height: 20px;
-	min-width: 72px;
-	padding: 0 6px;
-	background-color: var(--bg-hdr-btn);
-	border: 1px solid var(--border-hdr-btn);
-	border-radius: 2px;
-	color: var(--text-inverse);
-	font-size: 10.5px;
-	font-weight: 500;
-	white-space: nowrap;
-	flex-shrink: 0;
-	cursor: pointer;
-	text-align: center;
+#divHeaderButtons {
+	flex: 0 0 150px;
+	width: 150px;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+	padding: 0 3px;
+	box-sizing: border-box;
 }
 
-#btnAudioPause {
+#btnHeaderTone {
+	flex: 0 0 60px;
+	width: 60px;
+	min-width: 60px;
 	height: 20px;
-	width: 82px;
-	min-width: 82px;
-	max-width: 82px;
 	padding: 0 4px;
+	box-sizing: border-box;
 	background-color: var(--bg-hdr-btn);
 	border: 1px solid var(--border-hdr-btn);
 	border-radius: 2px;
 	color: var(--text-inverse);
 	font-size: 10px;
 	font-weight: 500;
+	line-height: 18px;
 	white-space: nowrap;
-	flex-shrink: 0;
+	cursor: pointer;
+	text-align: center;
+}
+
+#btnAudioPause {
+	flex: 1 1 0;
+	width: auto;
+	min-width: 0;
+	max-width: none;
+	height: 20px;
+	padding: 0 4px;
+	box-sizing: border-box;
+	background-color: var(--bg-hdr-btn);
+	border: 1px solid var(--border-hdr-btn);
+	border-radius: 2px;
+	color: var(--text-inverse);
+	font-size: 10px;
+	font-weight: 500;
+	line-height: 18px;
+	white-space: nowrap;
 	cursor: pointer;
 	text-align: center;
 	overflow: hidden;

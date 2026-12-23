@@ -214,8 +214,9 @@ function PushAlarmHistoryEntry(al, eventType, prio, msg) {
     if (al.alarmHistory.length > 100) {
         al.alarmHistory.length = 100;
     }
-    if (eventType === "ON" && (prio === "high" || prio === "med") && typeof PushTimelineEvent === "function") {
-        PushTimelineEvent("alarm", (prio === "high" ? "HIGH: " : "MED: ") + cleanMsg, "", false);
+    if (eventType === "ON" && (prio === "high" || prio === "medium" || prio === "low") && typeof PushTimelineEvent === "function") {
+        var prioLabel = (prio === "high") ? "HIGH: " : ((prio === "medium") ? "MED: " : "LOW: ");
+        PushTimelineEvent("alarm", prioLabel + cleanMsg, "", false);
     }
 }
 
@@ -813,6 +814,12 @@ function EvaluateAlarms(uiOnly) {
     } else if (UserConnectedFlag && !faultGasOff && curSec < (al.scioZeroUntilSec || -1)) {
         pushCand("scio_zero", "general", "low", "fieldsetAgm", "GAS MODULE ZEROING", { delaySec: 0, noEscalate: true });
     }
+    if (!isDead && isVentPaused) {
+        pushCand("vent_paused", "general", "low", "fieldsetAwp", "VENT PAUSED " + Math.ceil(UserVentPausedSec) + "s", { delaySec: 0, noEscalate: true });
+    }
+    if (!faultEcgOff && !isDead && curSec < (al.arrRelearnUntilSec || 0)) {
+        pushCand("arr_relearn", "general", "low", "fieldsetEcg", "ARR RELEARNING", { delaySec: 0, noEscalate: true });
+    }
 
     if (faultEcgOff) {
         pushCand("ecg_leads_off", "cardiac", "low", "fieldsetEcg", "ECG LEADS OFF", { delaySec: 0, noEscalate: true });
@@ -1246,14 +1253,9 @@ function UpdateAlarmHeaderUi() {
             bar.classList.remove("alarm-high", "alarm-medium", "alarm-low");
             bar.classList.add("alarm-idle");
         }
-        var relearning = Boolean(UserCaseRunning && !isSimPaused && curSec < (al.arrRelearnUntilSec || 0));
         bar.innerHTML = !UserCaseRunning
             ? "STANDBY"
-            : (isSimPaused
-                ? "PAUSED"
-                : (typeof UserVentPausedSec === "number" && UserVentPausedSec > 0
-                    ? ("VENT PAUSED " + Math.ceil(UserVentPausedSec) + "s")
-                    : (relearning ? "ARR RELEARNING" : "MONITORING")));
+            : (isSimPaused ? "PAUSED" : "MONITORING");
         return;
     }
 

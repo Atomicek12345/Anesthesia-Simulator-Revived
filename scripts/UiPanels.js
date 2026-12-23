@@ -294,6 +294,8 @@ function BuildOverlayHeader(titleText, closeLabel) {
 function OpenOverlay(name) {
     var layer = $("divOverlayLayer");
     if (!layer) return;
+    var pauseOverlay = $("divPauseOverlay");
+    if (pauseOverlay && pauseOverlay.style.display !== "none") return;
     if (typeof CloseQuickEditPopover === "function") CloseQuickEditPopover();
 
     if (name === "resus" || name === "help" || name === "newcase" || name === "debrief" || name === "druginfo" || name === "alarms") {
@@ -2782,26 +2784,38 @@ function ShowOrSetupTab() {
     ]);
 
     var alarmCard = uiEl("div", { id: "divAlarmSetup", cls: "ws-card" }, [
-        uiEl("p", { cls: "ws-card-title", text: "Monitor Alarms" }),
+        uiEl("p", { cls: "ws-card-title", text: "Alarms + Sensors" }),
         uiEl("div", { cls: "mon-btn-list" }, [
             uiBtn("btnAlarmLimits", "Alarm Limits...", true, function () {
                 OpenOverlay("alarms");
             }),
             uiBtn("btnCheckSensors", "Check Leads + Sensors", true, function () {
-                var sensorFaults = ["ecgLeadsOff", "spo2SensorOff", "tempProbeUnplugged", "sampleLineOccluded", "waterTrapFull"];
+                var sensorFaults = [
+                    ["ecgLeadsOff", "ECG leads"],
+                    ["spo2SensorOff", "SpO2 sensor"],
+                    ["tempProbeUnplugged", "Temp probe"],
+                    ["sampleLineOccluded", "Gas sample line"],
+                    ["waterTrapFull", "Water trap"]
+                ];
                 var clearedNames = [];
                 for (var si = 0; si < sensorFaults.length; si++) {
-                    var sf = sensorFaults[si];
-                    if (typeof HasCircuitFault === "function" && HasCircuitFault(sf)) {
-                        if (typeof ClearCircuitFault === "function") ClearCircuitFault(sf);
-                        clearedNames.push(sf);
+                    var sfKey = sensorFaults[si][0];
+                    var sfLabel = sensorFaults[si][1];
+                    if (typeof HasCircuitFault === "function" && HasCircuitFault(sfKey)) {
+                        if (typeof ClearCircuitFault === "function") ClearCircuitFault(sfKey);
+                        clearedNames.push(sfLabel);
                     }
                 }
+                var tickerMsg = (clearedNames.length > 0)
+                    ? ("Reconnected: " + clearedNames.join(", ") + ".")
+                    : "All leads + sensors OK.";
                 if (clearedNames.length > 0) {
                     CaseLogStr2 += MakeTimeStr() + "  Reconnected monitor sensors/lines (" + clearedNames.join(", ") + ").\n";
                 } else {
                     CaseLogStr2 += MakeTimeStr() + "  Checked monitor leads and gas sample line (OK).\n";
                 }
+                if (typeof RecordEvent === "function") RecordEvent(tickerMsg, "event");
+                if (typeof RefreshQuickDockTicker === "function") RefreshQuickDockTicker();
                 if (typeof UpdateNumberDisplay === "function") UpdateNumberDisplay();
                 if (typeof UpdateAlarms === "function") UpdateAlarms(true);
             })

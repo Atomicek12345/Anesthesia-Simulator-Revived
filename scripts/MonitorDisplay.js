@@ -601,7 +601,15 @@ function BootAnesthSim() {
     if (btnOverflow && overflowMenu) {
         btnOverflow.observe("click", function (e) {
             if (e) e.stopPropagation();
-            overflowMenu.style.display = (overflowMenu.style.display === "none") ? "flex" : "none";
+            var isOpen = (overflowMenu.style.display === "none");
+            if (isOpen) {
+                var po = $("divPauseOverlay");
+                var pausedNow = Boolean(po && po.style.display !== "none");
+                if ($("menuNewCase")) $("menuNewCase").disabled = pausedNow;
+                if ($("menuCareerLogbook")) $("menuCareerLogbook").disabled = pausedNow;
+                if ($("menuDebriefCase")) $("menuDebriefCase").disabled = pausedNow;
+            }
+            overflowMenu.style.display = isOpen ? "flex" : "none";
         });
         document.addEventListener("click", function (e) {
             if (overflowMenu.style.display !== "none" && !overflowMenu.contains(e.target) && e.target !== btnOverflow) {
@@ -612,6 +620,11 @@ function BootAnesthSim() {
 
     if ($("menuNewCase")) {
         $("menuNewCase").observe("click", function () {
+            var po = $("divPauseOverlay");
+            if (po && po.style.display !== "none") {
+                CloseOverflowMenu();
+                return;
+            }
             CloseOverflowMenu();
             if (UserCaseRunning && (!CurrentState || CurrentState.finalState === 0)) {
                 if (typeof OpenOverlay === "function") OpenOverlay("newcase");
@@ -637,12 +650,22 @@ function BootAnesthSim() {
     }
     if ($("menuCareerLogbook")) {
         $("menuCareerLogbook").observe("click", function () {
+            var po = $("divPauseOverlay");
+            if (po && po.style.display !== "none") {
+                CloseOverflowMenu();
+                return;
+            }
             CloseOverflowMenu();
             if (typeof OpenOverlay === "function") OpenOverlay("logbook");
         });
     }
     if ($("menuDebriefCase")) {
         $("menuDebriefCase").observe("click", function () {
+            var po = $("divPauseOverlay");
+            if (po && po.style.display !== "none") {
+                CloseOverflowMenu();
+                return;
+            }
             CloseOverflowMenu();
             if (UserCaseRunning && typeof ShowDebriefOverlay === "function") {
                 ShowDebriefOverlay();
