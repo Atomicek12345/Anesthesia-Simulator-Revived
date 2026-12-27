@@ -19,10 +19,10 @@ RegisterCase({
     fullStomach: true,
     possiblePoints: 1000,
     preopMsg:
-        "PREOPERATIVE EVALUATION — CASE 2 (TRAUMA)\n" +
+        "PREOPERATIVE EVALUATION - CASE 2 (TRAUMA)\n" +
         "Patient: 34-year-old male (LBM 74 kg), ASA IIIE\n" +
         "Procedure: Emergent Exploratory Laparotomy (Splenic Laceration)\n" +
-        "NPO Status: FULL STOMACH (ate 1 hour prior to MVC) — RSI INDICATED!\n" +
+        "NPO Status: FULL STOMACH (ate 1 hour prior to MVC) - RSI INDICATED!\n" +
         "Reported Allergies: NKDA\n" +
         "Baseline Vitals: HR 104 bpm, BP 98/64 mmHg, SpO2 96% on O2, Temp 36.4°C\n" +
         "Labs: Hct 31%, K+ 4.2 mEq/L, Glucose 134 mg/dL",
@@ -32,7 +32,7 @@ RegisterCase({
         "2. Resuscitate acute intraoperative hemorrhage using LR/Albumin/PRBCs and titrated vasopressors.\n" +
         "3. Maintain normothermia and safely emerge once hemostasis is achieved.",
     initialWhatNext: "FULL STOMACH: Preoxygenate with 100% O2, apply Cricoid Pressure, induce RSI (Etomidate/Propofol + Succinylcholine/Rocuronium), and intubate immediately!",
-    initialRecordMsg: "Trauma patient on OR table — hypovolemic & full stomach.",
+    initialRecordMsg: "Trauma patient on OR table - hypovolemic and full stomach.",
     patient: {
         baseHr: 104,
         spRate: 104,
@@ -67,21 +67,22 @@ RegisterCase({
             when: [{ type: "surgicalPhase", value: "operating" }, { type: "timeSinceEvent", event: "c2_rsi_done", op: "GT", value: 20 }],
             points: 0,
             log: "Massive splenic hemorrhage triggered on surgical exploration!",
-            whatNext: "CRISIS: Hemorrhagic shock! Infuse PRBCs + LR bolus (Drugs & IVs tab), give TranexamicAcid, support MAP with Phenylephrine/Epinephrine/Norepinephrine!",
+            whatNext: "CRISIS: Hemorrhagic shock! Infuse PRBCs + LR bolus (Drugs and IVs tab), give Tranexamic Acid, support MAP with Phenylephrine/Epinephrine/Norepinephrine!",
             recordMsg: "Active splenic hemorrhage!",
             effects: {
                 rateEbl: 520,
                 baseAbpS: 68,
                 baseAbpD: 40,
                 baseAbpM: 49,
-                baseHr: 132
+                baseHr: 132,
+                spRate: 132
             }
         },
         {
             id: "c2_hemostasis",
             when: [{ type: "eventFired", event: "c2_hemorrhage_onset", value: true }, { type: "tFluid", op: "GT", value: 750 }],
             points: 350,
-            log: "Volume resuscitation & hemostasis restored perfusion.",
+            log: "Volume resuscitation and hemostasis restored perfusion.",
             whatNext: "Monitor Hct/ABG (Labs tab), keep patient warm, and prepare for safe emergence.",
             recordMsg: "Bleeding controlled; BP stabilizing.",
             effects: {
@@ -89,7 +90,8 @@ RegisterCase({
                 baseAbpS: 112,
                 baseAbpD: 68,
                 baseAbpM: 83,
-                baseHr: 88
+                baseHr: 88,
+                spRate: 88
             }
         },
         {

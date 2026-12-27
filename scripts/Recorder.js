@@ -231,7 +231,7 @@ function DownloadTimelineFile(format) {
             URL.revokeObjectURL(url);
         }, 1000);
     } else {
-        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        URL.revokeObjectURL(url);
     }
 }
 
@@ -405,7 +405,7 @@ function DownloadCaseLog() {
             URL.revokeObjectURL(url);
         }, 1000);
     } else {
-        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        URL.revokeObjectURL(url);
     }
 }
 

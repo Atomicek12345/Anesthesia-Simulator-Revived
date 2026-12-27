@@ -19,7 +19,7 @@ RegisterCase({
     possiblePoints: 1000,
     fullStomach: false,
     preopMsg:
-        "PREOPERATIVE EVALUATION — CASE 1\n" +
+        "PREOPERATIVE EVALUATION - CASE 1\n" +
         "Patient: 42-year-old female (LBM 58 kg), ASA II\n" +
         "Procedure: Elective Laparoscopic Cholecystectomy\n" +
         "PMH: Symptomatic cholelithiasis, mild GERD (well-controlled)\n" +
@@ -31,7 +31,7 @@ RegisterCase({
         "Case 1 Learning Objectives:\n" +
         "1. Perform preoxygenation and smooth IV induction (Propofol + Fentanyl + Rocuronium).\n" +
         "2. Secure airway with ETT and initiate VC-CMV or PC-CMV with Sevoflurane maintenance.\n" +
-        "3. Recognize & treat peritoneal insufflation vagal bradycardia (Glycopyrrolate/Atropine).\n" +
+        "3. Recognize and treat peritoneal insufflation vagal bradycardia (Glycopyrrolate/Atropine).\n" +
         "4. Reverse NMB cleanly (Sugammadex or Neostigmine+Glycopyrrolate) and extubate awake.",
     initialWhatNext: "Preoxygenate with Mask (100% O2), induce with Propofol/Fentanyl/Rocuronium, intubate, and tell the Surgeon to Prep.",
     initialRecordMsg: "42F for Laparoscopic Cholecystectomy awaiting induction.",
@@ -67,10 +67,9 @@ RegisterCase({
             id: "c1_vagal_insufflation",
             when: [{ type: "surgicalPhase", value: "operating" }, { type: "timeSinceEvent", event: "c1_induced", op: "GT", value: 25 }],
             points: 0,
-            log: "Peritoneal insufflation triggered vagal bradycardia & mild elevated PIP!",
-            whatNext: "CRISIS: Peritoneal stretch caused vagal bradycardia (HR dropping) & elevated PIP! Give Glycopyrrolate or Atropine, ask surgeon to pause if severe, check PEEP/TV.",
+            log: "Peritoneal insufflation triggered vagal bradycardia and mild elevated PIP!",
+            whatNext: "CRISIS: Peritoneal stretch caused vagal bradycardia (HR dropping) and elevated PIP! Give Glycopyrrolate or Atropine, ask surgeon to pause if severe, check PEEP/TV.",
             recordMsg: "Pneumoperitoneum vagal bradycardia!",
-            onStart: null,
             effects: {
                 baseHr: 42,
                 spRate: 42,

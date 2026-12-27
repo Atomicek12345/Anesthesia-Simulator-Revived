@@ -295,6 +295,7 @@ function createDefaultSimState() {
             hct: 40,
             potassium: 4.1,
             deltaPot: 0,
+            deltaPotDrug: 0,
             calciumLoad: 0,
             ionizedCa: 1.2,
             actSec: 120,
@@ -517,6 +518,7 @@ function createDefaultSimState() {
             saveBtnTimer: null,
             drugSearchBlurTimer: null,
             trendDrawTimer: null,
+            wheelScrubTimers: [],
             pedsDoseOpen: false,
             lastExamLogSec: -1,
             timelineEvents: [],
@@ -633,6 +635,12 @@ function resetSimState(options) {
     if (SimState.ui && SimState.ui.trendDrawTimer != null) {
         clearTimeout(SimState.ui.trendDrawTimer);
         SimState.ui.trendDrawTimer = null;
+    }
+    if (SimState.ui && Array.isArray(SimState.ui.wheelScrubTimers)) {
+        for (var wt = 0; wt < SimState.ui.wheelScrubTimers.length; wt++) {
+            clearTimeout(SimState.ui.wheelScrubTimers[wt]);
+        }
+        SimState.ui.wheelScrubTimers.length = 0;
     }
 
     var fresh = createDefaultSimState();

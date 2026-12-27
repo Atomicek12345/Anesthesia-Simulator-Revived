@@ -66,7 +66,19 @@ function uiSelect(id, options, value, onChange, scrub) {
     }
     if (value !== undefined) sel.value = value;
     if (onChange) sel.addEventListener("change", onChange);
-    if (scrub) setTimeout(function () { if ($(id) && typeof EnableWheelScrub === "function") EnableWheelScrub(id); }, 0);
+    if (scrub) {
+        var scrubTimer = setTimeout(function () {
+            if (typeof SimState !== "undefined" && SimState && SimState.ui && Array.isArray(SimState.ui.wheelScrubTimers)) {
+                var idx = SimState.ui.wheelScrubTimers.indexOf(scrubTimer);
+                if (idx >= 0) SimState.ui.wheelScrubTimers.splice(idx, 1);
+            }
+            if ($(id) && typeof EnableWheelScrub === "function") EnableWheelScrub(id);
+        }, 0);
+        if (typeof SimState !== "undefined" && SimState && SimState.ui) {
+            if (!Array.isArray(SimState.ui.wheelScrubTimers)) SimState.ui.wheelScrubTimers = [];
+            SimState.ui.wheelScrubTimers.push(scrubTimer);
+        }
+    }
     return sel;
 }
 
@@ -417,7 +429,7 @@ function RefreshAirwayStatusText() {
     if (UserInsertedNasalFlag) parts.push("nasal AW");
     if (UserAdjustedHeadFlag && UserAirwayStr !== "tube" && UserAirwayStr !== "lma") parts.push("head tilt");
     if (UserDoingCricoidFlag) parts.push("cricoid");
-    $("pAirwayComment").innerHTML = parts.length ? ("Active: " + parts.join(" + ")) : "Native AW.";
+    $("pAirwayComment").textContent = parts.length ? ("Active: " + parts.join(" + ")) : "Native AW.";
 }
 
 function SetAirwayCommentFlash(htmlMsg, lock) {
@@ -1001,7 +1013,7 @@ function ClickBtnLaryngoscopy() {
             var stillUnblunted = (!IsAirwayBluntedByLidocaine() && typeof PddDoa === "number" && PddDoa < 0.50 && (typeof PddNmb !== "number" || PddNmb < 0.50));
             if (stillUnblunted) {
                 TriggerAwakeAirwayCrisis("Awake direct laryngoscopy");
-                laryCrisisMsg = "<span style='color:#ff4444;font-weight:bold;'>Patient gagged &amp; vocal cords slammed shut!</span>";
+                laryCrisisMsg = "<span style='color:#ff4444;font-weight:bold;'>Patient gagged and vocal cords slammed shut!</span>";
                 if ($("pScopeMsg")) $("pScopeMsg").innerHTML = laryCrisisMsg;
                 $("btnLaryDo").hide();
                 $("btnLaryDone").innerHTML = "OK";
@@ -1326,22 +1338,23 @@ function SetBagAndVent() {
         if ($("selTv")) UserBagTv = parseFloat($("selTv").value);
         if ($("selRr")) UserBagRr = parseFloat($("selRr").value);
         if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
-        clearTimeout(VentLogTimer);
-        if (uiState && uiState.ventLogTimer) clearTimeout(uiState.ventLogTimer);
-        VentLogTimer = setTimeout(function () {
+        if (uiState && uiState.ventLogTimer != null) clearTimeout(uiState.ventLogTimer);
+        var bagTimer = setTimeout(function () {
             if (uiState) uiState.ventLogTimer = null;
+            VentLogTimer = null;
             CaseLogStr2 += MakeTimeStr() + "  Bag TV: " + UserBagTv + " mL, RR: " + UserBagRr + " bpm, APL: " + UserBagApl + " cm H2O\n";
         }, 800);
-        if (uiState) uiState.ventLogTimer = VentLogTimer;
+        VentLogTimer = bagTimer;
+        if (uiState) uiState.ventLogTimer = bagTimer;
     } else if (UserBreathModeStr === "ventilator") {
         if ($("selTv")) UserVentTv = parseFloat($("selTv").value);
         if ($("selRr")) UserVentRr = parseFloat($("selRr").value);
         if ($("selPeep")) { UserVentPeep = parseFloat($("selPeep").value); UserPeep = UserVentPeep; }
         if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
-        clearTimeout(VentLogTimer);
-        if (uiState && uiState.ventLogTimer) clearTimeout(uiState.ventLogTimer);
-        VentLogTimer = setTimeout(function () {
+        if (uiState && uiState.ventLogTimer != null) clearTimeout(uiState.ventLogTimer);
+        var ventTimer = setTimeout(function () {
             if (uiState) uiState.ventLogTimer = null;
+            VentLogTimer = null;
             var settingStr = (UserVentSubMode === "VC-CMV")
                 ? ("TV: " + UserVentTv + " mL, RR: " + UserVentRr)
                 : (UserVentSubMode === "PC-CMV"
@@ -1349,7 +1362,8 @@ function SetBagAndVent() {
                     : ("PS: " + UserVentPs));
             CaseLogStr2 += MakeTimeStr() + "  Vent (" + UserVentSubMode + ") " + settingStr + ", PEEP: " + UserVentPeep + " cm H2O\n";
         }, 800);
-        if (uiState) uiState.ventLogTimer = VentLogTimer;
+        VentLogTimer = ventTimer;
+        if (uiState) uiState.ventLogTimer = ventTimer;
     }
     RefreshAirwayStatusText();
 }
@@ -1609,10 +1623,8 @@ function ShowDrugsAndIvsTab() {
                         if (SimState && SimState.ui) SimState.ui.drugSearchBlurTimer = null;
                         if ($("divDrugSearchDropdown")) HideDrugSearchDropdown();
                     }, 140);
-                } else {
-                    setTimeout(function () {
-                        if ($("divDrugSearchDropdown")) HideDrugSearchDropdown();
-                    }, 140);
+                } else if ($("divDrugSearchDropdown")) {
+                    HideDrugSearchDropdown();
                 }
             }
         }
@@ -1950,9 +1962,13 @@ function ChangeDrugSelection(isRestore, restoredBolus, restoredInfusion) {
 }
 
 function ApplyDrugBolusImmediateEffects(d, bAmt) {
-    if (!d || bAmt <= 0) return;
+    if (!d || bAmt <= 0 || !isFinite(bAmt)) return;
     if (d.nameStr === "SodiumBicarb") {
-        PddAddedBicarb += 5 * bAmt / CurrentCase.leanBodyMass;
+        var rawLbm = (CurrentCase && typeof CurrentCase.leanBodyMass === "number" && isFinite(CurrentCase.leanBodyMass))
+            ? CurrentCase.leanBodyMass
+            : 70;
+        var safeLbm = Math.max(2, rawLbm);
+        PddAddedBicarb += (3.33 * bAmt) / safeLbm;
         PddTransientEtco2 += Math.min(8, 0.12 * bAmt);
         PddDeltaPot -= Math.min(0.5, 0.008 * bAmt);
     }
@@ -1984,7 +2000,7 @@ function ClickBtnConfirmDrugOrder() {
     prep.preparedBolus = 0;
     prep.preparedInfusion = ($("divDrugInfusion").style.display !== "none") ? iAmt : null;
 
-    $("pDrugConfirmation").innerHTML = d.nameStr + " administered.";
+    $("pDrugConfirmation").textContent = d.nameStr + " administered.";
     $("pDrugConfirmation").show();
     SetBtnEnabled("btnConfirmDrugOrder", false);
     SetBtnEnabled("btnDrugInfo", true);
@@ -2669,20 +2685,20 @@ function RenderChartLog(body) {
     if ($("divCaseLog2")) {
         $("divCaseLog2").show();
         SetBtnEnabled("btnSaveCaseLog", true);
-        $("btnSaveCaseLog").innerHTML = "Download Log";
+        $("btnSaveCaseLog").textContent = "Download Log";
         $("btnSaveCaseLog").show();
         if ($("txtSavedCaseLog")) $("txtSavedCaseLog").hide();
         $("btnSaveCaseLog").onclick = function () {
             DownloadCaseLog();
-            $("btnSaveCaseLog").innerHTML = "Downloaded!";
+            $("btnSaveCaseLog").textContent = "Downloaded!";
             if (typeof SimState !== "undefined" && SimState && SimState.ui) {
                 if (SimState.ui.saveBtnTimer != null) clearTimeout(SimState.ui.saveBtnTimer);
                 SimState.ui.saveBtnTimer = setTimeout(function () {
                     if (SimState && SimState.ui) SimState.ui.saveBtnTimer = null;
-                    if ($("btnSaveCaseLog")) $("btnSaveCaseLog").innerHTML = "Download Log";
+                    if ($("btnSaveCaseLog")) $("btnSaveCaseLog").textContent = "Download Log";
                 }, 2000);
-            } else {
-                setTimeout(function () { if ($("btnSaveCaseLog")) $("btnSaveCaseLog").innerHTML = "Download Log"; }, 2000);
+            } else if ($("btnSaveCaseLog")) {
+                $("btnSaveCaseLog").textContent = "Download Log";
             }
         };
     }
@@ -2701,12 +2717,8 @@ function RenderChartTrend(body) {
                 RenderTrendChart($("canvasTrendChart"));
             }
         }, 0);
-    } else {
-        setTimeout(function () {
-            if ($("canvasTrendChart") && typeof RenderTrendChart === "function") {
-                RenderTrendChart($("canvasTrendChart"));
-            }
-        }, 0);
+    } else if ($("canvasTrendChart") && typeof RenderTrendChart === "function") {
+        RenderTrendChart($("canvasTrendChart"));
     }
 }
 
@@ -3083,13 +3095,13 @@ function RenderResusOverlay(layer) {
         uiEl("div", { cls: "resus-btn-row" }, [
             uiBtn("btnCallForHelp", "Call For Help", canResus && !UserCalledForHelpFlag, function () {
                 SetBtnEnabled("btnCallForHelp", false);
-                $("pResusMsg").innerHTML = "Called for help. Assistants have arrived.";
+                $("pResusMsg").textContent = "Called for help. Assistants have arrived.";
                 $("pResusMsg").show();
                 CaseLogStr2 += MakeTimeStr() + "  Called for help.\n";
                 UserCalledForHelpFlag = true;
             }),
             uiBtn("btnAspirateCvp", "Aspirate CVP", canResus && UserInsertedCvpFlag, function () {
-                $("pResusMsg").innerHTML = CurrentState.aspirateCvpMsg;
+                $("pResusMsg").textContent = CurrentState.aspirateCvpMsg;
                 $("pResusMsg").show();
                 CaseLogStr2 += MakeTimeStr() + "  " + CurrentState.aspirateCvpMsg + "\n";
                 UserAspiratedCvpFlag = true;

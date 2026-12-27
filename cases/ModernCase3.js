@@ -20,7 +20,7 @@ RegisterCase({
     airwayReactivity: 1.25,
     macFactor: 1.15,
     preopMsg:
-        "PREOPERATIVE EVALUATION — CASE 3 (PEDIATRIC)\n" +
+        "PREOPERATIVE EVALUATION - CASE 3 (PEDIATRIC)\n" +
         "Patient: 5-year-old male (Lean Body Mass: 18 kg), ASA II\n" +
         "Procedure: Tonsillectomy & Adenoidectomy\n" +
         "PMH: Recurrent tonsillitis, mild reactive airway disease (recent URI 2 weeks ago)\n" +
@@ -31,7 +31,7 @@ RegisterCase({
         "1. Manage pediatric weight-scaled pharmacology and inhalational/IV induction.\n" +
         "2. Recognize & treat intraoperative pediatric bronchospasm (Albuterol + Sevoflurane + 100% O2).\n" +
         "3. Achieve smooth emergence without post-extubation laryngospasm.",
-    initialWhatNext: "Preoxygenate with Mask (100% O2), induce (Sevoflurane or Propofol+Fentanyl+Rocuronium — weight-scaled!), place ETT (14 cm), and start VENT.",
+    initialWhatNext: "Preoxygenate with Mask (100% O2), induce (Sevoflurane or Propofol+Fentanyl+Rocuronium - weight-scaled!), place ETT (14 cm), and start VENT.",
     initialRecordMsg: "5yo (18 kg) child in OR for Tonsillectomy.",
     patient: {
         baseHr: 108,
@@ -66,22 +66,72 @@ RegisterCase({
             when: [{ type: "surgicalPhase", value: "operating" }, { type: "timeSinceEvent", event: "c3_intubated", op: "GT", value: 20 }],
             points: 0,
             log: "Reactive airway triggered severe pediatric bronchospasm (high PIP, falling SpO2)!",
-            whatNext: "CRISIS: Pediatric bronchospasm! Give Albuterol (Drugs & IVs tab), deepen Sevoflurane, deliver 100% O2!",
+            whatNext: "CRISIS: Pediatric bronchospasm! Give Albuterol, deepen Sevoflurane (MAC > 1.3), or give low-dose Epinephrine, and deliver 100% O2!",
             recordMsg: "Severe bronchospasm during airway surgery!",
             effects: {
                 contPip: 39,
                 airwayStr: "restricted",
                 sat20: 80,
                 sat40: 88,
-                sat100: 92,
+                sat100: 95,
                 breathSoundsMsg: "Tight bilateral expiratory wheezing; markedly elevated peak airway pressure."
             }
         },
         {
             id: "c3_bronch_cleared",
-            when: [{ type: "eventFired", event: "c3_bronchospasm", value: true }, { type: "drugGiven", drug: "Albuterol", value: true }, { type: "o2Sat", op: "GT", value: 93 }],
+            when: [
+                { type: "eventFired", event: "c3_bronchospasm", value: true },
+                { type: "eventFired", event: "c3_bronch_cleared_gas", value: false },
+                { type: "eventFired", event: "c3_bronch_cleared_epi", value: false },
+                { type: "drugGiven", drug: "Albuterol", value: true },
+                { type: "o2Sat", op: "GT", value: 93 }
+            ],
             points: 350,
-            log: "Bronchospasm resolved cleanly with Albuterol & volatile deepening.",
+            log: "Bronchospasm resolved cleanly with Albuterol and oxygenation.",
+            whatNext: "Complete surgery, suction secretions before extubation, ensure full NMB reversal, and extubate awake!",
+            recordMsg: "Airway mechanics normalized.",
+            effects: {
+                contPip: 19,
+                airwayStr: "nl",
+                sat20: 93,
+                sat40: 98,
+                sat100: 100,
+                breathSoundsMsg: "Breath sounds clear bilaterally."
+            }
+        },
+        {
+            id: "c3_bronch_cleared_gas",
+            when: [
+                { type: "eventFired", event: "c3_bronchospasm", value: true },
+                { type: "eventFired", event: "c3_bronch_cleared", value: false },
+                { type: "eventFired", event: "c3_bronch_cleared_epi", value: false },
+                { type: "mac", op: "GT", value: 1.3 },
+                { type: "o2Sat", op: "GT", value: 93 }
+            ],
+            points: 350,
+            log: "Bronchospasm resolved with deepened volatile anesthesia and oxygenation.",
+            whatNext: "Complete surgery, suction secretions before extubation, ensure full NMB reversal, and extubate awake!",
+            recordMsg: "Airway mechanics normalized.",
+            effects: {
+                contPip: 19,
+                airwayStr: "nl",
+                sat20: 93,
+                sat40: 98,
+                sat100: 100,
+                breathSoundsMsg: "Breath sounds clear bilaterally."
+            }
+        },
+        {
+            id: "c3_bronch_cleared_epi",
+            when: [
+                { type: "eventFired", event: "c3_bronchospasm", value: true },
+                { type: "eventFired", event: "c3_bronch_cleared", value: false },
+                { type: "eventFired", event: "c3_bronch_cleared_gas", value: false },
+                { type: "drugGiven", drug: "Epinephrine", value: true },
+                { type: "o2Sat", op: "GT", value: 93 }
+            ],
+            points: 350,
+            log: "Bronchospasm resolved with Epinephrine and oxygenation.",
             whatNext: "Complete surgery, suction secretions before extubation, ensure full NMB reversal, and extubate awake!",
             recordMsg: "Airway mechanics normalized.",
             effects: {

@@ -60,6 +60,7 @@ function EnsurePhysState() {
     var abg = SimState.abg;
     if (abg.lactate === undefined)      abg.lactate = 1.0;
     if (abg.baseExcess === undefined)   abg.baseExcess = 0.0;
+    if (abg.deltaPotDrug === undefined) abg.deltaPotDrug = 0;
     if (abg.calciumLoad === undefined)  abg.calciumLoad = 0;
 
     var hemo = SimState.hemo;
@@ -280,7 +281,19 @@ var PkProfiles = {
     "Flumazenil":      { k10: 0.0025, k12: 0.0028, k21: 0.0011, k13: 0.0004, k31: 0.00008, ke0: 0.020, bolusGain: 1.75, gamma: 1.6, emaxScale: 2.0, cls: "rev_benzo" },
     "Neostigmine":     { k10: 0.0010, k12: 0.0022, k21: 0.0009, k13: 0.0003, k31: 0.00006, ke0: 0.009, bolusGain: 1.85, gamma: 1.8, emaxScale: 1.5, cls: "rev_nmb" },
     "Sugammadex":      { k10: 0.0012, k12: 0.0028, k21: 0.0012, k13: 0.0004, k31: 0.00008, ke0: 0.035, bolusGain: 1.90, gamma: 2.0, emaxScale: 1.5, cls: "rev_nmb_steroid" },
-    "TranexamicAcid":  { k10: 0.0006, k12: 0.0018, k21: 0.0008, k13: 0.0004, k31: 0.00006, ke0: 0.015, bolusGain: 1.80, gamma: 1.5, emaxScale: 1.2, cls: "antifibrinolytic" }
+    "TranexamicAcid":  { k10: 0.0006, k12: 0.0018, k21: 0.0008, k13: 0.0004, k31: 0.00006, ke0: 0.015, bolusGain: 1.80, gamma: 1.5, emaxScale: 1.2, cls: "antifibrinolytic" },
+
+    // Bronchodilator, Antimicrobial, Steroids, Metabolic, Diuretics + Antiemetic
+    "Albuterol":       { k10: 0.0060, k12: 0.0040, k21: 0.0018, k13: 0.0006, k31: 0.00015, ke0: 0.020, bolusGain: 1.85, gamma: 1.6, ec50: 1.0, emaxScale: 2.0, cls: "bronchodilator" },
+    "Cefazolin":       { k10: 0.0010, k12: 0.0016, k21: 0.0007, k13: 0.0003, k31: 0.00008, ke0: 0.010, bolusGain: 1.85, gamma: 1.5, ec50: 1.0, emaxScale: 1.5, cls: "antimicrobial" },
+    "Dexamethasone":   { k10: 0.0004, k12: 0.0012, k21: 0.0005, k13: 0.0003, k31: 0.00005, ke0: 0.004, bolusGain: 1.85, gamma: 1.5, ec50: 1.0, emaxScale: 1.5, cls: "steroid" },
+    "Dextrose50":      { k10: 0.0022, k12: 0.0028, k21: 0.0012, k13: 0.0004, k31: 0.00010, ke0: 0.025, bolusGain: 1.85, gamma: 1.5, ec50: 1.0, emaxScale: 2.0, cls: "metabolic" },
+    "Furosemide":      { k10: 0.0009, k12: 0.0018, k21: 0.0008, k13: 0.0003, k31: 0.00008, ke0: 0.008, bolusGain: 1.85, gamma: 1.6, ec50: 1.0, emaxScale: 2.0, cls: "diuretic" },
+    "Hydrocortisone":  { k10: 0.0008, k12: 0.0016, k21: 0.0007, k13: 0.0003, k31: 0.00007, ke0: 0.006, bolusGain: 1.85, gamma: 1.5, ec50: 1.0, emaxScale: 1.8, cls: "steroid" },
+    "Insulin":         { k10: 0.0016, k12: 0.0022, k21: 0.0009, k13: 0.0003, k31: 0.00008, ke0: 0.012, bolusGain: 1.85, gamma: 1.6, ec50: 1.0, emaxScale: 2.0, cls: "metabolic" },
+    "Mannitol":        { k10: 0.0010, k12: 0.0018, k21: 0.0008, k13: 0.0003, k31: 0.00007, ke0: 0.010, bolusGain: 1.85, gamma: 1.6, ec50: 1.0, emaxScale: 2.0, cls: "diuretic" },
+    "Ondansetron":     { k10: 0.0007, k12: 0.0016, k21: 0.0007, k13: 0.0003, k31: 0.00006, ke0: 0.008, bolusGain: 1.85, gamma: 1.5, ec50: 1.0, emaxScale: 1.5, cls: "antiemetic" },
+    "SodiumBicarb":    { k10: 0.0020, k12: 0.0024, k21: 0.0010, k13: 0.0003, k31: 0.00008, ke0: 0.022, bolusGain: 1.85, gamma: 1.5, ec50: 1.0, emaxScale: 2.0, cls: "metabolic" }
 };
 
 var PkSecondaryEffects = {
@@ -1843,7 +1856,8 @@ function StepPhysiologyDrugs(dt) {
 
     var targetPotShift = -Math.min(1.8, insCe * 5.6 + albCe * 0.28)
         + Math.min(0.85, succCe * 0.55);
-    PddDeltaPot += DtAlpha(dt, 249.5) * (targetPotShift - PddDeltaPot);
+    var curDrugPot = (SimState && SimState.abg && isFinite(SimState.abg.deltaPotDrug)) ? SimState.abg.deltaPotDrug : 0;
+    SimState.abg.deltaPotDrug = curDrugPot + DtAlpha(dt, 249.5) * (targetPotShift - curDrugPot);
 
     // 18. Fluids, Diuretics, EBL (TXA + Heparin/Protamine), Hct, Lactate, Temp
     for (var fIdx = 0; fIdx <= 1; fIdx++) {
@@ -1870,13 +1884,19 @@ function StepPhysiologyDrugs(dt) {
         PddTebl += ((CurrentState.rateEbl * eblScale) / 60.0) * dt;
     }
 
-    var estBloodVol = 70 * lbm;
+    var rawAgeCat = (CurrentCase && CurrentCase.patientCategory) ? String(CurrentCase.patientCategory).toLowerCase() : "";
+    var bvPerKg = (rawAgeCat === "neonatal" || lbm < 12) ? 88
+        : ((rawAgeCat === "pediatric" || lbm < 40) ? 78
+            : (rawAgeCat === "elderly" ? 62 : 70));
+    var estBloodVol = bvPerKg * lbm;
     var rbcVol = estBloodVol * (CurrentState.hct / 100.0) - PddTebl * (CurrentState.hct / 100.0) + PddTprbc * 0.60;
     var plasmaVol = estBloodVol * (1.0 - CurrentState.hct / 100.0) + 0.25 * (PddTlr + PddTns + PddTpl) + PddTalb + PddTprbc * 0.40 - PddTebl * (1.0 - CurrentState.hct / 100.0);
     var minBvFloor = Math.max(50, estBloodVol * 0.25);
     PrpHct = Math.max(8, Math.min(65, 100.0 * rbcVol / Math.max(minBvFloor, rbcVol + plasmaVol)));
 
-    var normalCo = Math.max(0.8, PddBaseCo || CurrentState.cardiacOutput || 5.0);
+    var minNormalCo = (rawAgeCat === "neonatal" || lbm < 12) ? 0.25
+        : ((rawAgeCat === "pediatric" || lbm < 40) ? 0.5 : 0.8);
+    var normalCo = Math.max(minNormalCo, PddBaseCo || CurrentState.cardiacOutput || 5.0);
     var coDeficit = Math.max(0, (0.65 * normalCo - PddCo) / (0.65 * normalCo));
     var mapDeficit = Math.max(0, (55 - PddAbpM) / 35);
     var hypoxDeficit = (typeof PrpSpO2 === "number" && PrpSpO2 > 0 && PrpSpO2 < 85) ? ((85 - PrpSpO2) / 30) : 0;
@@ -2985,7 +3005,8 @@ function StepPhysiologyResp(dt) {
     var curveSpO2 = SeveringhausSpO2(PrpArtPo2, PrpArtPh, PrpTemperature);
     PrpSpO2 = Math.max(0, Math.min(100, PrpSpO2 + DtAlpha(dt, 5.04) * (curveSpO2 - PrpSpO2)));
 
-    PrpPotassium = Math.max(1.5, CurrentState.basePot + 0.03 * (PrpArtPco2 - 40.0) + PddDeltaPot);
+    var drugPotShift = (SimState && SimState.abg && isFinite(SimState.abg.deltaPotDrug)) ? SimState.abg.deltaPotDrug : 0;
+    PrpPotassium = Math.max(1.5, CurrentState.basePot + 0.03 * (PrpArtPco2 - 40.0) + PddDeltaPot + drugPotShift);
 
     if (UserConnectedFlag && !faultDisc && UserVentPausedSec <= 0 &&
         respState.agmHasValidBreath && respState.agmNoBreathSec < apneaLimitSec) {

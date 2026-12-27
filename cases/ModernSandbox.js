@@ -22,9 +22,9 @@ RegisterCase({
         "Patient: 32-year-old healthy adult (LBM 70 kg), ASA I\n" +
         "Purpose: Unscripted physiology & pharmacology sandbox.\n\n" +
         "Explore freely:\n" +
-        "• Bayer-dithered sagittal airway monitor & circular laryngoscopy/fiberoptic views\n" +
+        "• Airway management and circular laryngoscopy/fiberoptic views\n" +
         "• Ventilator modes (VC-CMV, PC-CMV, PSV) + Manual Bag + APL valve\n" +
-        "• All 53 drugs with ISO 26825 color coding & 3-compartment PK/PD kinetics\n" +
+        "• All 53 drugs with ISO 26825 color coding and 3-compartment PK/PD kinetics\n" +
         "• Invasive lines (Art-Line, CVP, PA Cath, CO), nerve stimulator (TOF/Tetanus), AIMS Trend",
     learningObj:
         "Open Clinical Sandbox:\n" +

@@ -114,6 +114,35 @@ function CcRaiseHr(inst, deltaHr) {
     CurrentState.spRate = CurrentState.baseHr;
 }
 
+/**
+ * Scales an adult peak inspiratory pressure target for neonatal and pediatric patients.
+ * @param {number} adultTarget Adult peak airway pressure target in cmH2O.
+ * @returns {number} Age-scaled peak airway pressure target in cmH2O.
+ */
+function CcScaledPip(adultTarget) {
+    var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
+    var basePip = (CurrentState && CurrentState.contPip) ? CurrentState.contPip : 20;
+    if (cat === "neonatal") {
+        return Math.min(30, Math.max(basePip + 10, adultTarget - 8));
+    }
+    if (cat === "pediatric") {
+        return Math.min(34, Math.max(basePip + 12, adultTarget - 4));
+    }
+    return adultTarget;
+}
+
+/**
+ * Scales an adult pulmonary artery pressure increment for neonatal and pediatric patients.
+ * @param {number} adultDelta Adult PAP pressure increment in mmHg.
+ * @returns {number} Age-scaled PAP pressure increment in mmHg.
+ */
+function CcScaledPapDelta(adultDelta) {
+    var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
+    if (cat === "neonatal") return Math.round(adultDelta * 0.55);
+    if (cat === "pediatric") return Math.round(adultDelta * 0.75);
+    return adultDelta;
+}
+
 var ComplicationCatalog = [
     // REACTIVE / IATROGENIC COMPLICATIONS
     {
@@ -127,7 +156,7 @@ var ComplicationCatalog = [
             inst.hint = "CRISIS: Anaphylaxis after Cefazolin! Give Epinephrine, 100% O2, IVF bolus, Hydrocortisone/Diphenhydramine, Albuterol.";
             CcDropBp(inst, 0.46, 0.42);
             CcRaiseHr(inst, 38);
-            CurrentState.contPip = 38;
+            CurrentState.contPip = CcScaledPip(38);
             CurrentState.airwayStr = "restricted";
             CurrentState.sat20 = 78; CurrentState.sat40 = 86; CurrentState.sat100 = 92;
             CurrentState.breathSoundsMsg = "Diffuse expiratory wheezing; high peak pressures.";
@@ -165,7 +194,7 @@ var ComplicationCatalog = [
             inst.hint = "CRISIS: Severe anaphylactic shock following Rocuronium! Give Epinephrine + IVF bolus + 100% O2.";
             CcDropBp(inst, 0.48, 0.44);
             CcRaiseHr(inst, 42);
-            CurrentState.contPip = 39;
+            CurrentState.contPip = CcScaledPip(39);
             CurrentState.airwayStr = "restricted";
             CurrentState.sat20 = 76; CurrentState.sat40 = 85; CurrentState.sat100 = 91;
             CurrentState.breathSoundsMsg = "Tight bilateral wheezing, elevated PIP.";
@@ -199,7 +228,7 @@ var ComplicationCatalog = [
             inst.hint = "CRISIS: Anaphylaxis after Succinylcholine! Administer Epinephrine, IVF, 100% O2.";
             CcDropBp(inst, 0.45, 0.40);
             CcRaiseHr(inst, 40);
-            CurrentState.contPip = 37;
+            CurrentState.contPip = CcScaledPip(37);
             CurrentState.airwayStr = "restricted";
             CurrentState.sat20 = 78; CurrentState.sat40 = 86; CurrentState.sat100 = 92;
             CurrentState.breathSoundsMsg = "Marked bronchospasm after induction.";
@@ -232,8 +261,8 @@ var ComplicationCatalog = [
             CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM", "papS", "papD", "papM"]);
             inst.hint = "ALERT: Protamine reaction - hypotension and elevated PA pressure. Support BP and ventilate with 100% O2.";
             CcDropBp(inst, 0.30, 0.25);
-            CurrentState.papS = (CurrentState.papS || 24) + 18;
-            CurrentState.papM = (CurrentState.papM || 15) + 12;
+            CurrentState.papS = (CurrentState.papS || 24) + CcScaledPapDelta(18);
+            CurrentState.papM = (CurrentState.papM || 15) + CcScaledPapDelta(12);
         },
         onTick: function () {},
         isResolved: function (inst) { return (CaseTimeInSec - inst.startTimeSec >= 35) && PddAbpM >= CcMinMapForPatient() + 2; },
@@ -563,17 +592,26 @@ var ComplicationCatalog = [
             PddDeltaPot += inst.kAdded;
             CurrentState.rhythm = "St3";
         },
-        onTick: function () {
-            if (PrpPotassium >= 6.8 && CurrentState.rhythm === "St3") CurrentState.rhythm = "Vtach3";
+        onTick: function (inst) {
+            if (CcDrugCe("Calcium") >= 0.15) {
+                inst.caProtected = true;
+                if (CurrentState.rhythm === "Vtach3" || CurrentState.rhythm === "St3") {
+                    CurrentState.rhythm = inst.saved.rhythm || "Sinus1";
+                }
+            }
+            if (!inst.caProtected && PrpPotassium >= 6.8 && CurrentState.rhythm === "St3") {
+                CurrentState.rhythm = "Vtach3";
+            }
         },
-        isResolved: function () { return PrpPotassium <= 5.5 || CcDrugCe("Calcium") >= 0.15; },
+        isResolved: function () { return PrpPotassium <= 5.5; },
         onResolve: function (inst) {
-            PddDeltaPot = Math.max(0, PddDeltaPot - (inst.kAdded || 0));
+            PddDeltaPot -= (inst.kAdded || 0);
             inst.kAdded = 0;
+            inst.caProtected = false;
             CcRestoreState(inst);
         },
         explain: "Succinylcholine depolarizes upregulated extrajunctional ACh receptors in occult myopathy, releasing massive K+.",
-        fixSummary: "IV Calcium to stabilize myocardium, Insulin + D50, SodiumBicarb, and hyperventilate."
+        fixSummary: "IV Calcium stabilizes the myocardium (does not lower K+); use Insulin + D50, Albuterol, Sodium Bicarb, and hyperventilation to lower serum K+."
     },
     {
         id: "C85_peds_overdose",
@@ -594,11 +632,11 @@ var ComplicationCatalog = [
         name: "Unreversed Heparin Surgical Bleeding",
         cat: "Hematology",
         phases: ["maintenance"],
-        trigger: function () { return CcDrugCe("Heparin") >= 0.35 && CcDrugCe("Protamine") < 0.05 && PddTebl > 250; },
+        trigger: function () { return CcDrugCe("Heparin") >= 0.35 && CcDrugCe("Protamine") < 0.05 && PddTebl > CcFluidScaled(250); },
         onStart: function (inst) {
             CcSaveState(inst, ["rateEbl"]);
             inst.hint = "Persistent surgical bleeding from active Heparin anticoagulation! Reverse with Protamine and transfuse if Hct low.";
-            CurrentState.rateEbl = Math.max(CurrentState.rateEbl || 0, 260);
+            CurrentState.rateEbl = Math.max(CurrentState.rateEbl || 0, Math.round(260 * (CcPatientWeight() / 70)));
         },
         onTick: function () {},
         isResolved: function () { return CcDrugCe("Protamine") >= 0.12; },
@@ -661,13 +699,13 @@ var ComplicationCatalog = [
                 CurrentState.hiCo2ProdFlag = false;
                 PddDeltaTemp = Math.max(0, PddDeltaTemp - 0.04 * dt);
                 var kDecay = Math.min(0.03 * dt, inst.kAdded || 0);
-                PddDeltaPot = Math.max(0, PddDeltaPot - kDecay);
+                PddDeltaPot -= kDecay;
                 inst.kAdded = Math.max(0, (inst.kAdded || 0) - kDecay);
             }
         },
         isResolved: function (inst) { return Boolean(inst.dantroleneGiven && UserVaporizerAmount === 0 && PrpTemperature < 38.2); },
         onResolve: function (inst) {
-            PddDeltaPot = Math.max(0, PddDeltaPot - (inst.kAdded || 0));
+            PddDeltaPot -= (inst.kAdded || 0);
             inst.kAdded = 0;
             CcRestoreState(inst);
         },
@@ -700,13 +738,13 @@ var ComplicationCatalog = [
                 CurrentState.hiCo2ProdFlag = false;
                 PddDeltaTemp = Math.max(0, PddDeltaTemp - 0.04 * dt);
                 var kDecay = Math.min(0.03 * dt, inst.kAdded || 0);
-                PddDeltaPot = Math.max(0, PddDeltaPot - kDecay);
+                PddDeltaPot -= kDecay;
                 inst.kAdded = Math.max(0, (inst.kAdded || 0) - kDecay);
             }
         },
         isResolved: function (inst) { return Boolean(inst.dantroleneGiven && UserVaporizerAmount === 0 && PrpTemperature < 38.2); },
         onResolve: function (inst) {
-            PddDeltaPot = Math.max(0, PddDeltaPot - (inst.kAdded || 0));
+            PddDeltaPot -= (inst.kAdded || 0);
             inst.kAdded = 0;
             CcRestoreState(inst);
         },
@@ -758,11 +796,11 @@ var ComplicationCatalog = [
         eligible: function (ctx) { return Boolean(ctx.fullStomach); },
         trigger: function () { return !UserDoingCricoidFlag && UserAirwayStr !== "tube"; },
         onStart: function (inst) {
-            CcSaveState(inst, ["contPip", "sat20", "sat40", "breathSoundsMsg"]);
-            inst.hint = "CRISIS: Regurgitation & aspiration! Suction airway immediately, secure cuffed ETT, increase FiO2/PEEP, consider bronchodilator.";
+            CcSaveState(inst, ["contPip", "sat20", "sat40", "sputumAmount", "breathSoundsMsg"]);
+            inst.hint = "CRISIS: Regurgitation and aspiration! Suction airway immediately, secure cuffed ETT, increase FiO2/PEEP, consider bronchodilator.";
             PrpAspirated = true;
             CurrentState.sputumAmount = 2;
-            CurrentState.contPip = 36;
+            CurrentState.contPip = CcScaledPip(36);
             CurrentState.sat20 = 80; CurrentState.sat40 = 88;
             CurrentState.breathSoundsMsg = "Coarse rhonchi and wheezing from aspirated secretions.";
         },
@@ -783,7 +821,7 @@ var ComplicationCatalog = [
         onStart: function (inst) {
             CcSaveState(inst, ["contPip", "airwayStr", "sat20", "sat40", "sat100", "breathSoundsMsg"]);
             inst.hint = "CRISIS: Acute Bronchospasm! Rising PIP, shark-fin EtCO2, falling SpO2. Give Albuterol, deepen Sevoflurane, consider Epinephrine/Hydrocortisone.";
-            CurrentState.contPip = 40;
+            CurrentState.contPip = CcScaledPip(40);
             CurrentState.airwayStr = "restricted";
             CurrentState.sat20 = 80; CurrentState.sat40 = 88; CurrentState.sat100 = 92;
             CurrentState.breathSoundsMsg = "Tight expiratory wheezes throughout all lung fields.";
@@ -900,8 +938,8 @@ var ComplicationCatalog = [
             inst.hint = "CRISIS: Sudden EtCO2 drop, elevated CVP/PAP and hypotension (RV strain/embolus)! Ask Surgeon to Flood Field, Aspirate CVP, 100% O2, support RV (Epi/Milrinone)!";
             CcDropBp(inst, 0.34, 0.30);
             CurrentState.cvp = (CurrentState.cvp || 8) + 9;
-            CurrentState.papS = (CurrentState.papS || 24) + 20;
-            CurrentState.papM = (CurrentState.papM || 15) + 14;
+            CurrentState.papS = (CurrentState.papS || 24) + CcScaledPapDelta(20);
+            CurrentState.papM = (CurrentState.papM || 15) + CcScaledPapDelta(14);
             inst.etco2Drop = 12;
             PddTransientEtco2 -= inst.etco2Drop;
         },

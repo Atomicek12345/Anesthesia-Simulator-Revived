@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>Anesthesia Simulator Revived</title>
-  <meta name="description" content="High-fidelity anesthesia clinical workstation and physiological simulator with real-time Bayer-dithered airway monitor, 3-compartment PK/PD engine, and AIMS charting." />
+  <meta name="description" content="Client-side anesthesia workstation and physiological simulator with real-time waveform monitor, 3-compartment PK/PD engine, and AIMS charting." />
   <meta property="og:title" content="Anesthesia Simulator Revived" />
-  <meta property="og:description" content="High-fidelity anesthesia clinical workstation and physiological simulator with real-time Bayer-dithered airway monitor, 3-compartment PK/PD engine, and AIMS charting." />
+  <meta property="og:description" content="Client-side anesthesia workstation and physiological simulator with real-time waveform monitor, 3-compartment PK/PD engine, and AIMS charting." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/x-icon" href="images/favicon.ico">
@@ -29,45 +29,59 @@
   <script src="scripts/Alarms.js" type="application/javascript"></script>
   <script src="scripts/ComplicationCatalog.js" type="application/javascript"></script>
   <script src="scripts/CareerGenerator.js" type="application/javascript"></script>
-  <script src="scripts/DebugSuite.js" type="application/javascript"></script>
 
   <script src="cases/ModernCase1.js" type="application/javascript"></script>
   <script src="cases/ModernCase2.js" type="application/javascript"></script>
   <script src="cases/ModernCase3.js" type="application/javascript"></script>
   <script src="cases/ModernSandbox.js" type="application/javascript"></script>
   <script>
-    if (window.location && window.location.protocol === "file:" && typeof InitializeHemoWaveforms !== "function") {
-      var cssEl = document.getElementById("mainCss");
-      if (cssEl) cssEl.href = "public/styles/AnesthSim.css";
-      [
-        "public/scripts/Dom.js",
-        "public/scripts/AppInfo.js",
-        "public/scripts/SimState.js",
-        "public/scripts/DrugInfo.js",
-        "public/scripts/PhysiologyEngine.js",
-        "public/scripts/ScenarioRunner.js",
-        "public/scripts/Recorder.js",
-        "public/scripts/MachineControls.js",
-        "public/scripts/AirwayMonitor.js",
-        "public/scripts/UiPanels.js",
-        "public/scripts/MonitorDisplay.js",
-        "public/scripts/MonitorGl.js",
-        "public/scripts/WaveformSynth.js",
-        "public/scripts/Alarms.js",
-        "public/scripts/ComplicationCatalog.js",
-        "public/scripts/CareerGenerator.js",
-        "public/scripts/DebugSuite.js",
-        "public/cases/ModernCase1.js",
-        "public/cases/ModernCase2.js",
-        "public/cases/ModernCase3.js",
-        "public/cases/ModernSandbox.js"
-      ].forEach(function (src) {
+    (function () {
+      function loadOptionalScript(src) {
         var s = document.createElement("script");
         s.src = src;
+        s.type = "application/javascript";
         s.async = false;
+        s.onerror = function () {
+          if (s.parentNode) s.parentNode.removeChild(s);
+        };
         document.head.appendChild(s);
-      });
-    }
+      }
+
+      if (window.location && window.location.protocol === "file:" && typeof InitializeHemoWaveforms !== "function") {
+        var cssEl = document.getElementById("mainCss");
+        if (cssEl) cssEl.href = "public/styles/AnesthSim.css";
+        [
+          "public/scripts/Dom.js",
+          "public/scripts/AppInfo.js",
+          "public/scripts/SimState.js",
+          "public/scripts/DrugInfo.js",
+          "public/scripts/PhysiologyEngine.js",
+          "public/scripts/ScenarioRunner.js",
+          "public/scripts/Recorder.js",
+          "public/scripts/MachineControls.js",
+          "public/scripts/AirwayMonitor.js",
+          "public/scripts/UiPanels.js",
+          "public/scripts/MonitorDisplay.js",
+          "public/scripts/MonitorGl.js",
+          "public/scripts/WaveformSynth.js",
+          "public/scripts/Alarms.js",
+          "public/scripts/ComplicationCatalog.js",
+          "public/scripts/CareerGenerator.js",
+          "public/cases/ModernCase1.js",
+          "public/cases/ModernCase2.js",
+          "public/cases/ModernCase3.js",
+          "public/cases/ModernSandbox.js"
+        ].forEach(function (src) {
+          var s = document.createElement("script");
+          s.src = src;
+          s.async = false;
+          document.head.appendChild(s);
+        });
+        loadOptionalScript("public/scripts/DebugSuite.js");
+      } else {
+        loadOptionalScript("scripts/DebugSuite.js");
+      }
+    })();
   </script>
 </head>
 <body>
@@ -81,7 +95,7 @@
       <header id="divEhrHeader">
         <div id="divEhrLeft">
           <div id="divEhrTopRow">
-            <span id="txtCaseTitle" title="">No Active Case — Select Scenario below</span>
+            <span id="txtCaseTitle" title="">No Active Case - Select Scenario below</span>
           </div>
           <div id="divEhrSubRow">
             <span class="ehr-phase-lbl">Phase:</span>

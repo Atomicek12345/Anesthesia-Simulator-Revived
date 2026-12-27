@@ -985,14 +985,14 @@ function EvaluateAlarms(uiOnly) {
         }
 
         if (noPerfusion && (isDead || al.spo2NoPerfConfirmed)) {
-            if ($("txtSpo2Sat"))    { $("txtSpo2Sat").innerHTML = "---"; }
-            if ($("txtSpo2Hr"))     { $("txtSpo2Hr").innerHTML = "Rate ---"; }
-            if ($("txtSpo2signal")) { $("txtSpo2signal").innerHTML = ""; }
+            if ($("txtSpo2Sat"))    { $("txtSpo2Sat").textContent = "---"; }
+            if ($("txtSpo2Hr"))     { $("txtSpo2Hr").textContent = "Rate ---"; }
+            if ($("txtSpo2signal")) { $("txtSpo2signal").textContent = ""; }
             pushCand("spo2_nopulse", "perfusion", "high", "fieldsetSpo2", "SpO2 NO PULSE", { delaySec: 0 });
         } else if (!isDead && UserDoingCprFlag && isMechanicalArrest) {
-            if ($("txtSpo2Sat") && typeof PrpSpO2 === "number") { $("txtSpo2Sat").innerHTML = PrpSpO2.toFixed(0); }
-            if ($("txtSpo2Hr"))     { $("txtSpo2Hr").innerHTML = "Rate 100"; }
-            if ($("txtSpo2signal")) { $("txtSpo2signal").innerHTML = "*"; }
+            if ($("txtSpo2Sat") && typeof PrpSpO2 === "number") { $("txtSpo2Sat").textContent = PrpSpO2.toFixed(0); }
+            if ($("txtSpo2Hr"))     { $("txtSpo2Hr").textContent = "Rate 100"; }
+            if ($("txtSpo2signal")) { $("txtSpo2signal").textContent = "*"; }
         }
 
         var spo2El = $("txtSpo2Sat");
@@ -1241,10 +1241,10 @@ function UpdateAlarmHeaderUi() {
         var rem = Math.max(0, Math.ceil(al.pausedUntilSec - curSec));
         var mm = Math.floor(rem / 60);
         var ss = rem % 60;
-        btn.innerHTML = "Ack " + mm + ":" + (ss < 10 ? "0" : "") + ss;
+        btn.textContent = "Ack " + mm + ":" + (ss < 10 ? "0" : "") + ss;
         btn.classList.add("paused");
     } else {
-        btn.innerHTML = "Acknowledge";
+        btn.textContent = "Acknowledge";
         btn.classList.remove("paused");
     }
 
@@ -1253,7 +1253,7 @@ function UpdateAlarmHeaderUi() {
             bar.classList.remove("alarm-high", "alarm-medium", "alarm-low");
             bar.classList.add("alarm-idle");
         }
-        bar.innerHTML = !UserCaseRunning
+        bar.textContent = !UserCaseRunning
             ? "STANDBY"
             : (isSimPaused ? "PAUSED" : "MONITORING");
         return;
@@ -1275,7 +1275,7 @@ function UpdateAlarmHeaderUi() {
         bar.classList.remove("alarm-high", "alarm-medium", "alarm-low", "alarm-idle");
         bar.classList.add(targetCls);
     }
-    bar.innerHTML = shown.msg + extra + ackTag;
+    bar.textContent = shown.msg + extra + ackTag;
 }
 
 /**
