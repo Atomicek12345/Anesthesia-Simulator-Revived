@@ -442,7 +442,7 @@ function RenderTrendChart(canvas) {
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, w, h);
 
-    var padL = 28, padR = 26, padT = 24, padB = 42;
+    var padL = 28, padR = 26, padT = 24, padB = 52;
     var pw = Math.max(40, w - padL - padR);
     var ph = Math.max(40, h - padT - padB);
     var lastT = AimsSamples.length ? AimsSamples[AimsSamples.length - 1].t : 0;
@@ -570,7 +570,10 @@ function RenderTrendChart(canvas) {
         event: "#868d98"
     };
     ctx.font = "8.5px 'IBM Plex Sans', sans-serif";
-    var rowLastX = [-99, -99];
+    var rowRightEdge = [-999, -999, -999];
+    var rowOffsets = [23, 35, 47];
+    var labelGap = 6;
+    var maxRight = w - padR;
     for (var e = 0; e < AimsEvents.length; e++) {
         var ev = AimsEvents[e];
         var ex = xAt(ev.t);
@@ -579,15 +582,20 @@ function RenderTrendChart(canvas) {
         ctx.beginPath(); ctx.moveTo(ex, padT + ph); ctx.lineTo(ex, padT + ph + 4); ctx.stroke();
 
         var lbl = ShortEventLabel(ev);
+        var textW = ctx.measureText(lbl).width;
+        var drawX = Math.max(padL, Math.min(maxRight - textW, ex - 6));
         var row = -1;
-        if (ex - rowLastX[0] >= 30) row = 0;
-        else if (ex - rowLastX[1] >= 30) row = 1;
+        for (var rIdx = 0; rIdx < rowRightEdge.length; rIdx++) {
+            if (drawX >= rowRightEdge[rIdx] + labelGap) {
+                row = rIdx;
+                break;
+            }
+        }
 
         if (row !== -1) {
-            rowLastX[row] = ex;
+            rowRightEdge[row] = drawX + textW;
             ctx.fillStyle = col;
-            var ly = padT + ph + (row === 0 ? 22 : 33);
-            ctx.fillText(lbl, Math.min(w - padR - 24, Math.max(padL, ex - 10)), ly);
+            ctx.fillText(lbl, drawX, padT + ph + rowOffsets[row]);
         }
     }
 

@@ -18,6 +18,7 @@ function makeDrug(cfg) {
         effectMagnitude: cfg.mag || 0,
         effectSec: cfg.sec || 900,
         overdose: cfg.od || 10,
+        route: cfg.route || "iv",
         adminBolusAmount: 0,
         adminBolusFlag: false,
         adminBolusLevel: 0,
@@ -531,6 +532,163 @@ var DrugInfo = {
             risk: "Prolonged blockade in hepatic/renal impairment.",
             bDoses: [0, 1, 2, 4, 6, 8, 10, 12], bE100: 0.1, bUnit: "mg",
             effect: "nmb", mag: 1, sec: 1800, od: 0.5
+        }),
+        makeDrug({
+            name: "Epidural Bupivacaine", cat: "Epidural", route: "epidural",
+            action: "Amide local anesthetic (0.25% bolus, 0.125% infusion) for epidural blockade.",
+            use: "Surgical epidural anesthesia, thoracic/lumbar analgesia, OB labor.",
+            dose: "3-15 mL bolus; 2-14 mL/hr infusion. Perform test dose first.",
+            risk: "Hypotension, high/total spinal if intrathecal, LAST if intravascular.",
+            bDoses: [0, 3, 5, 8, 10, 15], bE100: 0.25, bUnit: "mL",
+            iDoses: [0, 2, 4, 6, 8, 10, 12, 14], iE100: 10, iUnit: "mL/hr",
+            effect: "none", mag: 0, sec: 1800, od: 10
+        }),
+        makeDrug({
+            name: "Epidural Chloroprocaine", cat: "Epidural", route: "epidural",
+            action: "Ultra-rapid ester local anesthetic (3%) for surgical epidural top-up.",
+            use: "Rapid conversion of labor epidural for urgent Cesarean or top-up.",
+            dose: "5-20 mL bolus (3%). Perform test dose first.",
+            risk: "Hypotension, high spinal if intrathecal, transient back pain.",
+            bDoses: [0, 5, 10, 15, 20], bE100: 0.30, bUnit: "mL",
+            effect: "none", mag: 0, sec: 900, od: 15
+        }),
+        makeDrug({
+            name: "Epidural Fentanyl", cat: "Epidural", route: "epidural",
+            action: "Lipophilic mu-opioid analgesic for synergistic epidural analgesia.",
+            use: "Augments local anesthetic block density and reduces dose required.",
+            dose: "25-100 mcg bolus; 10-50 mcg/hr infusion.",
+            risk: "Pruritus, sedation, mild respiratory depression.",
+            bDoses: [0, 25, 50, 75, 100], bE100: 1.5, bUnit: "mcg",
+            iDoses: [0, 10, 20, 30, 40, 50], iE100: 30, iUnit: "mcg/hr",
+            effect: "none", mag: 0, sec: 1200, od: 100
+        }),
+        makeDrug({
+            name: "Epidural Hydromorphone", cat: "Epidural", route: "epidural",
+            action: "Intermediate hydrophilicity mu-opioid for prolonged epidural analgesia.",
+            use: "Postoperative thoracic or abdominal epidural analgesia.",
+            dose: "0.4-1.5 mg epidural bolus.",
+            risk: "Delayed respiratory depression, pruritus, urinary retention.",
+            bDoses: [0, 0.4, 0.6, 0.8, 1.0, 1.5], bE100: 0.02, bUnit: "mg",
+            effect: "none", mag: 0, sec: 2400, od: 2
+        }),
+        makeDrug({
+            name: "Epidural Lidocaine", cat: "Epidural", route: "epidural",
+            action: "Intermediate-onset amide local anesthetic (2%) for epidural anesthesia.",
+            use: "Surgical epidural block or rapid intraoperative top-up.",
+            dose: "3-20 mL bolus; 2-10 mL/hr infusion. Perform test dose first.",
+            risk: "Hypotension, high spinal if intrathecal, LAST if intravascular.",
+            bDoses: [0, 3, 5, 10, 15, 20], bE100: 0.25, bUnit: "mL",
+            iDoses: [0, 2, 4, 6, 8, 10], iE100: 8, iUnit: "mL/hr",
+            effect: "none", mag: 0, sec: 1500, od: 12
+        }),
+        makeDrug({
+            name: "Epidural Morphine", cat: "Epidural", route: "epidural",
+            action: "Hydrophilic mu-opioid for extended rostral postoperative analgesia.",
+            use: "Thoracic, abdominal, or Cesarean postoperative pain control.",
+            dose: "1-4 mg epidural bolus.",
+            risk: "Delayed respiratory depression (up to 24 hr), pruritus, nausea.",
+            bDoses: [0, 1, 2, 3, 4], bE100: 0.05, bUnit: "mg",
+            effect: "none", mag: 0, sec: 3600, od: 5
+        }),
+        makeDrug({
+            name: "Epidural Ropivacaine", cat: "Epidural", route: "epidural",
+            action: "Amide local anesthetic (0.5% bolus, 0.2% infusion) with lower cardiotoxicity.",
+            use: "Surgical epidural anesthesia and motor-sparing postoperative infusion.",
+            dose: "3-15 mL bolus; 2-14 mL/hr infusion. Perform test dose first.",
+            risk: "Hypotension, high spinal if intrathecal, LAST if intravascular.",
+            bDoses: [0, 3, 5, 8, 10, 15], bE100: 0.25, bUnit: "mL",
+            iDoses: [0, 2, 4, 6, 8, 10, 12, 14], iE100: 10, iUnit: "mL/hr",
+            effect: "none", mag: 0, sec: 1800, od: 10
+        }),
+        makeDrug({
+            name: "Epidural Test Dose", cat: "Epidural", route: "epidural",
+            action: "3 mL Lidocaine 1.5% (45 mg) + Epinephrine 1:200k (15 mcg) safety test.",
+            use: "Screen epidural catheter for intravascular or intrathecal misplacement.",
+            dose: "3 mL slow epidural injection after negative aspiration.",
+            risk: "Transient HR/BP surge if intravascular; rapid dense block if intrathecal.",
+            bDoses: [0, 3], bE100: 0.05, bUnit: "mL",
+            effect: "none", mag: 0, sec: 600, od: 5
+        }),
+        makeDrug({
+            name: "Spinal Bupivacaine", cat: "Spinal", route: "spinal",
+            action: "Long-acting amide local anesthetic for single-shot subarachnoid block.",
+            use: "Cesarean section, hip/lower-extremity arthroplasty, lower abdominal cases.",
+            dose: "5-20 mg intrathecal (0.5% or 0.75%).",
+            risk: "Sympathectomy hypotension, bradycardia, high/total spinal.",
+            bDoses: [0, 5, 7.5, 10, 12.5, 15, 17.5, 20], bE100: 0.18, bUnit: "mg",
+            effect: "none", mag: 0, sec: 1800, od: 25
+        }),
+        makeDrug({
+            name: "Spinal Chloroprocaine", cat: "Spinal", route: "spinal",
+            action: "Ultra-short ester local anesthetic for brief ambulatory spinal blocks.",
+            use: "Short lower-extremity or outpatient procedures.",
+            dose: "20-60 mg intrathecal (1% preservative-free).",
+            risk: "Hypotension, rapid block recession if surgery runs long.",
+            bDoses: [0, 20, 30, 40, 50, 60], bE100: 0.65, bUnit: "mg",
+            effect: "none", mag: 0, sec: 900, od: 75
+        }),
+        makeDrug({
+            name: "Spinal Fentanyl", cat: "Spinal", route: "spinal",
+            action: "Lipophilic intrathecal mu-opioid adjunct to deepen visceral analgesia.",
+            use: "Added to spinal local anesthetic for C-section or orthopedic surgery.",
+            dose: "10-25 mcg intrathecal.",
+            risk: "Pruritus, mild sedation, rare respiratory depression.",
+            bDoses: [0, 10, 15, 20, 25], bE100: 0.3, bUnit: "mcg",
+            effect: "none", mag: 0, sec: 1200, od: 50
+        }),
+        makeDrug({
+            name: "Spinal Lidocaine", cat: "Spinal", route: "spinal",
+            action: "Short-acting amide local anesthetic for rapid intrathecal blockade.",
+            use: "Brief lower-extremity or perineal procedures.",
+            dose: "20-100 mg intrathecal (1.5-5%).",
+            risk: "Transient neurologic symptoms (TNS), hypotension, short duration.",
+            bDoses: [0, 20, 40, 50, 60, 75, 100], bE100: 1.0, bUnit: "mg",
+            effect: "none", mag: 0, sec: 1000, od: 120
+        }),
+        makeDrug({
+            name: "Spinal Mepivacaine", cat: "Spinal", route: "spinal",
+            action: "Short-intermediate amide local anesthetic for reliable ambulatory spinal.",
+            use: "Total joint fast-track and outpatient lower-extremity surgery.",
+            dose: "20-60 mg intrathecal (1.5%).",
+            risk: "Hypotension, mild TNS risk, block recession on longer cases.",
+            bDoses: [0, 20, 30, 40, 50, 60], bE100: 0.70, bUnit: "mg",
+            effect: "none", mag: 0, sec: 1200, od: 80
+        }),
+        makeDrug({
+            name: "Spinal Morphine", cat: "Spinal", route: "spinal",
+            action: "Hydrophilic intrathecal mu-opioid for durable postoperative analgesia.",
+            use: "Cesarean section and major lower-extremity/abdominal surgery.",
+            dose: "50-300 mcg intrathecal (preservative-free).",
+            risk: "Delayed respiratory depression, pruritus, nausea, urinary retention.",
+            bDoses: [0, 50, 100, 150, 200, 250, 300], bE100: 3, bUnit: "mcg",
+            effect: "none", mag: 0, sec: 3600, od: 400
+        }),
+        makeDrug({
+            name: "Spinal Prilocaine", cat: "Spinal", route: "spinal",
+            action: "Short-intermediate amide local anesthetic with low TNS incidence.",
+            use: "Short-to-moderate ambulatory lower-extremity procedures.",
+            dose: "20-60 mg intrathecal (2% hyperbaric).",
+            risk: "Hypotension, methemoglobinemia only at massive systemic doses.",
+            bDoses: [0, 20, 30, 40, 50, 60], bE100: 0.65, bUnit: "mg",
+            effect: "none", mag: 0, sec: 1100, od: 80
+        }),
+        makeDrug({
+            name: "Spinal Ropivacaine", cat: "Spinal", route: "spinal",
+            action: "Intermediate-long amide local anesthetic with modest motor sparing.",
+            use: "Lower-extremity orthopedic and lower abdominal surgery.",
+            dose: "7.5-25 mg intrathecal (0.5-0.75%).",
+            risk: "Hypotension, bradycardia, high spinal at elevated doses.",
+            bDoses: [0, 7.5, 10, 12.5, 15, 20, 25], bE100: 0.25, bUnit: "mg",
+            effect: "none", mag: 0, sec: 1500, od: 30
+        }),
+        makeDrug({
+            name: "Spinal Tetracaine", cat: "Spinal", route: "spinal",
+            action: "Long-acting ester local anesthetic for prolonged intrathecal block.",
+            use: "Lengthy lower-extremity, hip, or lower abdominal procedures.",
+            dose: "5-20 mg intrathecal (0.5-1%).",
+            risk: "Profound sympathectomy hypotension, bradycardia, high spinal.",
+            bDoses: [0, 5, 7.5, 10, 12.5, 15, 20], bE100: 0.18, bUnit: "mg",
+            effect: "none", mag: 0, sec: 2200, od: 25
         })
     ],
     IndexByName: {},
@@ -598,7 +756,24 @@ var ISO_DRUG_STYLES = {
     "Glycopyrrolate":  { color: "#6ECEB2", border: "#2B7A63", text: "#0B0F14", stripe: false, label: "Anticholinergic" },
 
     // 8. Local Anesthetics - ISO Grey (#B2B4B2) + Black Text
-    "Lidocaine":       { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Local Anesthetic" },
+    "Lidocaine":               { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Local Anesthetic" },
+    "Spinal Bupivacaine":      { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Spinal Local" },
+    "Spinal Lidocaine":        { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Spinal Local" },
+    "Spinal Ropivacaine":      { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Spinal Local" },
+    "Spinal Chloroprocaine":   { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Spinal Local" },
+    "Spinal Tetracaine":       { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Spinal Local" },
+    "Spinal Prilocaine":       { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Spinal Local" },
+    "Spinal Mepivacaine":      { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Spinal Local" },
+    "Spinal Morphine":         { color: "#62B5E5", border: "#256D99", text: "#0B0F14", stripe: false, label: "Spinal Opioid" },
+    "Spinal Fentanyl":         { color: "#62B5E5", border: "#256D99", text: "#0B0F14", stripe: false, label: "Spinal Opioid" },
+    "Epidural Test Dose":      { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Epidural Test" },
+    "Epidural Bupivacaine":    { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Epidural Local" },
+    "Epidural Ropivacaine":    { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Epidural Local" },
+    "Epidural Lidocaine":      { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Epidural Local" },
+    "Epidural Chloroprocaine": { color: "#B2B4B2", border: "#5E6266", text: "#0B0F14", stripe: false, label: "Epidural Local" },
+    "Epidural Fentanyl":       { color: "#62B5E5", border: "#256D99", text: "#0B0F14", stripe: false, label: "Epidural Opioid" },
+    "Epidural Morphine":       { color: "#62B5E5", border: "#256D99", text: "#0B0F14", stripe: false, label: "Epidural Opioid" },
+    "Epidural Hydromorphone":  { color: "#62B5E5", border: "#256D99", text: "#0B0F14", stripe: false, label: "Epidural Opioid" },
 
     // 9. Antiemetics - ISO Salmon (#F4A27E) + Black Text
     "Ondansetron":     { color: "#F4A27E", border: "#A35432", text: "#0B0F14", stripe: false, label: "Antiemetic" },

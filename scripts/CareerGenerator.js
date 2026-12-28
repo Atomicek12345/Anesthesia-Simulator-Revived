@@ -261,133 +261,133 @@ var CAREER_SPECIALTY_LABELS = {
 var CAREER_SURGICAL_TEMPLATES = [
     {
         id: "gen_lap_chole", specialty: "general", name: "Laparoscopic Cholecystectomy",
-        demos: [3, 4, 5], position: "reverseTrend", durRange: [170, 220], eblRate: 1.5, pipBase: 26, reactMult: 1.0,
+        demos: [3, 4, 5], position: "reverseTrend", prepRange: [35, 45], durRange: [470, 600], closingRange: [90, 115], eblRate: 1.5, pipBase: 26, reactMult: 1.0,
         needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: false,
         monitors: ["Standard ASA", "CO2 insufflation raises PIP"], compWeights: { C28_bronchospasm: 1.4, C46_rv_failure: 1.3 },
         note: "Laparoscopic CO2 insufflation: expect moderate PIP rise and reverse Trendelenburg request."
     },
     {
         id: "gen_exp_lap", specialty: "general", name: "Exploratory Laparotomy",
-        demos: [4, 5, 6, 7], position: "supine", durRange: [210, 260], eblRate: 8.0, pipBase: 22, reactMult: 1.0,
-        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: true,
+        demos: [4, 5, 6, 7], position: "supine", prepRange: [45, 55], durRange: [640, 760], closingRange: [120, 145], eblRate: 8.0, pipBase: 22, reactMult: 1.0,
+        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: true, neuraxialOptions: ["combined"],
         monitors: ["Consider Art-Line", "Type and cross ready"], compWeights: { C43_hemorrhage: 2.5, C44_vasoplegia: 1.8 },
         note: "Full stomach RSI indicated. Anticipate substantial fluid shifts and surgical bleeding."
     },
     {
         id: "gen_lap_appy", specialty: "general", name: "Laparoscopic Appendectomy",
-        demos: [1, 2, 3, 4], position: "trend", durRange: [160, 200], eblRate: 1.2, pipBase: 25, reactMult: 1.05,
+        demos: [1, 2, 3, 4], position: "trend", prepRange: [35, 45], durRange: [440, 560], closingRange: [80, 110], eblRate: 1.2, pipBase: 25, reactMult: 1.05,
         needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: true,
         monitors: ["Standard ASA"], compWeights: { C25_laryngospasm: 1.4, C27_aspiration: 1.5 },
         note: "Acute abdomen: RSI precautions recommended. Expect Trendelenburg tilt."
     },
     {
         id: "gen_lap_colectomy", specialty: "general", name: "Laparoscopic Colectomy",
-        demos: [5, 6, 7], position: "trend", durRange: [220, 270], eblRate: 4.0, pipBase: 27, reactMult: 1.0,
-        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: false,
+        demos: [5, 6, 7], position: "trend", prepRange: [45, 55], durRange: [650, 770], closingRange: [120, 145], eblRate: 4.0, pipBase: 27, reactMult: 1.0,
+        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: false, neuraxialOptions: ["combined"],
         monitors: ["Consider Art-Line", "Foley catheter"], compWeights: { C43_hemorrhage: 1.6, C46_rv_failure: 1.3 },
         note: "Steep Trendelenburg and pneumoperitoneum elevate CVP and peak airway pressure."
     },
     {
         id: "ortho_acl", specialty: "ortho", name: "ACL Reconstruction",
-        demos: [2, 3, 4], position: "supine", durRange: [170, 210], eblRate: 1.0, pipBase: 21, reactMult: 1.0,
-        needsRelaxation: false, needsHeparin: false, needsAbx: true, bpTarget: "tight", fullStomach: false,
+        demos: [2, 3, 4], position: "supine", prepRange: [25, 35], durRange: [320, 430], closingRange: [65, 90], eblRate: 1.0, pipBase: 21, reactMult: 1.0,
+        needsRelaxation: false, needsHeparin: false, needsAbx: true, bpTarget: "tight", fullStomach: false, neuraxialOptions: ["spinal", "epidural"], minBlockLevel: 10,
         monitors: ["Standard ASA"], compWeights: { C28_bronchospasm: 1.1 },
         note: "Sports orthopedic procedure with tourniquet; maintain stable hemodynamics."
     },
     {
         id: "ortho_shoulder_bc", specialty: "ortho", name: "Shoulder Arthroscopy (Beach Chair)",
-        demos: [3, 4, 5], position: "beachChair", durRange: [170, 210], eblRate: 1.5, pipBase: 21, reactMult: 1.0,
+        demos: [3, 4, 5], position: "beachChair", prepRange: [25, 35], durRange: [320, 430], closingRange: [65, 90], eblRate: 1.5, pipBase: 21, reactMult: 1.0,
         needsRelaxation: false, needsHeparin: false, needsAbx: true, bpTarget: "high", fullStomach: false,
         monitors: ["Consider Art-Line at tragus"], compWeights: { C44_vasoplegia: 1.6 },
         note: "Beach chair positioning reduces venous return; protect cerebral perfusion pressure."
     },
     {
         id: "ortho_tibia_trauma", specialty: "ortho", name: "Tibial Intramedullary Nail",
-        demos: [2, 4, 7], position: "supine", durRange: [190, 230], eblRate: 5.0, pipBase: 22, reactMult: 1.0,
-        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: true,
+        demos: [2, 4, 7], position: "supine", prepRange: [35, 45], durRange: [500, 620], closingRange: [90, 120], eblRate: 5.0, pipBase: 22, reactMult: 1.0,
+        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: true, neuraxialOptions: ["spinal"], minBlockLevel: 10,
         monitors: ["Large-bore IV access"], compWeights: { C43_hemorrhage: 1.8, C46_rv_failure: 1.9 },
         note: "Long-bone fracture: monitor for fat/marrow embolism and blood loss."
     },
     {
         id: "ortho_hip_hemi", specialty: "ortho", name: "Hip Hemiarthroplasty",
-        demos: [6, 7], position: "lateral", durRange: [195, 240], eblRate: 6.5, pipBase: 23, reactMult: 1.0,
-        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "high", fullStomach: false,
+        demos: [6, 7], position: "lateral", prepRange: [35, 45], durRange: [500, 620], closingRange: [95, 120], eblRate: 6.5, pipBase: 23, reactMult: 1.0,
+        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "high", fullStomach: false, neuraxialOptions: ["spinal", "epidural"], minBlockLevel: 10,
         monitors: ["Consider Art-Line", "Active warming"], compWeights: { C43_hemorrhage: 1.9, C46_rv_failure: 2.0 },
         note: "Cemented prosthesis risk: watch for sudden hypotension, hypoxemia, and RV strain."
     },
     {
         id: "thor_wedge", specialty: "thoracic", name: "Thoracotomy / Wedge Resection",
-        demos: [5, 6, 7], position: "lateral", durRange: [220, 265], eblRate: 5.5, pipBase: 26, reactMult: 1.25,
-        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: false,
+        demos: [5, 6, 7], position: "lateral", prepRange: [45, 55], durRange: [650, 770], closingRange: [120, 150], eblRate: 5.5, pipBase: 26, reactMult: 1.25,
+        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: false, neuraxialOptions: ["combined"],
         monitors: ["Art-Line strongly advised", "Watch PIP and SpO2"], compWeights: { C28_bronchospasm: 2.0, C45_cardiogenic: 1.5 },
         note: "Lateral decubitus thoracic surgery: elevated airway reactivity and shunt risk."
     },
     {
         id: "thor_thyroid", specialty: "thoracic", name: "Thyroidectomy",
-        demos: [3, 4, 5], position: "reverseTrend", durRange: [175, 215], eblRate: 2.0, pipBase: 22, reactMult: 1.2,
+        demos: [3, 4, 5], position: "reverseTrend", prepRange: [30, 35], durRange: [340, 440], closingRange: [70, 90], eblRate: 2.0, pipBase: 22, reactMult: 1.2,
         needsRelaxation: false, needsHeparin: false, needsAbx: false, bpTarget: "tight", fullStomach: false,
         monitors: ["Smooth emergence critical"], compWeights: { C25_laryngospasm: 1.8, C21_cicv: 1.4 },
         note: "Airway-adjacent neck dissection: avoid coughing on emergence to reduce hematoma risk."
     },
     {
         id: "neuro_lumbar", specialty: "neuro", name: "Lumbar Microdiscectomy",
-        demos: [3, 4, 5], position: "prone", durRange: [195, 240], eblRate: 4.0, pipBase: 26, reactMult: 1.0,
+        demos: [3, 4, 5], position: "prone", prepRange: [35, 45], durRange: [500, 620], closingRange: [95, 120], eblRate: 4.0, pipBase: 26, reactMult: 1.0,
         needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: false,
         monitors: ["Verify ETT depth after prone turn"], compWeights: { C46_rv_failure: 1.6 },
         note: "Prone positioning raises abdominal/CVP pressure and peak airway pressures."
     },
     {
         id: "neuro_crani", specialty: "neuro", name: "Craniotomy for Tumor Resection",
-        demos: [3, 4, 5, 6], position: "reverseTrend", durRange: [230, 280], eblRate: 5.5, pipBase: 21, reactMult: 1.0,
+        demos: [3, 4, 5, 6], position: "reverseTrend", prepRange: [45, 55], durRange: [670, 780], closingRange: [125, 150], eblRate: 5.5, pipBase: 21, reactMult: 1.0,
         needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "tight", fullStomach: false,
         monitors: ["Art-Line strongly advised", "Tight PaCO2 control"], compWeights: { C46_rv_failure: 2.2, C43_hemorrhage: 1.5 },
         note: "Head-up neurosurgery: monitor for venous air embolism (sudden EtCO2 drop) and avoid hypertension."
     },
     {
         id: "card_cea", specialty: "cardiac", name: "Carotid Endarterectomy",
-        demos: [6, 7], position: "supine", durRange: [190, 235], eblRate: 3.5, pipBase: 22, reactMult: 1.0,
+        demos: [6, 7], position: "supine", prepRange: [35, 45], durRange: [490, 620], closingRange: [90, 120], eblRate: 3.5, pipBase: 22, reactMult: 1.0,
         needsRelaxation: false, needsHeparin: true, needsAbx: true, bpTarget: "high", fullStomach: false,
         monitors: ["Art-Line strongly advised", "ACT for Heparin/Protamine"], compWeights: { C45_cardiogenic: 2.0, C59_asystole: 1.4 },
         note: "Carotid cross-clamp requires systemic Heparin, elevated perfusion pressure, and Protamine planning."
     },
     {
         id: "card_aaa", specialty: "cardiac", name: "Open Abdominal Aortic Repair",
-        demos: [6, 7], position: "supine", durRange: [240, 290], eblRate: 12.0, pipBase: 23, reactMult: 1.0,
+        demos: [6, 7], position: "supine", prepRange: [45, 55], durRange: [680, 790], closingRange: [125, 150], eblRate: 12.0, pipBase: 23, reactMult: 1.0,
         needsRelaxation: true, needsHeparin: true, needsAbx: true, bpTarget: "tight", fullStomach: false,
         monitors: ["Art-Line + CVP/PA Cath", "ACT + frequent Hct/ABG"], compWeights: { C43_hemorrhage: 2.8, C45_cardiogenic: 2.0, C58_vfib: 1.5 },
         note: "Major vascular surgery: anticipate Heparin dosing, high blood loss, acidosis, and clamp shifts."
     },
     {
         id: "ob_csec", specialty: "obstetric", name: "Emergency Cesarean Section",
-        demos: [3], position: "leftUterine", durRange: [180, 225], eblRate: 9.0, pipBase: 24, reactMult: 1.1,
-        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: true, isPregnant: true,
+        demos: [3], position: "leftUterine", prepRange: [30, 40], durRange: [460, 580], closingRange: [90, 115], eblRate: 9.0, pipBase: 24, reactMult: 1.1,
+        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: true, isPregnant: true, neuraxialOptions: ["spinal", "epidural"], minBlockLevel: 14,
         monitors: ["Left uterine displacement", "Large-bore IV access"], compWeights: { C87_pph: 3.2, C86_ob_difficult_airway: 2.0, C27_aspiration: 1.8 },
         note: "Obstetric emergency: full stomach RSI, left uterine displacement, and hemorrhage readiness."
     },
     {
         id: "ob_tah", specialty: "obstetric", name: "Total Abdominal Hysterectomy",
-        demos: [3, 5], position: "trend", durRange: [200, 245], eblRate: 5.5, pipBase: 25, reactMult: 1.0,
-        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: false,
+        demos: [3, 5], position: "trend", prepRange: [35, 45], durRange: [510, 630], closingRange: [95, 120], eblRate: 5.5, pipBase: 25, reactMult: 1.0,
+        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: false, neuraxialOptions: ["spinal", "combined"], minBlockLevel: 12,
         monitors: ["Standard ASA", "Foley catheter"], compWeights: { C43_hemorrhage: 1.7 },
         note: "Pelvic surgery in Trendelenburg positioning; watch EBL and ventilatory compliance."
     },
     {
         id: "peds_ta", specialty: "peds", name: "Tonsillectomy and Adenoidectomy",
-        demos: [1], position: "supine", durRange: [145, 185], eblRate: 1.8, pipBase: 20, reactMult: 1.35,
+        demos: [1], position: "supine", prepRange: [25, 35], durRange: [290, 390], closingRange: [55, 75], eblRate: 1.8, pipBase: 20, reactMult: 1.35,
         needsRelaxation: false, needsHeparin: false, needsAbx: false, bpTarget: "normo", fullStomach: false,
         monitors: ["Weight-based dosing card"], compWeights: { C81_peds_spasm: 2.8, C25_laryngospasm: 2.2 },
         note: "Shared airway ENT case: elevated laryngospasm risk during induction and emergence."
     },
     {
         id: "peds_pyloro", specialty: "peds", name: "Laparoscopic Pyloromyotomy",
-        demos: [8], position: "reverseTrend", durRange: [145, 185], eblRate: 0.5, pipBase: 21, reactMult: 1.3,
+        demos: [8], position: "reverseTrend", prepRange: [25, 35], durRange: [300, 400], closingRange: [60, 80], eblRate: 0.5, pipBase: 21, reactMult: 1.3,
         needsRelaxation: true, needsHeparin: false, needsAbx: false, bpTarget: "normo", fullStomach: true,
         monitors: ["Neonatal dosing card", "Active warming"], compWeights: { C81_peds_spasm: 2.4, C43_hemorrhage: 0.5 },
         note: "Infant full stomach: gentle weight-scaled dosing, temperature protection, and careful oxygenation."
     },
     {
         id: "peds_hernia", specialty: "peds", name: "Pediatric Inguinal Hernia Repair",
-        demos: [1, 8], position: "supine", durRange: [140, 180], eblRate: 0.6, pipBase: 20, reactMult: 1.25,
+        demos: [1, 8], position: "supine", prepRange: [25, 35], durRange: [280, 380], closingRange: [60, 80], eblRate: 0.6, pipBase: 20, reactMult: 1.25,
         needsRelaxation: false, needsHeparin: false, needsAbx: false, bpTarget: "normo", fullStomach: false,
         monitors: ["Weight-based dosing card"], compWeights: { C81_peds_spasm: 2.0 },
         note: "Short pediatric/infant repair: preserve temperature and watch airway reactivity."
@@ -541,8 +541,13 @@ function PickEligibleComplications(ctx) {
         return { def: chosen, phase: phase, delaySec: delaySec, fired: false, skipped: false, resolved: false };
     }
 
-    var surgDur = ctx.surgDuration || 200;
-    var latestMaint = Math.max(30, surgDur - 55);
+    var surgDur = ctx.surgDuration || 540;
+    var closingDur = ctx.closingDuration || 105;
+    var latestMaint = Math.max(90, Math.round(surgDur * 0.80));
+    var minMaint = Math.max(30, Math.round(surgDur * 0.08));
+    var secondGap = Math.max(70, Math.round(surgDur * 0.22));
+    var emLo = Math.max(12, Math.round(closingDur * 0.20));
+    var emHi = Math.max(emLo + 15, Math.round(closingDur * 0.65));
 
     var roll = randFloat();
     if (roll < diff.zeroCrisisProb) {
@@ -553,30 +558,30 @@ function PickEligibleComplications(ctx) {
         var phaseRoll = randFloat();
         var targetPhase = phaseRoll < 0.25 ? "induction" : (phaseRoll < 0.78 ? "maintenance" : "emergence");
         var delay = targetPhase === "induction"
-            ? randInt(0, 10)
-            : (targetPhase === "maintenance" ? randInt(15, latestMaint) : randInt(12, 42));
+            ? randInt(0, 20)
+            : (targetPhase === "maintenance" ? randInt(minMaint, latestMaint) : randInt(emLo, emHi));
         var single = pickFrom(byPhase[targetPhase], targetPhase, delay) ||
-                     pickFrom(byPhase.maintenance, "maintenance", randInt(15, latestMaint));
+                     pickFrom(byPhase.maintenance, "maintenance", randInt(minMaint, latestMaint));
         if (single) scheduled.push(single);
     } else {
         var hasInd = false;
         if (randChance(0.45)) {
-            var ind = pickFrom(byPhase.induction, "induction", randInt(0, 10));
+            var ind = pickFrom(byPhase.induction, "induction", randInt(0, 20));
             if (ind) {
                 scheduled.push(ind);
                 hasInd = true;
             }
         }
 
-        var firstMaintDelay = hasInd
-            ? randInt(25, Math.max(40, Math.floor(surgDur * 0.55)))
-            : randInt(12, Math.max(25, Math.floor(surgDur * 0.35)));
+        var firstMaintLo = hasInd ? Math.max(45, Math.round(surgDur * 0.12)) : minMaint;
+        var firstMaintHi = hasInd ? Math.max(firstMaintLo + 20, Math.floor(surgDur * 0.55)) : Math.max(firstMaintLo + 20, Math.floor(surgDur * 0.35));
+        var firstMaintDelay = randInt(firstMaintLo, Math.min(latestMaint, firstMaintHi));
         var maint1 = pickFrom(byPhase.maintenance, "maintenance", firstMaintDelay);
         if (maint1) scheduled.push(maint1);
 
         if (scheduled.length < 2) {
-            if (randChance(0.45) && maint1 && (firstMaintDelay + 45) <= latestMaint) {
-                var secondMaintDelay = randInt(firstMaintDelay + 45, latestMaint);
+            if (randChance(0.45) && maint1 && (firstMaintDelay + secondGap) <= latestMaint) {
+                var secondMaintDelay = randInt(firstMaintDelay + secondGap, latestMaint);
                 var maint2 = pickFrom(byPhase.maintenance, "maintenance", secondMaintDelay);
                 if (maint2) scheduled.push(maint2);
             }
@@ -676,11 +681,25 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
 
     var tpl = ctx.template;
     var diff = CAREER_DIFFICULTIES[ctx.difficulty] || CAREER_DIFFICULTIES.attending;
-    var tempBaseSec = (ctx.surgeonTemperament === "demanding") ? 22 : ((ctx.surgeonTemperament === "calm") ? 48 : 34);
+    var surgDur = Number.isFinite(ctx.surgDuration) && ctx.surgDuration > 0 ? ctx.surgDuration : 540;
+    var closingDur = Number.isFinite(ctx.closingDuration) && ctx.closingDuration > 0 ? ctx.closingDuration : 105;
+    var paceScale = Math.max(0.70, Math.min(1.15, surgDur / 540));
+    var tempBaseSec = Math.round(((ctx.surgeonTemperament === "demanding") ? 45 : ((ctx.surgeonTemperament === "calm") ? 95 : 70)) * paceScale);
     var req = SimState.case.surgeonReq;
 
-    var opiCe = CareerDrugCe("Sufentanil") + CareerDrugCe("Fentanyl") + 1.2 * CareerDrugCe("Remifentanil")
-        + 0.4 * CareerDrugCe("Morphine") + 0.6 * CareerDrugCe("Hydromorphone");
+    var opiCe = (typeof GetUnifiedOpioidLoad === "function")
+        ? GetUnifiedOpioidLoad().eff
+        : (CareerDrugCe("Sufentanil") + CareerDrugCe("Fentanyl") + 1.2 * CareerDrugCe("Remifentanil")
+            + 0.45 * CareerDrugCe("Morphine") + 0.60 * CareerDrugCe("Hydromorphone"));
+    var nx = (SimState && SimState.neuraxial) ? SimState.neuraxial : {};
+    var isPrimaryNeuraxial = (ctx.technique === "spinal" || ctx.technique === "epidural");
+    var hasAirwaySecured = (UserAirwayStr === "tube" || UserAirwayStr === "lma" || UserAirwayStr === "crico");
+    var minReqBlock = tpl.minBlockLevel || 10;
+    var blockAdequate = Boolean(nx.placed && !nx.patchy && (nx.blockLevel || 0) >= (minReqBlock - 1) && (nx.blockDensity || 0) >= 0.50);
+    var neuraxialSoloActive = Boolean(isPrimaryNeuraxial && !nx.convertedToGa);
+    if (neuraxialSoloActive && nx.placed && hasAirwaySecured && (PddDoa >= 0.60 || PrpMac >= 0.60)) {
+        nx.convertedToGa = true;
+    }
     var hasArtLine = Boolean(typeof UserInsertedArtLineFlag !== "undefined" && UserInsertedArtLineFlag);
     var nbpMap = (typeof NbpM !== "undefined" && Number.isFinite(NbpM) && NbpM > 0) ? Math.round(NbpM) : 0;
     var trueMap = Number.isFinite(PddAbpM) ? Math.round(PddAbpM) : 80;
@@ -691,7 +710,6 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
     var baseMap = Number.isFinite(ctx.baseMap) ? ctx.baseMap : 85;
     var minMapFloor = (ctx.demo.cat === "neonatal") ? 42 : ((ctx.demo.cat === "pediatric") ? 50 : (tpl.bpTarget === "high" ? Math.round(baseMap * 0.90) : 60));
     var maxMapCap = Math.round(baseMap * 1.18);
-    var surgDur = Number.isFinite(ctx.surgDuration) && ctx.surgDuration > 0 ? ctx.surgDuration : 200;
     var bpCtxNote = (tpl.specialty === "neuro")
         ? "for cerebral perfusion"
         : ((tpl.needsHeparin && ctx.askedHeparin) ? "for clamp perfusion" : "for organ perfusion");
@@ -709,11 +727,13 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
     function isStaleForPhase(r) {
         if (r.type === "needAntibiotic" && (isActiveSurg || isClosing)) return true;
         if (r.type === "needPosition" && (isActiveSurg || isClosing)) return true;
-        if ((r.type === "needHeparin" || r.type === "needHypnotic" || r.type === "needNmb" || r.type === "needOpioid" || r.type === "needPipRelief") && isClosing) return true;
-        if (r.type === "needOpioid" && ((hasMeasuredBp && measuredMap < minMapFloor) || CareerDrugCe("Epinephrine") >= 0.15 || tempNow >= 38.5)) return true;
+        if ((r.type === "needHeparin" || r.type === "needHypnotic" || r.type === "needNmb" || r.type === "needOpioid" || r.type === "needPipRelief" || r.type === "needSedation" || r.type === "needConvertGa") && isClosing) return true;
+        if (r.type === "needOpioid" && (blockAdequate || (hasMeasuredBp && measuredMap < minMapFloor) || CareerDrugCe("Epinephrine") >= 0.15 || tempNow >= 38.5)) return true;
         if (r.type === "needPipRelief" && !isConnected) return true;
         if (r.type === "needCheckBp" && !isOperating) return true;
         if (r.type === "readyToWake" && !isClosing) return true;
+        if (r.type === "needSedation" && (!neuraxialSoloActive || nx.convertedToGa)) return true;
+        if (r.type === "needConvertGa" && nx.convertedToGa) return true;
         return false;
     }
 
@@ -724,9 +744,17 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             case "needPosition":
                 return UserPositionStr === tpl.position;
             case "needOpioid":
-                return opiCe >= 0.45 || (hrNow <= baseHr + 10 && (!hasMeasuredBp || measuredMap <= baseMap + 12));
+                return blockAdequate || opiCe >= 0.45 || (hrNow <= baseHr + 10 && (!hasMeasuredBp || measuredMap <= baseMap + 12));
             case "needHypnotic":
                 return PddDoa >= 0.68 || PrpMac >= 0.70;
+            case "needSedation":
+                return PddDoa >= 0.18 || hrNow <= baseHr + 10 || opiCe >= 0.30;
+            case "needConvertGa":
+                if (hasAirwaySecured && (PddDoa >= 0.60 || PrpMac >= 0.60)) {
+                    nx.convertedToGa = true;
+                    return true;
+                }
+                return false;
             case "needNmb":
                 return PddNmb >= 0.36;
             case "needHeparin":
@@ -783,7 +811,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
         if (UserSurgeonModeStr === "stopped") return;
 
         var isCuffBpReq = (!hasArtLine && (req.type === "needCheckBp" || req.type === "needFluidOrBlood" || req.type === "needBpControl"));
-        var escalateSec = Math.max(14, Math.round(tempBaseSec * diff.reqCooldownMult)) + (isCuffBpReq ? 12 : 0);
+        var escalateSec = Math.max(30, Math.round(tempBaseSec * diff.reqCooldownMult)) + (isCuffBpReq ? 20 : 0);
         req.elapsedSec += step;
         if (req.elapsedSec >= escalateSec && req.attempt < 3) {
             req.elapsedSec = 0;
@@ -844,12 +872,16 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
     }
 
     if (UserSurgeonModeStr === "stopped") return;
+    var reqCooldown = Math.max(25, Math.min(55, Math.round(surgDur * 0.07)));
+    var incGrace = Math.max(15, Math.min(30, Math.round(surgDur * 0.04)));
+    var incLateGrace = incGrace + 10;
+    var closeGrace = Math.max(15, Math.min(35, Math.round(closingDur * 0.22)));
     var sinceLast = CaseTimeInSec - (ctx.lastReqEndSec || 0);
-    if (ctx.lastReqEndSec > 0 && sinceLast < 18) return;
-    if (isActiveSurg && (ctx.incisionSec || 0) < 10) return;
+    if (ctx.lastReqEndSec > 0 && sinceLast < reqCooldown) return;
+    if (isActiveSurg && (ctx.incisionSec || 0) < incGrace) return;
 
     var cand = null;
-    var heparinDelay = Math.max(35, Math.round(surgDur * 0.25));
+    var heparinDelay = Math.max(60, Math.round(surgDur * 0.25));
 
     if (UserSurgeonModeStr === "readyToMakeIncision" && tpl.needsAbx && !abxAllergy && !drugActive("Cefazolin", 0.02) && !ctx.askedAbx) {
         ctx.askedAbx = true;
@@ -879,7 +911,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "Please give Heparin before clamp.",
             msg3: "Holding clamp until Heparin given."
         };
-    } else if (isClosing && (ctx.closingSec || 0) >= 12 && tpl.needsHeparin && CareerDrugCe("Heparin") >= 0.25 && !drugActive("Protamine", 0.04) && !ctx.askedProtamine) {
+    } else if (isClosing && (ctx.closingSec || 0) >= closeGrace && tpl.needsHeparin && CareerDrugCe("Heparin") >= 0.25 && !drugActive("Protamine", 0.04) && !ctx.askedProtamine) {
         ctx.askedProtamine = true;
         cand = {
             type: "needProtamine",
@@ -888,7 +920,24 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "Still oozing; titrate Protamine.",
             msg3: "Need Protamine for hemostasis."
         };
-    } else if (isOperating && (ctx.incisionSec || 0) >= 12 && PddDoa < 0.58 && PrpMac < 0.62) {
+    } else if (isOperating && (ctx.incisionSec || 0) >= incGrace && !nx.convertedToGa && (nx.highSpinalActive || (neuraxialSoloActive && ctx.gaConversionTriggered && !blockAdequate))) {
+        cand = {
+            type: "needConvertGa",
+            label: "Convert to GA",
+            msg1: nx.highSpinalActive ? "Apnea/high block; secure airway + GA." : "Block inadequate/wearing off; convert to GA.",
+            msg2: "Patient uncomfortable; induce GA + airway.",
+            msg3: "Convert to GA with LMA/ETT now."
+        };
+    } else if (isOperating && (ctx.incisionSec || 0) >= incGrace && neuraxialSoloActive && blockAdequate && PddDoa < 0.14 && hrNow > baseHr + 12 && !ctx.askedSedation) {
+        ctx.askedSedation = true;
+        cand = {
+            type: "needSedation",
+            label: "Sedation",
+            msg1: "Patient is anxious; a touch of Propofol/Midazolam?",
+            msg2: "Patient still tense under drape; light sedation.",
+            msg3: "Give light sedation for patient comfort."
+        };
+    } else if (isOperating && (ctx.incisionSec || 0) >= incGrace && !neuraxialSoloActive && PddDoa < 0.58 && PrpMac < 0.62) {
         cand = {
             type: "needHypnotic",
             label: "Depth",
@@ -896,7 +945,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "Still light on stimulation.",
             msg3: "Too light to operate safely."
         };
-    } else if (isOperating && (ctx.incisionSec || 0) >= 15 && tpl.needsRelaxation && PddNmb < 0.28) {
+    } else if (isOperating && (ctx.incisionSec || 0) >= incLateGrace && !neuraxialSoloActive && tpl.needsRelaxation && PddNmb < 0.28) {
         cand = {
             type: "needNmb",
             label: "Relaxation",
@@ -904,7 +953,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "Still tight; please redose NMB.",
             msg3: "Cannot retract; need relaxation."
         };
-    } else if (isOperating && (ctx.incisionSec || 0) >= 12 && opiCe < 0.35 && CareerDrugCe("Epinephrine") < 0.15 && tempNow < 38.5 && (!hasMeasuredBp || measuredMap >= baseMap - 5) && (hrNow > baseHr + 18 || (hasMeasuredBp && measuredMap > baseMap + 18))) {
+    } else if (isOperating && (ctx.incisionSec || 0) >= incGrace && !blockAdequate && opiCe < 0.35 && CareerDrugCe("Epinephrine") < 0.15 && tempNow < 38.5 && (!hasMeasuredBp || measuredMap >= baseMap - 5) && (hrNow > baseHr + 18 || (hasMeasuredBp && measuredMap > baseMap + 18))) {
         cand = {
             type: "needOpioid",
             label: "Analgesia",
@@ -912,7 +961,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "HR/BP still up; add analgesia.",
             msg3: "Inadequate analgesia; treat now."
         };
-    } else if (isOperating && (ctx.incisionSec || 0) >= 18 && !hasMeasuredBp && trueMap < minMapFloor - 4 && !ctx.askedCheckBp) {
+    } else if (isOperating && (ctx.incisionSec || 0) >= incLateGrace && !hasMeasuredBp && trueMap < minMapFloor - 4 && !ctx.askedCheckBp) {
         ctx.askedCheckBp = true;
         cand = {
             type: "needCheckBp",
@@ -921,7 +970,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "No cuff reading yet; check BP.",
             msg3: "Cycle cuff or place art line."
         };
-    } else if (isOperating && (ctx.incisionSec || 0) >= 18 && hasMeasuredBp && measuredMap < minMapFloor - 4) {
+    } else if (isOperating && (ctx.incisionSec || 0) >= incLateGrace && hasMeasuredBp && measuredMap < minMapFloor - 4) {
         cand = tpl.bpTarget === "high"
             ? {
                 type: "needBpControl",
@@ -938,7 +987,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
                 msg2: "Still low (MAP " + measuredMap + "); volume or pressor.",
                 msg3: "Sustained hypotension (MAP " + measuredMap + ")."
             };
-    } else if (isOperating && (ctx.incisionSec || 0) >= 18 && hasMeasuredBp && tpl.bpTarget === "tight" && measuredMap > Math.round(baseMap * 1.24)) {
+    } else if (isOperating && (ctx.incisionSec || 0) >= incLateGrace && hasMeasuredBp && tpl.bpTarget === "tight" && measuredMap > Math.round(baseMap * 1.24)) {
         cand = {
             type: "needBpControl",
             dir: "low",
@@ -947,7 +996,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "Field oozing at MAP " + measuredMap + "; lower gently.",
             msg3: "MAP too high (" + measuredMap + "); target <= " + maxMapCap + "."
         };
-    } else if (isOperating && (ctx.incisionSec || 0) >= 12 && PrpMonPip >= 34 && UserBreathModeStr !== "spontaneous") {
+    } else if (isOperating && (ctx.incisionSec || 0) >= incGrace && PrpMonPip >= 34 && UserBreathModeStr !== "spontaneous") {
         cand = {
             type: "needPipRelief",
             label: "Airway Pressure",
@@ -955,7 +1004,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "PIP still high (" + Math.round(PrpMonPip) + " cmH2O).",
             msg3: "High peak pressure; correct now."
         };
-    } else if (isClosing && (ctx.closingSec || 0) >= 15 && (PddDoa > 0.78 || PddNmb > 0.45) && !ctx.askedWake) {
+    } else if (isClosing && (ctx.closingSec || 0) >= Math.min(closingDur - 20, closeGrace + 5) && (PddDoa > 0.78 || PddNmb > 0.45) && !ctx.askedWake) {
         ctx.askedWake = true;
         cand = {
             type: "readyToWake",
@@ -1019,7 +1068,9 @@ function GenerateCareerCase(opts) {
     var ageStr = demo.age();
     var lbm = randInt(demo.lbm[0], demo.lbm[1]);
     var surgery = template.name;
+    var prepDuration = template.prepRange ? randInt(template.prepRange[0], template.prepRange[1]) : 35;
     var surgDuration = randInt(template.durRange[0], template.durRange[1]);
+    var closingDuration = template.closingRange ? randInt(template.closingRange[0], template.closingRange[1]) : 100;
     var isPregnant = Boolean(template.isPregnant);
 
     var surgeonTemperament = randPick(["calm", "standard", "standard", "demanding"]);
@@ -1041,6 +1092,15 @@ function GenerateCareerCase(opts) {
     var allergyDocumented = allergens.length > 0 && !randChance(diff.hiddenAllergyProb);
 
     var mhSusceptible = randChance(difficulty === "boards" ? 0.10 : 0.06);
+    var requireTiva = mhSusceptible || (template.specialty === "neuro" && randChance(0.45));
+    var technique = "general";
+    if (requireTiva) {
+        technique = "tiva";
+    } else if (Array.isArray(template.neuraxialOptions) && template.neuraxialOptions.length && demo.cat !== "neonatal" && demo.cat !== "pediatric" && randChance(0.38)) {
+        technique = randPick(template.neuraxialOptions);
+    }
+    var gaConvProb = (difficulty === "boards") ? 0.30 : ((difficulty === "trainee") ? 0.10 : 0.20);
+    var gaConversionRequired = (technique === "spinal" || technique === "epidural") && randChance(gaConvProb);
     var fullStomach = Boolean(template.fullStomach) || isPregnant || randChance(0.10);
     var difficultAirway = randChance(difficulty === "boards" ? 0.18 : 0.12);
     var vapEmptyArmed = randChance(0.08);
@@ -1052,13 +1112,19 @@ function GenerateCareerCase(opts) {
         difficultyLabel: diff.label,
         specialty: template.specialty,
         template: template,
+        technique: technique,
+        requireTiva: requireTiva,
+        gaConversionRequired: gaConversionRequired,
+        gaConversionTriggered: false,
         surgeonTemperament: surgeonTemperament,
         imageSet: imageSet,
         demo: demo,
         ageStr: ageStr,
         lbm: lbm,
         surgery: surgery,
+        prepDuration: prepDuration,
         surgDuration: surgDuration,
+        closingDuration: closingDuration,
         isPregnant: isPregnant,
         baseHr: baseHr,
         baseMap: baseAbpM,
@@ -1086,6 +1152,7 @@ function GenerateCareerCase(opts) {
         askedProtamine: false,
         askedWake: false,
         askedCheckBp: false,
+        askedSedation: false,
         incisionSec: 0,
         activeSurgSec: 0,
         closingSec: 0,
@@ -1096,6 +1163,10 @@ function GenerateCareerCase(opts) {
         ctx.traitsSummary.push((allergyDocumented ? "Charted Allergy (" : "Occult Allergy (") + allergens[0] + ")");
     }
     if (mhSusceptible) ctx.traitsSummary.push("MH Susceptible");
+    if (requireTiva) ctx.traitsSummary.push("TIVA Required (No Volatiles)");
+    if (technique === "spinal" || technique === "epidural" || technique === "combined") {
+        ctx.traitsSummary.push("Recommended: " + technique.charAt(0).toUpperCase() + technique.slice(1));
+    }
     if (fullStomach) ctx.traitsSummary.push("Full Stomach / Aspiration Risk");
     if (difficultAirway) ctx.traitsSummary.push("Difficult Airway");
 
@@ -1103,6 +1174,17 @@ function GenerateCareerCase(opts) {
 
     var clues = [];
     clues.push("Procedure Notes: " + template.note);
+    if (requireTiva) {
+        clues.push("Anesthetic Plan: REQUIRED TIVA (avoid volatile agents due to " + (mhSusceptible ? "MH susceptibility" : "neuromonitoring/surgical requirement") + ").");
+    } else if (technique === "spinal") {
+        clues.push("Anesthetic Plan: Spinal block recommended (OR + Setup -> Regional). TIVA or GA remain doctor's choice if needed.");
+    } else if (technique === "epidural") {
+        clues.push("Anesthetic Plan: Epidural catheter recommended (OR + Setup -> Regional; run Epidural Test Dose first).");
+    } else if (technique === "combined") {
+        clues.push("Anesthetic Plan: General + optional Thoracic/Lumbar Epidural for analgesia.");
+    } else {
+        clues.push("Anesthetic Plan: General anesthesia (volatile or TIVA are both acceptable).");
+    }
     if (template.monitors && template.monitors.length) {
         clues.push("Setup / Monitoring: " + template.monitors.join(" | "));
     }
@@ -1131,7 +1213,8 @@ function GenerateCareerCase(opts) {
         "Procedure: " + surgery + " [" + (CAREER_SPECIALTY_LABELS[template.specialty] || template.specialty) + "]\n" +
         allergyLine +
         "Baseline Vitals: HR " + baseHr + " bpm, BP " + baseAbpS + "/" + baseAbpD + " mmHg, SpO2 " + baseSat + "%, Temp 36.8 C\n" +
-        "Baseline Labs: Hct " + baseHct + "%, K+ " + basePot.toFixed(1) + ", Glucose " + baseGlucose + " mg/dL\n\n" +
+        "Baseline Labs: Hct " + baseHct + "%, K+ " + basePot.toFixed(1) + ", Glucose " + baseGlucose + " mg/dL\n" +
+        "Estimated Operative Time: ~" + Math.max(5, Math.round((prepDuration + surgDuration + closingDuration) / 60)) + " min\n\n" +
         "Clinical Notes:\n- " + clues.join("\n- ");
 
     var indStartedAt = -1;
@@ -1274,21 +1357,27 @@ function GenerateCareerCase(opts) {
         depthTubeInitial: demo.initDepth,
         volAnDsp: demo.dsp,
         coMin: Math.max(0.6, +(0.025 * lbm).toFixed(2)),
-        durationPrep: 25,
+        durationPrep: prepDuration,
         durationSurgery: surgDuration,
-        durationClosing: 60,
+        durationClosing: closingDuration,
         initialSat: baseSat,
         possiblePoints: 1000,
         allergies: allergens,
         autoAnaphylaxis: false,
         mhSusceptible: mhSusceptible,
+        technique: technique,
+        requireTiva: requireTiva,
         fullStomach: fullStomach,
         vo2Factor: demo.vo2Factor,
         macFactor: demo.macFactor,
         airwayReactivity: +(demo.react * (template.reactMult || 1.0)).toFixed(2),
         preopMsg: preopText,
-        learningObj: "Career Mode: Assess the patient preoperatively, manage induction, respond to surgeon requests and unexpected intraoperative crises, and safely emerge.",
-        initialWhatNext: "Review Preop, monitor the patient, preoxygenate, induce anesthesia, secure an appropriate airway, and tell the Surgeon to Prep.",
+        learningObj: "Career Mode: Assess the patient preoperatively, choose an appropriate technique (GA, TIVA, or neuraxial), respond to surgeon requests and crises, and safely emerge.",
+        initialWhatNext: requireTiva
+            ? "TIVA required (avoid volatile agents). Monitor, preoxygenate, induce with IV agents, and tell the Surgeon to Prep."
+            : ((technique === "spinal" || technique === "epidural")
+                ? "Neuraxial recommended (OR + Setup -> Regional). For epidural, run Epidural Test Dose first. You may also convert to GA if needed."
+                : "Review Preop, monitor the patient, preoxygenate, induce anesthesia (volatile or TIVA), secure an appropriate airway, and tell the Surgeon to Prep."),
         initialRecordMsg: "Career patient in OR awaiting induction.",
         patient: {
             baseHr: baseHr,
@@ -1337,6 +1426,8 @@ function GenerateCareerCase(opts) {
             ctx.askedProtamine = false;
             ctx.askedCheckBp = false;
             ctx.askedWake = false;
+            ctx.askedSedation = false;
+            ctx.gaConversionTriggered = false;
             ctx.incisionSec = 0;
             ctx.activeSurgSec = 0;
             ctx.closingSec = 0;
@@ -1358,11 +1449,41 @@ function GenerateCareerCase(opts) {
             if (ctx.outcomeRecorded || CurrentState.finalState === 1 || CurrentState.finalState === -1) return;
             dt = (typeof dt === "number" && isFinite(dt)) ? dt : 1;
 
-            if (!ctx.inductionDone && PddDoa >= 0.7 && UserConnectedFlag) {
+            var nxTick = (SimState && SimState.neuraxial) ? SimState.neuraxial : {};
+            if (ctx.requireTiva && !nxTick.tivaViolationPenalized) {
+                var volAlvTotal = (PrpAlvDes || 0) + (PrpAlvIso || 0) + (PrpAlvSev || 0) + (PrpAlvEnf || 0) + (PrpAlvHal || 0);
+                if (volAlvTotal > 0.15) {
+                    nxTick.tivaViolationWarned = true;
+                    nxTick.tivaViolationPenalized = true;
+                    Score = Math.max(0, Score - 150);
+                    CaseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  [ALERT] Volatile agent delivered on a TIVA-required case (-150 pts).\n";
+                    if (typeof PushTimelineEvent === "function") {
+                        PushTimelineEvent("event", "Volatile agent used on TIVA-required case", "-150 pts", true);
+                    }
+                    CurrentState.whatNextMsg = "Turn off volatile agent immediately and maintain with TIVA.";
+                    if (UserShowingWhatNowFlag && typeof ShowWhatNow === "function") ShowWhatNow();
+                }
+            }
+
+            if (ctx.gaConversionRequired && !ctx.gaConversionTriggered && nxTick.placed && !nxTick.convertedToGa && maintStartedAt !== -1 && (CaseTimeInSec - maintStartedAt) >= Math.max(60, Math.round(ctx.surgDuration * 0.30)) && UserSurgeonModeStr === "operating") {
+                ctx.gaConversionTriggered = true;
+                nxTick.gaConversionRequired = true;
+                nxTick.gaConversionReason = "Patchy/receding neuraxial block";
+                nxTick.patchy = true;
+                nxTick.blockDensity = Math.min(nxTick.blockDensity || 0, 0.35);
+                nxTick.targetBlockLevel = Math.min(nxTick.targetBlockLevel || 0, 6);
+                CaseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  Patient reports breakthrough discomfort; block becoming patchy.\n";
+                if (typeof PushTimelineEvent === "function") {
+                    PushTimelineEvent("event", "Neuraxial block inadequate/receding", "Consider GA conversion", true);
+                }
+            }
+
+            var isNeuraxialStart = (ctx.technique === "spinal" || ctx.technique === "epidural");
+            if (!ctx.inductionDone && UserConnectedFlag && (PddDoa >= 0.7 || (isNeuraxialStart && nxTick.placed && (nxTick.blockLevel || 0) >= 8 && (nxTick.blockDensity || 0) >= 0.45))) {
                 ctx.inductionDone = true;
                 Score += 100;
             }
-            if (indStartedAt === -1 && (PddDoa >= 0.50 || UserTriedLaryTubeFlag || UserTriedLmaFlag || UserAirwayStr === "tube" || UserAirwayStr === "lma")) {
+            if (indStartedAt === -1 && (PddDoa >= 0.50 || UserTriedLaryTubeFlag || UserTriedLmaFlag || UserAirwayStr === "tube" || UserAirwayStr === "lma" || (nxTick.placed && (nxTick.blockLevel || 0) >= 6))) {
                 indStartedAt = CaseTimeInSec;
             }
             if (UserSurgeonModeStr === "operating" && maintStartedAt === -1) {
@@ -1406,18 +1527,20 @@ function GenerateCareerCase(opts) {
                     }
                     if (maintStartedAt !== -1 && !hasActiveCrisis) {
                         var maintElapsed = CaseTimeInSec - maintStartedAt;
-                        if (maintElapsed > (ctx.surgDuration - 40)) {
+                        var skipMargin = Math.max(45, Math.round(ctx.surgDuration * 0.14));
+                        if (maintElapsed > (ctx.surgDuration - skipMargin)) {
                             item.skipped = true;
                             continue;
                         }
-                        if (maintElapsed >= (item.delaySec || 20)) {
+                        if (maintElapsed >= (item.delaySec || Math.max(30, Math.round(ctx.surgDuration * 0.08)))) {
                             ready = (!item.def.trigger || item.def.trigger(ctx));
                         }
                     }
                 } else if (item.phase === "emergence") {
                     if (!hasActiveCrisis) {
                         var closingElapsed = (closingStartedAt !== -1) ? (CaseTimeInSec - closingStartedAt) : 0;
-                        if ((UserSurgeonModeStr === "closing" && closingElapsed >= (item.delaySec || 15)) || UserSurgeonModeStr === "done") {
+                        var emFallback = Math.max(15, Math.round((ctx.closingDuration || 100) * 0.25));
+                        if ((UserSurgeonModeStr === "closing" && closingElapsed >= (item.delaySec || emFallback)) || UserSurgeonModeStr === "done") {
                             ready = (!item.def.trigger || item.def.trigger(ctx));
                         }
                     }
@@ -1465,8 +1588,10 @@ function GenerateCareerCase(opts) {
             var extubated = (UserAirwayStr === "none" || UserAirwayStr === "mask");
             var minHr = (demo.cat === "neonatal") ? 85 : ((demo.cat === "pediatric") ? 65 : 45);
             var minMap = (demo.cat === "neonatal") ? 40 : ((demo.cat === "pediatric") ? 48 : 55);
+            var pureNeuraxialDone = (ctx.technique === "spinal" || ctx.technique === "epidural") && !nxTick.convertedToGa && !ctx.hadAdvancedAirway;
+            var doaPass = pureNeuraxialDone ? (PddDoa < 0.40) : (PddDoa < 0.25);
             var stableAwake = (UserSurgeonModeStr === "done") && allResolved && extubated &&
-                PddDoa < 0.25 && PddNmb < 0.15 && PrpSpO2 >= 92 && PddAbpM >= minMap && PddHr >= minHr && PrpAlvRr >= 6;
+                doaPass && PddNmb < 0.15 && PrpSpO2 >= 92 && PddAbpM >= minMap && PddHr >= minHr && PrpAlvRr >= 6;
 
             ctx.stableRecoverySec = stableAwake ? (ctx.stableRecoverySec + dt) : 0;
             if (ctx.stableRecoverySec >= 10) {
@@ -1485,12 +1610,19 @@ function GenerateCareerCase(opts) {
     };
 }
 
+/**
+ * Logs active Career Mode case state and preview debrief to the console.
+ * Includes engine-triggered complications alongside scheduled incidents.
+ */
 function CareerDebug() {
     if (!CurrentCase || !CurrentCase.ctx) {
         console.warn("No active Career Mode case loaded.");
         return;
     }
     var ctx = CurrentCase.ctx;
+    var engineComps = (typeof SimState !== "undefined" && SimState && SimState.case && Array.isArray(SimState.case.triggeredComplications))
+        ? SimState.case.triggeredComplications.slice()
+        : [];
     console.log("=== CAREER CASE STATE ===", {
         seed: ctx.seed,
         difficulty: ctx.difficulty,
@@ -1506,8 +1638,13 @@ function CareerDebug() {
         nmb: typeof PddNmb !== "undefined" ? +PddNmb.toFixed(2) : null,
         allergies: ctx.allergies,
         mhSusceptible: ctx.mhSusceptible,
+        technique: ctx.technique,
+        requireTiva: ctx.requireTiva,
+        gaConversionRequired: ctx.gaConversionRequired,
+        neuraxial: (SimState && SimState.neuraxial) ? SimState.neuraxial : null,
         fullStomach: ctx.fullStomach,
         difficultAirway: ctx.difficultAirway,
+        triggeredComplications: engineComps,
         whatNextMsg: CurrentState.whatNextMsg
     });
     console.log(BuildCareerDebrief(ctx, true));

@@ -48,6 +48,8 @@ var CaseDefault = {
     vo2Factor: 1.0,
     macFactor: 1.0,
     airwayReactivity: 1.0,
+    technique: "general",
+    requireTiva: false,
     debrief: null
 };
 
@@ -539,6 +541,40 @@ function createDefaultSimState() {
             activeIncidents: [],
             pinnedCe: {},
             lastActionMsg: ""
+        },
+        neuraxial: {
+            placed: false,
+            type: "",
+            site: "lumbar",
+            placement: "normal",
+            testDoseDone: false,
+            testDoseResult: "",
+            lastTestDoseAtSec: -999,
+            blockLevel: 0,
+            targetBlockLevel: 0,
+            blockDensity: 0,
+            patchy: false,
+            unilateral: false,
+            durationLeftSec: 0,
+            totalLocalMg: 0,
+            localLoad: 0,
+            opioidLoad: 0,
+            opioidSystemicCe: 0,
+            onsetRate: 0.08,
+            epiduralInfRateMlHr: 0,
+            epiduralInfDrug: "",
+            highSpinalActive: false,
+            tinnitusActive: false,
+            epiTestSurgeSec: 0,
+            convertedToGa: false,
+            gaConversionRequired: false,
+            gaConversionReason: "",
+            tivaViolationWarned: false,
+            tivaViolationPenalized: false,
+            pendingIntrathecalSec: 0,
+            pendingIntrathecalLevel: 0,
+            lastDrugName: "",
+            doseCount: 0
         }
     };
 }

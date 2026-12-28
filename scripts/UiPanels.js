@@ -1631,7 +1631,19 @@ function ShowDrugsAndIvsTab() {
     });
     txtSearch.value = savedSearch;
 
-    var drugOpts = DrugInfo.Drugs.map(function (d, idx) { return { v: idx, t: d.nameStr }; });
+    var drugOpts = [];
+    for (var di = 0; di < DrugInfo.Drugs.length; di++) {
+        var ddItem = DrugInfo.Drugs[di];
+        if (di === 0 || IsDrugVisibleForAccess(ddItem)) {
+            drugOpts.push({ v: di, t: ddItem.nameStr });
+        }
+    }
+    if (savedIdx > 0 && (!DrugInfo.Drugs[savedIdx] || !IsDrugVisibleForAccess(DrugInfo.Drugs[savedIdx]))) {
+        savedIdx = 0;
+        UserDrugIndex = 0;
+        prep.preparedBolus = 0;
+        prep.preparedInfusion = null;
+    }
     var selList = uiSelect("selDrugList", drugOpts, savedIdx, function () {
         HideDrugSearchDropdown();
         ChangeDrugSelection(false);
@@ -1984,6 +1996,41 @@ function ClickBtnConfirmDrugOrder() {
     if (!d || UserDrugIndex <= 0) return;
 
     var prevInfActive = Boolean(d.adminInfusionFlag || d.adminInfusionRate > 0);
+    var isNeuraxial = (d.route === "spinal" || d.route === "epidural");
+    if (isNeuraxial) {
+        var nxMsg = "";
+        var okInf = true;
+        var okBol = true;
+        if ($("divDrugInfusion").style.display !== "none" && typeof SetNeuraxialInfusion === "function") {
+            var infRes = SetNeuraxialInfusion(UserDrugIndex, iAmt);
+            okInf = infRes.ok;
+            nxMsg = infRes.msg;
+        }
+        if (bAmt > 0 && typeof DeliverNeuraxialBolus === "function") {
+            var bolRes = DeliverNeuraxialBolus(UserDrugIndex, bAmt);
+            okBol = bolRes.ok;
+            nxMsg = bolRes.msg;
+            if (okBol) {
+                d.adminBolusAmount = bAmt;
+                d.adminBolusLevel += bAmt;
+                d.adminBolusFlag = true;
+                d.adminBolusTime = CaseTimeInSec;
+            }
+        }
+        if (okBol && okInf) {
+            RecordMeds(bAmt, ($("divDrugInfusion").style.display !== "none" ? iAmt : 0), prevInfActive);
+        }
+        prep.preparedBolus = 0;
+        prep.preparedInfusion = ($("divDrugInfusion").style.display !== "none") ? d.adminInfusionRate : null;
+        $("pDrugConfirmation").textContent = nxMsg || (d.nameStr + " updated.");
+        $("pDrugConfirmation").show();
+        SetBtnEnabled("btnConfirmDrugOrder", false);
+        SetBtnEnabled("btnDrugInfo", true);
+        ClickBtnDisplayInfusions();
+        RefreshQuickDockTicker();
+        return;
+    }
+
     d.adminInfusionRate = iAmt;
     d.adminInfusionFlag = (iAmt > 0);
     RecordMeds(bAmt, iAmt, prevInfActive);
@@ -2043,7 +2090,11 @@ function ClickBtnDisplayInfusions() {
             ]);
             var stopBtn = uiBtn(null, "Stop", true, function () {
                 if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
-                drug.adminInfusionRate = 0; drug.adminInfusionFlag = false;
+                if ((drug.route === "epidural" || drug.route === "spinal") && typeof SetNeuraxialInfusion === "function") {
+                    SetNeuraxialInfusion(drugIdx, 0);
+                } else {
+                    drug.adminInfusionRate = 0; drug.adminInfusionFlag = false;
+                }
                 CaseLogStr2 += MakeTimeStr() + "  " + drug.nameStr + " infusion stopped.\n";
                 if (UserDrugIndex == drugIdx) {
                     GetPreparedDrugState().preparedInfusion = 0;
@@ -2103,6 +2154,21 @@ function SelectDrugFromSearch(drugIdx) {
     ChangeDrugSelection(false);
 }
 
+/**
+ * Returns whether a medication should be shown in the Drugs dropdown and search results.
+ * Spinal drugs appear only with spinal access; epidural drugs appear only with epidural access.
+ * @param {object} drug Entry from DrugInfo.Drugs.
+ * @return {boolean} True when visible for the current neuraxial access state.
+ */
+function IsDrugVisibleForAccess(drug) {
+    if (!drug) return false;
+    if (drug.nameStr === "Epidural Test Dose") return false;
+    var route = drug.route || "iv";
+    if (route !== "spinal" && route !== "epidural") return true;
+    var nx = (typeof SimState !== "undefined" && SimState && SimState.neuraxial) ? SimState.neuraxial : null;
+    return Boolean(nx && nx.placed && nx.type === route);
+}
+
 function FilterDrugList(text, keepClosed) {
     var sel = $("selDrugList");
     var dd = $("divDrugSearchDropdown");
@@ -2118,6 +2184,7 @@ function FilterDrugList(text, keepClosed) {
     var starts = [], contains = [];
     for (var i = 1; i < DrugInfo.Drugs.length; i++) {
         var drug = DrugInfo.Drugs[i];
+        if (!IsDrugVisibleForAccess(drug)) continue;
         var nm = drug.nameStr;
         var low = nm.toLowerCase().replace(/\s/g, "");
         if (low.indexOf(q) === 0) starts.push({ i: i, nm: nm, cat: drug.category || "" });
@@ -2240,6 +2307,25 @@ function RenderChartExamTemp(body) {
         CurrentState.mentalStatusMsg, CurrentState.pupilsMsg, CurrentState.lidReflexMsg,
         bs, CurrentState.heartSoundsMsg, CurrentState.pulseMsg, CurrentState.skinMsg
     ];
+    if (typeof SimState !== "undefined" && SimState && SimState.neuraxial && (SimState.neuraxial.placed || SimState.neuraxial.blockLevel >= 1)) {
+        var nxExam = SimState.neuraxial;
+        var dermLbl = (typeof GetDermatomeLabel === "function") ? GetDermatomeLabel(nxExam.blockLevel) : "None";
+        var densPct = Math.round((nxExam.blockDensity || 0) * 100);
+        var nxParts = [];
+        if (nxExam.placed) {
+            nxParts.push((nxExam.type === "spinal" ? "Spinal" : "Epidural") + " (" + nxExam.site + ")");
+        } else {
+            nxParts.push("Neuraxial residual block");
+        }
+        nxParts.push("level " + dermLbl + " (" + densPct + "% dense)");
+        if (nxExam.patchy) nxParts.push("patchy");
+        if (nxExam.highSpinalActive) nxParts.push("HIGH BLOCK");
+        if (nxExam.tinnitusActive) nxParts.push("tinnitus/CNS symptoms");
+        if (nxExam.epiduralInfRateMlHr > 0 && nxExam.epiduralInfDrug) {
+            nxParts.push("infusion: " + nxExam.epiduralInfDrug + " " + nxExam.epiduralInfRateMlHr);
+        }
+        examItems.push("Neuraxial: " + nxParts.join(", ") + ".");
+    }
     var ul = uiEl("ul", null, examItems.map(function (t) { return uiEl("li", { html: t }); }));
     body.appendChild(uiEl("div", { id: "divPatient1", cls: "ws-card" }, [
         uiEl("p", { id: "pTime", cls: "ws-card-title", html: "Focused Physical Exam (" + MakeTimeStr() + ")" }),
@@ -2859,7 +2945,7 @@ function ShowOrSetupTab() {
     ]);
 
     var p1Card = uiEl("div", { id: "divMonitors2", cls: "ws-card" }, [
-        uiEl("p", { id: "pMonDisplay", cls: "ws-card-title", text: "Monitor P1 Channel" }),
+        uiEl("p", { id: "pMonDisplay", cls: "ws-card-title", text: "P1 Channel" }),
         uiEl("div", { cls: "mon-btn-list" }, [
             uiBtn("btnMeasureNbp", "Measure NBP", true, function () {
                 UserMonitorDisplayStr = "nbp"; SetMonitorButtons();
@@ -2896,7 +2982,7 @@ function ShowOrSetupTab() {
             ]),
             uiEl("canvas", { id: "canvasEeg", width: 152, height: 50 })
         ])
-        : uiBtn("btnPlaceEeg", "Place EEG Electrodes", true, function () {
+        : uiBtn("btnPlaceEeg", "Place EEG", true, function () {
             if (typeof SimState !== "undefined" && SimState && SimState.neuro) {
                 SimState.neuro.electrodesPlaced = true;
                 SimState.neuro.eegWaveSamples = [];
@@ -2907,7 +2993,7 @@ function ShowOrSetupTab() {
         });
 
     var nerveCard = uiEl("div", { id: "divMonitors3", cls: "ws-card" }, [
-        uiEl("p", { id: "pNerveStim", cls: "ws-card-title", text: "Nerve Stimulator & EEG" }),
+        uiEl("p", { id: "pNerveStim", cls: "ws-card-title", text: "Nerve + EEG" }),
         uiEl("div", { cls: "nerve-btn-row" }, [
             uiBtn("btnToF", "Train of Four", true, DisplayToF),
             uiBtn("btnTetanus", "Tetanus", true, DisplayTetanus)
@@ -2916,8 +3002,108 @@ function ShowOrSetupTab() {
         eegSection
     ]);
 
+    var nxState = (typeof SimState !== "undefined" && SimState && SimState.neuraxial) ? SimState.neuraxial : { placed: false, site: "lumbar" };
+    var regBody = [];
+    if (!nxState.placed) {
+        var siteSel = uiSelect("selRegSite", [
+            { v: "lumbar", t: "Lumbar" },
+            { v: "thoracic", t: "Thoracic" }
+        ], nxState.site || "lumbar", function () {
+            var chosenSite = $("selRegSite").value;
+            if (typeof SimState !== "undefined" && SimState && SimState.neuraxial) {
+                SimState.neuraxial.site = chosenSite;
+            }
+            var spBtn = $("btnPlaceSpinal");
+            if (spBtn) spBtn.disabled = (chosenSite === "thoracic");
+        });
+        var btnSpinal = uiBtn("btnPlaceSpinal", "Place Spinal", (nxState.site || "lumbar") !== "thoracic", function () {
+            if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
+            var res = (typeof PlaceNeuraxialBlock === "function")
+                ? PlaceNeuraxialBlock("spinal", ($("selRegSite") ? $("selRegSite").value : "lumbar"), CurrentCase && CurrentCase.ctx)
+                : { ok: false, msg: "Unavailable." };
+            if (res.ok) {
+                CaseLogStr2 += MakeTimeStr() + "  " + res.msg + "\n";
+                if (typeof RecordEvent === "function") RecordEvent("Spinal placed", "event");
+            }
+            ShowOrSetupTab();
+        });
+        var btnEpidural = uiBtn("btnPlaceEpidural", "Place Epidural", true, function () {
+            if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
+            var res = (typeof PlaceNeuraxialBlock === "function")
+                ? PlaceNeuraxialBlock("epidural", ($("selRegSite") ? $("selRegSite").value : "lumbar"), CurrentCase && CurrentCase.ctx)
+                : { ok: false, msg: "Unavailable." };
+            if (res.ok) {
+                CaseLogStr2 += MakeTimeStr() + "  " + res.msg + "\n";
+                if (typeof RecordEvent === "function") RecordEvent("Epidural placed", "event");
+            }
+            ShowOrSetupTab();
+        });
+        regBody.push(siteSel);
+        regBody.push(uiEl("div", { cls: "mon-btn-list" }, [btnSpinal, btnEpidural]));
+        regBody.push(uiEl("p", { cls: "reg-hint", text: "Bolus + drip in Drugs tab." }));
+    } else {
+        var regDerm = (typeof GetDermatomeLabel === "function") ? GetDermatomeLabel(nxState.blockLevel) : "None";
+        var regDens = Math.round((nxState.blockDensity || 0) * 100);
+        var regTitle = (nxState.type === "spinal" ? "Spinal" : "Epidural") + " (" + nxState.site + ")";
+        var regTestLbl = (nxState.type === "epidural")
+            ? (nxState.testDoseDone ? "Test: given" : "Test: pending")
+            : "Single-shot IT";
+        var regInfLbl = (nxState.epiduralInfRateMlHr > 0 && nxState.epiduralInfDrug)
+            ? (nxState.epiduralInfDrug + " @ " + nxState.epiduralInfRateMlHr)
+            : "Dose via Drugs tab";
+        regBody.push(uiEl("p", { cls: "reg-status-main", text: regTitle }));
+        regBody.push(uiEl("p", { cls: "reg-status-meta", text: "Level: " + regDerm + " (" + regDens + "%)" }));
+        regBody.push(uiEl("p", { cls: "reg-status-meta", text: regTestLbl }));
+        regBody.push(uiEl("p", { cls: "reg-hint", text: regInfLbl }));
+        if (nxState.type === "epidural") {
+            var testBtnLbl = nxState.testDoseDone ? "Repeat Test Dose" : "Test Dose (3 mL)";
+            regBody.push(uiBtn("btnRegTestDose", testBtnLbl, true, function () {
+                if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
+                var tdIdx = -1;
+                try { tdIdx = ConvertDrugKeyToIndex("Epidural Test Dose"); } catch (e) { tdIdx = -1; }
+                if (tdIdx <= 0 || typeof DeliverNeuraxialBolus !== "function") return;
+                var tdAmt = Math.max(0.5, Math.round((3 / Math.max(1, GetPedsScale())) * 10) / 10);
+                var tdRes = DeliverNeuraxialBolus(tdIdx, tdAmt);
+                if (tdRes.ok) {
+                    var tdDrug = DrugInfo.Drugs[tdIdx];
+                    var prevIdx = UserDrugIndex;
+                    UserDrugIndex = tdIdx;
+                    RecordMeds(tdAmt, 0);
+                    UserDrugIndex = prevIdx;
+                    tdDrug.adminBolusAmount = tdAmt;
+                    tdDrug.adminBolusLevel += tdAmt;
+                    tdDrug.adminBolusFlag = true;
+                    tdDrug.adminBolusTime = CaseTimeInSec;
+                    if (typeof RecordEvent === "function") RecordEvent("Epidural test dose", "event");
+                    if (typeof StepPhysiologyDrugs === "function") StepPhysiologyDrugs(0.05);
+                    if (typeof UpdateNumberDisplay === "function") UpdateNumberDisplay();
+                    RefreshQuickDockTicker();
+                }
+                ShowOrSetupTab();
+            }));
+        }
+        regBody.push(uiBtn("btnRemoveReg", "Remove", true, function () {
+            if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
+            var prevType = nxState.type || "neuraxial";
+            if (typeof RemoveNeuraxialBlock === "function") RemoveNeuraxialBlock();
+            var curD = (UserDrugIndex > 0 && DrugInfo.Drugs[UserDrugIndex]) ? DrugInfo.Drugs[UserDrugIndex] : null;
+            if (curD && (curD.route === "spinal" || curD.route === "epidural")) {
+                UserDrugIndex = 0;
+                var prepClr = GetPreparedDrugState();
+                prepClr.preparedBolus = 0;
+                prepClr.preparedInfusion = null;
+            }
+            CaseLogStr2 += MakeTimeStr() + "  Removed " + prevType + " access.\n";
+            if (typeof RecordEvent === "function") RecordEvent("Neuraxial removed", "event");
+            ShowOrSetupTab();
+        }));
+    }
+    var regCard = uiEl("div", { id: "divMonitorsReg", cls: "ws-card" }, [
+        uiEl("p", { cls: "ws-card-title", text: "Regional" })
+    ].concat(regBody));
+
     root.appendChild(uiEl("div", { cls: "or-top-split" }, [surgCard, topRightCol]));
-    root.appendChild(uiEl("div", { cls: "or-bottom-split" }, [catCard, p1Card, nerveCard]));
+    root.appendChild(uiEl("div", { cls: "or-bottom-split" }, [catCard, regCard, p1Card, nerveCard]));
 
     SetMonitorButtons();
     UpdateSurgeonReqUi();
@@ -3828,6 +4014,25 @@ function TriggerQuickSyringe(drugName, exactDose) {
 
     var prevIdx = UserDrugIndex;
     UserDrugIndex = idx;
+
+    if ((d.route === "spinal" || d.route === "epidural") && typeof DeliverNeuraxialBolus === "function") {
+        var qNxRes = DeliverNeuraxialBolus(idx, dose);
+        if (qNxRes.ok) {
+            RecordMeds(dose, 0);
+            d.adminBolusAmount = dose;
+            d.adminBolusLevel += dose;
+            d.adminBolusFlag = true;
+            d.adminBolusTime = CaseTimeInSec;
+        }
+        UserDrugIndex = prevIdx;
+        if (SimState && SimState.ui && SimState.ui.activeTab === "drugs" && $("pDrugConfirmation")) {
+            $("pDrugConfirmation").textContent = qNxRes.msg;
+            $("pDrugConfirmation").show();
+        }
+        RefreshQuickDock();
+        return;
+    }
+
     RecordMeds(dose, 0);
     UserDrugIndex = prevIdx;
 

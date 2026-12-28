@@ -30,6 +30,9 @@ function ResetAllDrugAdminFlags() {
         d.adminInfusionFlag = false;
         d.adminInfusionRate = 0;
     }
+    if (typeof ResetNeuraxialState === "function") {
+        ResetNeuraxialState();
+    }
 }
 
 function InitializeCaseParams() {

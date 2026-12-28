@@ -1,6 +1,6 @@
 "use strict";
 
-var PkTimeScale = 3.5;
+var PkTimeScale = 1.75;
 var GasTimeScale = 2.5;
 
 
@@ -158,6 +158,9 @@ function EnsurePhysState() {
     if (SimState.case) {
         if (!Array.isArray(SimState.case.triggeredComplications)) SimState.case.triggeredComplications = [];
         if (!Array.isArray(SimState.case.exposedAllergens))       SimState.case.exposedAllergens = [];
+    }
+    if (!SimState.neuraxial) {
+        SimState.neuraxial = CreateDefaultNeuraxialState();
     }
 
     return SimState;
@@ -623,12 +626,439 @@ function PkDeliverBolus(drugIdx, amount) {
     if (!drugIdx || amount <= 0) return;
     var d = DrugInfo.Drugs[drugIdx];
     if (!d) return;
+    if (d.route === "spinal" || d.route === "epidural") return;
     var prof = GetPkProfile(d);
     var lbm = Math.max(1, CurrentCase.leanBodyMass || 70);
     var e100 = (d.bolusE100 && d.bolusE100 > 0) ? d.bolusE100 : 1;
     var doseNorm = amount / (e100 * lbm);
     d.pkC1 = (d.pkC1 || 0) + doseNorm * prof.bolusGain;
     d.adminBolusLevel = (d.pkC1 / prof.bolusGain) * (e100 * lbm);
+}
+
+var NEURAXIAL_DERMATOMES = [
+    "None", "S2", "S1", "L5", "L4", "L3", "L2", "L1",
+    "T12", "T11", "T10", "T9", "T8", "T7", "T6", "T5", "T4", "T3", "T2", "T1",
+    "C6", "C4", "C2"
+];
+
+var NEURAXIAL_DRUG_PROFILES = {
+    "Spinal Bupivacaine":      { route: "spinal", kind: "local", doseRef: 12.5, levelGain: 13.5, onset: 0.08,  durSec: 1500, density: 0.96 },
+    "Spinal Lidocaine":        { route: "spinal", kind: "local", doseRef: 60.0, levelGain: 12.5, onset: 0.11,  durSec: 650,  density: 0.94 },
+    "Spinal Ropivacaine":      { route: "spinal", kind: "local", doseRef: 15.0, levelGain: 13.0, onset: 0.075, durSec: 1300, density: 0.92 },
+    "Spinal Chloroprocaine":   { route: "spinal", kind: "local", doseRef: 40.0, levelGain: 12.0, onset: 0.14,  durSec: 420,  density: 0.94 },
+    "Spinal Tetracaine":       { route: "spinal", kind: "local", doseRef: 12.5, levelGain: 14.0, onset: 0.06,  durSec: 1800, density: 0.98 },
+    "Spinal Prilocaine":       { route: "spinal", kind: "local", doseRef: 45.0, levelGain: 12.0, onset: 0.09,  durSec: 800,  density: 0.93 },
+    "Spinal Mepivacaine":      { route: "spinal", kind: "local", doseRef: 45.0, levelGain: 12.0, onset: 0.095, durSec: 850,  density: 0.93 },
+    "Spinal Morphine":         { route: "spinal", kind: "opioid", doseRef: 150, opiGain: 0.45, sysGain: 0.16, durSec: 2400 },
+    "Spinal Fentanyl":         { route: "spinal", kind: "opioid", doseRef: 20,  opiGain: 0.35, sysGain: 0.14, durSec: 900 },
+    "Epidural Test Dose":      { route: "epidural", kind: "test", lidoMg: 45 },
+    "Epidural Bupivacaine":    { route: "epidural", kind: "local", doseRef: 10.0, levelGain: 6.5, onset: 0.045, durSec: 1200, density: 0.88, lidoEquivPerMl: 34, mgPerMl: 2.5 },
+    "Epidural Ropivacaine":    { route: "epidural", kind: "local", doseRef: 10.0, levelGain: 6.5, onset: 0.048, durSec: 1150, density: 0.85, lidoEquivPerMl: 28, mgPerMl: 5.0 },
+    "Epidural Lidocaine":      { route: "epidural", kind: "local", doseRef: 12.0, levelGain: 7.0, onset: 0.075, durSec: 780,  density: 0.90, lidoEquivPerMl: 22, mgPerMl: 20.0 },
+    "Epidural Chloroprocaine": { route: "epidural", kind: "local", doseRef: 12.0, levelGain: 7.0, onset: 0.11,  durSec: 460,  density: 0.90, lidoEquivPerMl: 18, mgPerMl: 30.0 },
+    "Epidural Fentanyl":       { route: "epidural", kind: "opioid", doseRef: 50,  opiGain: 0.38, sysGain: 0.18, durSec: 900 },
+    "Epidural Morphine":       { route: "epidural", kind: "opioid", doseRef: 2.5, opiGain: 0.45, sysGain: 0.22, durSec: 2200 },
+    "Epidural Hydromorphone":  { route: "epidural", kind: "opioid", doseRef: 0.8, opiGain: 0.42, sysGain: 0.20, durSec: 1800 }
+};
+
+/**
+ * Creates a clean default neuraxial state record for SimState and resets.
+ * @return {object} Default neuraxial state object.
+ */
+function CreateDefaultNeuraxialState() {
+    return {
+        placed: false,
+        type: "",
+        site: "lumbar",
+        placement: "normal",
+        testDoseDone: false,
+        testDoseResult: "",
+        lastTestDoseAtSec: -999,
+        blockLevel: 0,
+        targetBlockLevel: 0,
+        blockDensity: 0,
+        patchy: false,
+        unilateral: false,
+        durationLeftSec: 0,
+        totalLocalMg: 0,
+        localLoad: 0,
+        opioidLoad: 0,
+        opioidSystemicCe: 0,
+        onsetRate: 0.08,
+        epiduralInfRateMlHr: 0,
+        epiduralInfDrug: "",
+        highSpinalActive: false,
+        tinnitusActive: false,
+        epiTestSurgeSec: 0,
+        convertedToGa: false,
+        gaConversionRequired: false,
+        gaConversionReason: "",
+        tivaViolationWarned: false,
+        tivaViolationPenalized: false,
+        pendingIntrathecalSec: 0,
+        pendingIntrathecalLevel: 0,
+        lastDrugName: "",
+        doseCount: 0
+    };
+}
+
+/**
+ * Resets SimState.neuraxial fields back to clean baseline defaults.
+ */
+function ResetNeuraxialState() {
+    if (typeof SimState === "undefined" || !SimState) return;
+    SimState.neuraxial = CreateDefaultNeuraxialState();
+}
+
+/**
+ * Converts a numeric neuraxial block index (0..22) into a dermatome label.
+ * @param {number} levelNum Numeric block height index.
+ * @return {string} Dermatome label such as "T10", "T4", or "None".
+ */
+function GetDermatomeLabel(levelNum) {
+    var idx = Math.round(Number(levelNum) || 0);
+    if (idx <= 0) return "None";
+    if (idx >= NEURAXIAL_DERMATOMES.length) return "C2";
+    return NEURAXIAL_DERMATOMES[idx];
+}
+
+/**
+ * Returns unified opioid potency load across all IV and neuraxial opioids.
+ * @param {number} nalCe Current Naloxone effect-site concentration.
+ * @return {object} Object with raw, eff, ivEff, and neuraxialEff loads.
+ */
+function GetUnifiedOpioidLoad(nalCe) {
+    EnsureDrugIndexCache();
+    var nal = (typeof nalCe === "number" && isFinite(nalCe) && nalCe > 0)
+        ? nalCe
+        : GetDrugCe(CachedDrugIdx.Naloxone);
+    var ivRaw = GetDrugCe(CachedDrugIdx.Fentanyl)
+        + 1.2 * GetDrugCe(CachedDrugIdx.Remifentanil)
+        + GetDrugCe(CachedDrugIdx.Sufentanil)
+        + 0.45 * GetDrugCe(CachedDrugIdx.Morphine)
+        + 0.60 * GetDrugCe(CachedDrugIdx.Hydromorphone);
+    var nxRaw = (SimState && SimState.neuraxial && isFinite(SimState.neuraxial.opioidSystemicCe))
+        ? Math.max(0, SimState.neuraxial.opioidSystemicCe)
+        : 0;
+    var denom = 1.0 + 3.0 * nal;
+    return {
+        raw: ivRaw + nxRaw,
+        eff: (ivRaw + nxRaw) / denom,
+        ivEff: ivRaw / denom,
+        neuraxialEff: nxRaw / denom
+    };
+}
+
+/**
+ * Places a spinal needle or epidural catheter with realistic misplacement chance.
+ * @param {string} type "spinal" or "epidural".
+ * @param {string} site "lumbar" or "thoracic".
+ * @param {object} ctx Optional Career case context for difficulty scaling.
+ * @return {object} Result with ok flag and clinician-facing message.
+ */
+function PlaceNeuraxialBlock(type, site, ctx) {
+    EnsurePhysState();
+    var nx = SimState.neuraxial;
+    if (type !== "spinal" && type !== "epidural") {
+        return { ok: false, msg: "Invalid neuraxial type." };
+    }
+    if (type === "spinal" && site === "thoracic") {
+        return { ok: false, msg: "Spinal placement must be Lumbar (below L2)." };
+    }
+    var safeSite = (site === "thoracic") ? "thoracic" : "lumbar";
+    var diff = (ctx && ctx.difficulty) ? ctx.difficulty : ((SimState.case && SimState.case.difficulty) || "attending");
+    var placement = "normal";
+    if (type === "epidural") {
+        var ivChance = (diff === "boards") ? 0.14 : ((diff === "trainee") ? 0.04 : 0.09);
+        var itChance = (diff === "boards") ? 0.10 : ((diff === "trainee") ? 0.03 : 0.06);
+        var roll = Math.random();
+        if (roll < ivChance) placement = "intravascular";
+        else if (roll < ivChance + itChance) placement = "intrathecal";
+    }
+    var keepConverted = Boolean(nx.convertedToGa);
+    var keepGaReq = Boolean(nx.gaConversionRequired);
+    var keepGaReason = nx.gaConversionReason || "";
+    nx.placed = true;
+    nx.type = type;
+    nx.site = safeSite;
+    nx.placement = placement;
+    nx.testDoseDone = false;
+    nx.testDoseResult = "";
+    nx.lastTestDoseAtSec = -999;
+    nx.blockLevel = 0;
+    nx.targetBlockLevel = 0;
+    nx.blockDensity = 0;
+    nx.patchy = false;
+    nx.unilateral = false;
+    nx.durationLeftSec = 0;
+    nx.totalLocalMg = 0;
+    nx.localLoad = 0;
+    nx.opioidLoad = 0;
+    nx.epiduralInfRateMlHr = 0;
+    nx.epiduralInfDrug = "";
+    nx.highSpinalActive = false;
+    nx.tinnitusActive = false;
+    nx.epiTestSurgeSec = 0;
+    nx.pendingIntrathecalSec = 0;
+    nx.pendingIntrathecalLevel = 0;
+    nx.lastDrugName = "";
+    nx.doseCount = 0;
+    nx.convertedToGa = keepConverted;
+    nx.gaConversionRequired = keepGaReq;
+    nx.gaConversionReason = keepGaReason;
+    var label = (type === "spinal" ? "Spinal" : "Epidural") + " (" + safeSite + ")";
+    return {
+        ok: true,
+        msg: label + " placed. " + (type === "epidural" ? "Consider test dose before full bolus." : "Ready for intrathecal dose.")
+    };
+}
+
+/**
+ * Removes an active spinal or epidural access and clears epidural infusion rates.
+ */
+function RemoveNeuraxialBlock() {
+    EnsurePhysState();
+    var nx = SimState.neuraxial;
+    if (DrugInfo && Array.isArray(DrugInfo.Drugs)) {
+        for (var i = 1; i < DrugInfo.Drugs.length; i++) {
+            var d = DrugInfo.Drugs[i];
+            if (d && (d.route === "epidural" || d.route === "spinal") && d.adminInfusionRate > 0) {
+                d.adminInfusionRate = 0;
+                d.adminInfusionFlag = false;
+            }
+        }
+    }
+    nx.placed = false;
+    nx.type = "";
+    nx.placement = "normal";
+    nx.testDoseDone = false;
+    nx.testDoseResult = "";
+    nx.epiduralInfRateMlHr = 0;
+    nx.epiduralInfDrug = "";
+    nx.pendingIntrathecalSec = 0;
+    nx.pendingIntrathecalLevel = 0;
+}
+
+/**
+ * Delivers a spinal or epidural bolus with realistic test-dose and misplacement behavior.
+ * @param {number} drugIdx Index into DrugInfo.Drugs.
+ * @param {number} amount Dose in the drug's bolusUnit.
+ * @return {object} Result with ok flag and clinician-facing message.
+ */
+function DeliverNeuraxialBolus(drugIdx, amount) {
+    EnsurePhysState();
+    EnsureDrugIndexCache();
+    var d = DrugInfo.Drugs[drugIdx];
+    var nx = SimState.neuraxial;
+    if (!d || !(amount > 0) || !isFinite(amount)) {
+        return { ok: false, msg: "Invalid neuraxial dose." };
+    }
+    var prof = NEURAXIAL_DRUG_PROFILES[d.nameStr];
+    if (!prof) {
+        return { ok: false, msg: d.nameStr + " has no neuraxial profile." };
+    }
+    if (!nx.placed) {
+        return { ok: false, msg: "Place " + prof.route + " in OR + Setup first." };
+    }
+    if (nx.type !== prof.route) {
+        return { ok: false, msg: d.nameStr + " requires " + prof.route + " access (" + nx.type + " is placed)." };
+    }
+
+    var lbm = Math.max(10, (CurrentCase && CurrentCase.leanBodyMass) ? CurrentCase.leanBodyMass : 70);
+    var pedsScale = (typeof GetPedsScale === "function") ? Math.max(1, GetPedsScale()) : 1;
+    var adultEquiv = amount * pedsScale;
+    nx.lastDrugName = d.nameStr;
+    nx.doseCount = (nx.doseCount || 0) + 1;
+
+    if (prof.kind === "test") {
+        nx.testDoseDone = true;
+        nx.lastTestDoseAtSec = CaseTimeInSec;
+        if (nx.placement === "intravascular") {
+            nx.testDoseResult = "positive_iv";
+            nx.epiTestSurgeSec = 32;
+            nx.tinnitusActive = true;
+            if (CachedDrugIdx.Lidocaine > 0) {
+                var lidoTest = DrugInfo.Drugs[CachedDrugIdx.Lidocaine];
+                var lidoTestNorm = prof.lidoMg / (Math.max(0.2, lidoTest.bolusE100 || 1) * lbm);
+                lidoTest.pkC1 = (lidoTest.pkC1 || 0) + lidoTestNorm * 1.45;
+            }
+            return { ok: true, msg: d.nameStr + " given. Patient reports metallic taste/tinnitus as HR rises." };
+        }
+        if (nx.placement === "intrathecal") {
+            nx.testDoseResult = "positive_it";
+            nx.pendingIntrathecalSec = 26;
+            nx.pendingIntrathecalLevel = 14;
+            return { ok: true, msg: d.nameStr + " given. Observe closely for rapid block onset." };
+        }
+        nx.testDoseResult = "negative";
+        if (nx.targetBlockLevel < 3) {
+            nx.targetBlockLevel = 3;
+            nx.blockDensity = Math.max(nx.blockDensity, 0.18);
+            nx.durationLeftSec = Math.max(nx.durationLeftSec, 180);
+        }
+        return { ok: true, msg: d.nameStr + " given. Monitoring for HR surge or rapid motor block." };
+    }
+
+    if (prof.kind === "opioid") {
+        var opiRatio = Math.max(0.2, Math.min(2.2, adultEquiv / prof.doseRef));
+        nx.opioidLoad = Math.min(1.6, nx.opioidLoad + prof.opiGain * opiRatio);
+        nx.opioidSystemicCe = Math.min(1.0, nx.opioidSystemicCe + prof.sysGain * opiRatio);
+        nx.durationLeftSec = Math.max(nx.durationLeftSec, prof.durSec * Math.min(1.3, 0.8 + 0.25 * opiRatio));
+        if (nx.blockDensity > 0.15) {
+            nx.blockDensity = Math.min(1.0, nx.blockDensity + 0.08 * opiRatio);
+        }
+        return { ok: true, msg: d.nameStr + " " + amount + " " + d.bolusUnit + " administered (" + nx.type + ")." };
+    }
+
+    if (nx.type === "epidural" && nx.placement === "intravascular") {
+        var lidoEquiv = adultEquiv * (prof.lidoEquivPerMl || 25);
+        nx.totalLocalMg += adultEquiv * (prof.mgPerMl || 5);
+        nx.tinnitusActive = true;
+        if (CachedDrugIdx.Lidocaine > 0) {
+            var lidoDrug = DrugInfo.Drugs[CachedDrugIdx.Lidocaine];
+            var lidoNorm = lidoEquiv / (Math.max(0.2, lidoDrug.bolusE100 || 1) * lbm);
+            lidoDrug.pkC1 = (lidoDrug.pkC1 || 0) + lidoNorm * 1.95;
+            lidoDrug.adminBolusLevel = (lidoDrug.pkC1 / 1.8) * ((lidoDrug.bolusE100 || 1) * lbm);
+        }
+        if (typeof PushTimelineEvent === "function") {
+            PushTimelineEvent("event", "Sudden tinnitus / agitation after epidural bolus", "", true);
+        }
+        return { ok: true, msg: d.nameStr + " " + amount + " " + d.bolusUnit + " given. Acute CNS/cardiac reaction!" };
+    }
+
+    if (nx.type === "epidural" && nx.placement === "intrathecal") {
+        nx.highSpinalActive = true;
+        nx.targetBlockLevel = 22;
+        nx.blockDensity = 1.0;
+        nx.onsetRate = 0.11;
+        nx.durationLeftSec = Math.max(nx.durationLeftSec, 1600);
+        nx.patchy = false;
+        nx.unilateral = false;
+        nx.totalLocalMg += adultEquiv * (prof.mgPerMl || 5);
+        if (typeof PushTimelineEvent === "function") {
+            PushTimelineEvent("event", "Rapidly ascending sensory/motor block after epidural dose", "", true);
+        }
+        return { ok: true, msg: d.nameStr + " " + amount + " " + d.bolusUnit + " given. Rapid block ascent noted!" };
+    }
+
+    var ratio = Math.max(0.25, Math.min(2.0, adultEquiv / prof.doseRef));
+    var siteBase = (nx.site === "thoracic") ? 11.5 : (nx.type === "spinal" ? 1.5 : 5.5);
+    var newTarget = siteBase + prof.levelGain * ratio;
+    if (nx.type === "epidural" && nx.blockLevel > 2) {
+        newTarget = Math.max(nx.targetBlockLevel, Math.min(18, nx.blockLevel + prof.levelGain * 0.45 * ratio));
+    }
+    if (newTarget >= 20) {
+        nx.highSpinalActive = true;
+    }
+    nx.targetBlockLevel = Math.min(22, Math.max(nx.targetBlockLevel, newTarget));
+    nx.blockDensity = Math.min(1.0, Math.max(nx.blockDensity, prof.density * Math.min(1.05, 0.72 + 0.30 * ratio)));
+    nx.onsetRate = prof.onset || 0.07;
+    nx.durationLeftSec = Math.max(nx.durationLeftSec, prof.durSec * Math.min(1.35, 0.75 + 0.30 * ratio));
+    nx.localLoad = Math.min(1.5, nx.localLoad + 0.65 * ratio);
+    nx.totalLocalMg += (nx.type === "spinal") ? adultEquiv : (adultEquiv * (prof.mgPerMl || 5));
+    return { ok: true, msg: d.nameStr + " " + amount + " " + d.bolusUnit + " administered (" + nx.type + ")." };
+}
+
+/**
+ * Sets or stops a continuous epidural infusion rate in SimState.neuraxial.
+ * @param {number} drugIdx Index into DrugInfo.Drugs.
+ * @param {number} rate Infusion rate (0 to stop).
+ * @return {object} Result with ok flag and clinician-facing message.
+ */
+function SetNeuraxialInfusion(drugIdx, rate) {
+    EnsurePhysState();
+    var d = DrugInfo.Drugs[drugIdx];
+    var nx = SimState.neuraxial;
+    if (!d) return { ok: false, msg: "Invalid infusion drug." };
+    var safeRate = (typeof rate === "number" && isFinite(rate) && rate > 0) ? rate : 0;
+    if (safeRate <= 0) {
+        d.adminInfusionRate = 0;
+        d.adminInfusionFlag = false;
+        if (nx.epiduralInfDrug === d.nameStr) {
+            nx.epiduralInfDrug = "";
+            nx.epiduralInfRateMlHr = 0;
+        }
+        return { ok: true, msg: d.nameStr + " infusion stopped." };
+    }
+    if (!nx.placed || nx.type !== "epidural") {
+        d.adminInfusionRate = 0;
+        d.adminInfusionFlag = false;
+        return { ok: false, msg: "Epidural catheter must be placed to start " + d.nameStr + " infusion." };
+    }
+    d.adminInfusionRate = safeRate;
+    d.adminInfusionFlag = true;
+    nx.epiduralInfDrug = d.nameStr;
+    nx.epiduralInfRateMlHr = safeRate;
+    return { ok: true, msg: d.nameStr + " infusion set to " + safeRate + " " + d.infusionUnit + "." };
+}
+
+/**
+ * Advances neuraxial block onset, regression, infusions, and test-dose effects.
+ * Uses simulated time (respects IsSimPaused via StepPhysiologyDrugs).
+ * @param {number} dt Elapsed simulation seconds.
+ * @param {number} lbm Lean body mass in kg.
+ */
+function StepPhysiologyNeuraxial(dt, lbm) {
+    EnsurePhysState();
+    var nx = SimState.neuraxial;
+    if (!nx || !(dt > 0) || !isFinite(dt)) return;
+    if (nx.epiTestSurgeSec > 0) {
+        nx.epiTestSurgeSec = Math.max(0, nx.epiTestSurgeSec - dt);
+    }
+    if (nx.pendingIntrathecalSec > 0) {
+        nx.pendingIntrathecalSec = Math.max(0, nx.pendingIntrathecalSec - dt);
+        if (nx.pendingIntrathecalSec === 0 && nx.placed && nx.type === "epidural" && nx.placement === "intrathecal") {
+            nx.targetBlockLevel = Math.max(nx.targetBlockLevel, nx.pendingIntrathecalLevel || 14);
+            nx.blockDensity = Math.max(nx.blockDensity, 0.92);
+            nx.onsetRate = 0.09;
+            nx.durationLeftSec = Math.max(nx.durationLeftSec, 1100);
+        }
+    }
+    if (nx.epiduralInfRateMlHr > 0 && nx.placed && nx.type === "epidural") {
+        var infProf = NEURAXIAL_DRUG_PROFILES[nx.epiduralInfDrug];
+        if (infProf && infProf.kind === "local") {
+            if (nx.placement === "intravascular") {
+                if (CachedDrugIdx.Lidocaine > 0) {
+                    var lDrug = DrugInfo.Drugs[CachedDrugIdx.Lidocaine];
+                    var lMgSec = (nx.epiduralInfRateMlHr / 3600) * (infProf.lidoEquivPerMl || 20) * dt;
+                    lDrug.pkC1 = (lDrug.pkC1 || 0) + (lMgSec / (Math.max(0.2, lDrug.bolusE100 || 1) * Math.max(10, lbm))) * 1.4;
+                }
+            } else if (nx.placement === "intrathecal") {
+                nx.highSpinalActive = true;
+                nx.targetBlockLevel = Math.min(22, Math.max(nx.targetBlockLevel, 20));
+                nx.blockDensity = 1.0;
+                nx.durationLeftSec = Math.max(nx.durationLeftSec, 600);
+            } else {
+                var infFloor = (nx.site === "thoracic") ? 13 : 10;
+                var infBoost = Math.min(4, nx.epiduralInfRateMlHr * 0.25);
+                if (!nx.patchy) {
+                    nx.targetBlockLevel = Math.max(nx.targetBlockLevel, infFloor + infBoost);
+                    nx.blockDensity = Math.min(0.95, Math.max(nx.blockDensity, 0.72));
+                }
+                nx.durationLeftSec = Math.max(nx.durationLeftSec, 480);
+            }
+        } else if (infProf && infProf.kind === "opioid") {
+            var opInfRatio = Math.min(1.2, nx.epiduralInfRateMlHr / 35);
+            nx.opioidLoad = Math.min(1.5, nx.opioidLoad + 0.004 * opInfRatio * dt);
+            nx.opioidSystemicCe = Math.min(0.8, nx.opioidSystemicCe + 0.0018 * opInfRatio * dt);
+        }
+    }
+    if (nx.durationLeftSec > 0) {
+        nx.durationLeftSec = Math.max(0, nx.durationLeftSec - dt);
+        var onsetAlpha = DtAlpha(dt, Math.max(4, 1 / Math.max(0.02, nx.onsetRate || 0.07)));
+        nx.blockLevel += onsetAlpha * (nx.targetBlockLevel - nx.blockLevel);
+    } else {
+        nx.targetBlockLevel = Math.max(0, nx.targetBlockLevel - 0.03 * dt);
+        nx.blockLevel = Math.max(0, nx.blockLevel - 0.025 * dt);
+        nx.blockDensity = Math.max(0, nx.blockDensity - 0.004 * dt);
+        nx.localLoad = Math.max(0, nx.localLoad - 0.004 * dt);
+        if (nx.blockLevel < 18) nx.highSpinalActive = false;
+    }
+    if (nx.opioidLoad > 0) nx.opioidLoad = Math.max(0, nx.opioidLoad - 0.00045 * dt);
+    if (nx.opioidSystemicCe > 0) nx.opioidSystemicCe = Math.max(0, nx.opioidSystemicCe - 0.00035 * dt);
+    if (nx.tinnitusActive && GetDrugCe(CachedDrugIdx.Lidocaine) < 1.2 && nx.epiTestSurgeSec <= 0) {
+        nx.tinnitusActive = false;
+    }
 }
 
 function HillResponse(ce, ec50, gamma, emax) {
@@ -652,6 +1082,7 @@ function StepPkCompartments(dt, lbm, circScale) {
     for (var i = 1; i < DrugInfo.Drugs.length; i++) {
         var d = DrugInfo.Drugs[i];
         if (!d) continue;
+        if (d.route === "spinal" || d.route === "epidural") continue;
         if (d.pkC1 === undefined) { d.pkC1 = 0; d.pkC2 = 0; d.pkC3 = 0; d.pkCe = 0; }
 
         var prof = GetPkProfile(d);
@@ -1242,6 +1673,18 @@ function StepPhysiologyDrugs(dt) {
         targetMic += Math.min(0.45, 0.30 * Math.sqrt(opioidMic * hypnoticMic));
     }
 
+    StepPhysiologyNeuraxial(dt, lbm);
+    var nx = SimState.neuraxial || {};
+    var nxLevel = isFinite(nx.blockLevel) ? Math.max(0, nx.blockLevel) : 0;
+    var nxDens = isFinite(nx.blockDensity) ? Math.max(0, Math.min(1, nx.blockDensity)) : 0;
+    var nxSymp = Math.min(1.0, (nxLevel / 16.0) * nxDens);
+    if (nx.opioidSystemicCe > 0.02) {
+        targetMic += Math.min(0.28, nx.opioidSystemicCe * 0.45);
+    }
+    if (nx.highSpinalActive && nxLevel >= 19.5) {
+        targetMic += Math.min(1.15, (nxLevel - 19.0) * 0.42 * nxDens);
+    }
+
     var totalBbCcb = betaBlockLoad + ccbLoad;
 
     // Key individual drug concentrations for physiological coupling
@@ -1359,6 +1802,10 @@ function StepPhysiologyDrugs(dt) {
     else if (UserPositionStr === "prone") targetPreload -= 0.04;
     else if (UserPositionStr === "reverseTrend" || UserPositionStr === "sitting" || UserPositionStr === "beachChair") targetPreload -= 0.08;
     if (sympComp > 0) targetPreload += 0.12 * Math.min(1.0, sympComp);
+    if (nxSymp > 0.05) {
+        var pregMult = (CurrentCase && CurrentCase.ctx && CurrentCase.ctx.isPregnant && UserPositionStr !== "leftUterine") ? 1.35 : 1.0;
+        targetPreload -= Math.min(0.46, 0.24 * nxSymp * pregMult);
+    }
     targetPreload = Math.max(0.06, Math.min(1.40, targetPreload));
     hemo.preloadFactor += DtAlpha(dt, 4.2) * (targetPreload - hemo.preloadFactor);
 
@@ -1374,6 +1821,7 @@ function StepPhysiologyDrugs(dt) {
         Math.min(0.28, 0.08 * magCe) +
         Math.min(0.38, 0.18 * proCe) +
         Math.min(0.22, 0.07 * morphCe) +
+        Math.min(0.48, 0.30 * nxSymp + (nx.highSpinalActive ? 0.18 * nxDens : 0)) +
         (caseMods.anaphSeverity > 0 ? 0.50 * caseMods.anaphSeverity : 0) +
         (acidPh < 7.18 ? Math.min(0.55, (7.18 - acidPh) * 0.95) : 0);
     targetSvr -= Math.min(0.92, vasodilationLoss * 0.85);
@@ -1381,6 +1829,9 @@ function StepPhysiologyDrugs(dt) {
     var pressorGain =
         (0.44 * phenCe + 0.50 * norCe + 0.34 * epiCe + 0.22 * ephCe + 0.18 * ketCe * hemo.sympReserve) * acidCatSens +
         (0.58 * vasoCe);
+    if (nx.epiTestSurgeSec > 0) {
+        pressorGain += 0.26 * Math.min(1.0, nx.epiTestSurgeSec / 18.0);
+    }
     targetSvr += pressorGain;
 
     if (hydCe > 0.25 && targetSvr < 0.75) {
@@ -1452,6 +1903,12 @@ function StepPhysiologyDrugs(dt) {
     var unopposedMusc = Math.max(0, revNmbCe - antiMuscCe);
     if (unopposedMusc > 0.05) {
         targetDeltaHr -= Math.min(55, unopposedMusc * 24);
+    }
+    if (nxLevel >= 16 && nxDens > 0.25) {
+        targetDeltaHr -= Math.min(34, (nxLevel - 15) * 6.5 * nxDens) * Math.max(0.25, 1.0 - 0.65 * antiMuscCe);
+    }
+    if (nx.epiTestSurgeSec > 0) {
+        targetDeltaHr += 28 * Math.min(1.0, nx.epiTestSurgeSec / 16.0) * bbBlunt;
     }
 
     // Baroreceptor HR response (brisk tachycardia in children/adults, vagal bradycardia on hypertension)
@@ -2020,22 +2477,27 @@ function StepPhysiologyNeuro(dt, hemoDead) {
     var midCe  = GetDrugCe(CachedDrugIdx.Midazolam);
     var dexCe  = GetDrugCe(CachedDrugIdx.Dexmedetomidine);
     var ketCe  = GetDrugCe(CachedDrugIdx.Ketamine);
-    var opiCe  = GetDrugCe(CachedDrugIdx.Fentanyl) +
-                 1.2 * GetDrugCe(CachedDrugIdx.Remifentanil) +
-                 GetDrugCe(CachedDrugIdx.Sufentanil) +
-                 0.45 * GetDrugCe(CachedDrugIdx.Morphine) +
-                 0.45 * GetDrugCe(CachedDrugIdx.Hydromorphone);
+    var lidoCe = GetDrugCe(CachedDrugIdx.Lidocaine);
+    var diphCe = GetDrugCe(CachedDrugIdx.Diphenhydramine);
+    var opiCe  = GetUnifiedOpioidLoad(GetDrugCe(CachedDrugIdx.Naloxone)).eff;
 
     // True cortical hypnotic load (excludes Ketamine paradoxical beta drive & most N2O)
-    var hypLoad = volatileEegMac * 0.95 + propCe * 0.78 + etomCe * 0.80 + midCe * 0.36 + dexCe * 0.28;
+    var hypLoad = volatileEegMac * 0.95 + propCe * 0.78 + etomCe * 0.80 + midCe * 0.36 + dexCe * 0.28 + Math.min(0.18, diphCe * 0.10);
+    if (lidoCe > 0.01 && hypLoad > 0.25) {
+        hypLoad += Math.min(0.18, Math.min(2.0, lidoCe) * 0.12);
+    }
     if (hypLoad > 0.15 && opiCe > 0.1) {
-        hypLoad += Math.min(0.22, opiCe * 0.08);
+        hypLoad += Math.min(0.24, opiCe * 0.10);
     }
 
     var baseCort = 96.0;
     if (hypLoad > 0.01) {
         var hPow = Math.pow(hypLoad, 1.45);
         baseCort = 96.0 - 88.0 * (hPow / (hPow + Math.pow(0.85, 1.45)));
+    }
+    var nxNeuro = (SimState && SimState.neuraxial) ? SimState.neuraxial : {};
+    if (nxNeuro.highSpinalActive && (nxNeuro.blockLevel || 0) >= 19.5) {
+        baseCort -= Math.min(72.0, ((nxNeuro.blockLevel || 0) - 19.0) * 28.0 * (nxNeuro.blockDensity || 0));
     }
 
     // Cerebral perfusion / hypoxemia / hypothermia / hypoglycemia slowing
@@ -2196,12 +2658,16 @@ function StepPhysiologyResp(dt) {
     var dexMic = GetDrugCe(CachedDrugIdx.Dexmedetomidine);
     var volMac = Math.max(0, isFinite(PrpMac) ? PrpMac : 0);
     var nalCe = GetDrugCe(CachedDrugIdx.Naloxone);
-    var opiRaw = GetDrugCe(CachedDrugIdx.Fentanyl) +
-        1.2 * GetDrugCe(CachedDrugIdx.Remifentanil) +
-        GetDrugCe(CachedDrugIdx.Sufentanil) +
-        0.45 * GetDrugCe(CachedDrugIdx.Morphine) +
-        0.45 * GetDrugCe(CachedDrugIdx.Hydromorphone);
-    var opiEff = opiRaw / (1.0 + 3.0 * nalCe);
+    var opiEff = GetUnifiedOpioidLoad(nalCe).eff;
+    var nxResp = (SimState && SimState.neuraxial) ? SimState.neuraxial : {};
+    var nxRespLvl = isFinite(nxResp.blockLevel) ? nxResp.blockLevel : 0;
+    var nxRespDens = isFinite(nxResp.blockDensity) ? nxResp.blockDensity : 0;
+    var nxRespDep = 0;
+    if (nxRespLvl >= 19.5 && nxRespDens > 0.3) {
+        nxRespDep = Math.min(1.0, ((nxRespLvl - 19.0) * 0.55) * nxRespDens);
+    } else if (nxRespLvl >= 16 && nxRespDens > 0.4) {
+        nxRespDep = Math.min(0.24, (nxRespLvl - 15) * 0.06 * nxRespDens);
+    }
     var ivMicBase = Math.max(0, isFinite(PddMic) ? PddMic : 0);
     var nonOpiIvDep = Math.max(0, ivMicBase - 0.6 * ketMic - 0.55 * dexMic - 0.45 * opiEff);
     var ageCatResp = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory() : "adult";
@@ -2214,12 +2680,12 @@ function StepPhysiologyResp(dt) {
     var synDep = (opiEff > 0.05 && (volMac > 0.1 || nonOpiIvDep > 0.1))
         ? Math.min(0.65, 0.55 * Math.sqrt(opiEff * (volMac * 0.8 + nonOpiIvDep)))
         : 0;
-    var respDepress = Math.max(0, volRespDep + opiRespDep + ivHypDep + synDep);
+    var respDepress = Math.max(0, volRespDep + opiRespDep + ivHypDep + synDep + nxRespDep);
     var effRespDep = Math.max(0, respDepress - co2DriveBoost);
     var driveScale = (effRespDep >= 0.92 || !isFinite(effRespDep)) ? 0 : Math.min(1.0, Math.max(0, 1.0 - Math.max(0, effRespDep - 0.20) / 0.72));
     var opiRrBrake = Math.max(0.35, 1.0 - Math.min(0.65, opiEff * 0.45));
     var volTachy = (volMac > 0.15 && opiEff < 0.2) ? (Math.min(0.16, (volMac - 0.15) * 0.18) * (1.0 - Math.min(1.0, opiEff * 5.0))) : 0;
-    if (effRespDep >= 0.92 || !isFinite(effRespDep)) {
+    if (effRespDep >= 0.92 || nxRespDep >= 0.85 || !isFinite(effRespDep)) {
         fSpontRr = 0; fSpontTv = 0;
     } else {
         var rrDrive = 0.20 + 0.80 * driveScale;
