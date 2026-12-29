@@ -187,28 +187,124 @@ function CreateDefaultBreathVar() {
         co2Rise: 0.0,
         co2Tilt: 0.0,
         pawAmp: 1.0,
+        pawExpAmp: 1.0,
+        pawSkew: 0.45,
+        expPeak: 0.20,
+        expTail: 0.68,
+        flutter: 0.0,
+        sigh: 0,
+        baseDrift: 0.0,
+        doubleDip: 0.0,
         inspShift: 0.0,
         pipAdd: 0.0
     };
 }
 
+/**
+ * Generates breath-to-breath variability parameters scaled by mode and airway interface.
+ * Spontaneous mask breathing exhibits wider sigh, shallow-breath, timing, and leak variation.
+ * @param {object} st Active synth state.
+ * @param {string} mode Current ventilation mode string.
+ */
 function RollBreathVariation(st, mode) {
     var idx = st.respBreathCount || 0;
     var rnd = function () { return (Math.random() - 0.5) * 2.0; };
     var drift = Math.sin(idx * 0.85) * 0.35 + rnd() * 0.65;
     var rDrift = Math.sin(idx * 0.63 + 1.1) * 0.35 + rnd() * 0.65;
     var sub = (mode === "ventilator" && typeof UserVentSubMode === "string") ? UserVentSubMode : "";
+    var airwayType = (typeof SimState !== "undefined" && SimState && SimState.airway && SimState.airway.airwayStr) ? SimState.airway.airwayStr : "none";
 
     if (mode === "spontaneous") {
+        var isMask = (airwayType === "mask" || airwayType === "none");
+        var isLma = (airwayType === "lma");
+        var uRoll = Math.random();
+        var sighRoll = 0;
+        if (isMask) {
+            sighRoll = (uRoll < 0.14) ? 1 : (uRoll < 0.32 ? -1 : 0);
+        } else if (isLma) {
+            sighRoll = (uRoll < 0.09) ? 1 : (uRoll < 0.19 ? -1 : 0);
+        } else {
+            sighRoll = (uRoll < 0.05) ? 1 : 0;
+        }
+
+        var tvMul = 1.0;
+        var durMul = 1.0;
+        var pawMul = 1.0;
+        var expMul = 1.0;
+        var tailBase = 0.66;
+        if (isMask) {
+            if (sighRoll > 0) {
+                tvMul = 1.28 + Math.random() * 0.36;
+                durMul = 1.08 + Math.random() * 0.18;
+                pawMul = 1.38 + Math.random() * 0.45;
+                expMul = 1.05 + Math.random() * 0.35;
+                tailBase = 0.72 + Math.random() * 0.12;
+            } else if (sighRoll < 0) {
+                tvMul = 0.56 + Math.random() * 0.22;
+                durMul = 0.86 + Math.random() * 0.12;
+                pawMul = 0.48 + Math.random() * 0.26;
+                expMul = 0.42 + Math.random() * 0.30;
+                tailBase = 0.46 + Math.random() * 0.16;
+            } else {
+                tvMul = 1.0 + drift * 0.12 + rnd() * 0.06;
+                durMul = 1.0 + rDrift * 0.11 + rnd() * 0.05;
+                pawMul = 1.0 + rnd() * 0.28;
+                expMul = 1.0 + rnd() * 0.34;
+                tailBase = 0.54 + Math.random() * 0.22;
+            }
+        } else if (isLma) {
+            if (sighRoll > 0) {
+                tvMul = 1.18 + Math.random() * 0.22;
+                durMul = 1.05 + Math.random() * 0.10;
+                pawMul = 1.25 + Math.random() * 0.28;
+                expMul = 1.02 + Math.random() * 0.22;
+                tailBase = 0.70 + Math.random() * 0.10;
+            } else if (sighRoll < 0) {
+                tvMul = 0.72 + Math.random() * 0.16;
+                durMul = 0.90 + Math.random() * 0.08;
+                pawMul = 0.68 + Math.random() * 0.18;
+                expMul = 0.62 + Math.random() * 0.24;
+                tailBase = 0.52 + Math.random() * 0.12;
+            } else {
+                tvMul = 1.0 + drift * 0.075;
+                durMul = 1.0 + rDrift * 0.075;
+                pawMul = 1.0 + rnd() * 0.18;
+                expMul = 1.0 + rnd() * 0.22;
+                tailBase = 0.58 + Math.random() * 0.18;
+            }
+        } else {
+            if (sighRoll > 0) {
+                tvMul = 1.14 + Math.random() * 0.16;
+                durMul = 1.04 + Math.random() * 0.08;
+                pawMul = 1.18 + Math.random() * 0.20;
+                expMul = 1.02 + Math.random() * 0.14;
+                tailBase = 0.68 + Math.random() * 0.08;
+            } else {
+                tvMul = 1.0 + drift * 0.05;
+                durMul = 1.0 + rDrift * 0.055;
+                pawMul = 1.0 + rnd() * 0.11;
+                expMul = 1.0 + rnd() * 0.14;
+                tailBase = 0.60 + Math.random() * 0.15;
+            }
+        }
+
         st.breathVar = {
-            tv:        1.0 + drift * 0.045,
-            rr:        1.0 - rDrift * 0.045,
-            dur:       1.0 + rDrift * 0.050,
-            co2Amp:    1.0 + rnd() * 0.030,
-            co2Rise:   rnd() * 0.015,
-            co2Tilt:   rnd() * 1.4,
-            pawAmp:    1.0 + rnd() * 0.10,
-            inspShift: rnd() * 0.020,
+            tv:        Math.max(0.45, Math.min(1.85, tvMul)),
+            rr:        Math.max(0.75, Math.min(1.25, 1.0 / Math.max(0.75, durMul))),
+            dur:       Math.max(0.78, Math.min(1.32, durMul)),
+            co2Amp:    1.0 + rnd() * (isMask ? 0.055 : 0.030) + (sighRoll < 0 ? -0.06 : (sighRoll > 0 ? 0.04 : 0)),
+            co2Rise:   rnd() * (isMask ? 0.024 : 0.015),
+            co2Tilt:   rnd() * (isMask ? 2.1 : 1.4),
+            pawAmp:    Math.max(0.40, Math.min(1.95, pawMul)),
+            pawExpAmp: Math.max(0.35, Math.min(1.65, expMul)),
+            pawSkew:   isMask ? (0.35 + Math.random() * 0.22) : (0.39 + Math.random() * 0.14),
+            expPeak:   isMask ? (0.14 + Math.random() * 0.14) : (0.16 + Math.random() * 0.10),
+            expTail:   Math.max(0.40, Math.min(0.86, tailBase)),
+            flutter:   isMask ? (Math.random() < 0.36 ? (0.08 + Math.random() * 0.18) : (Math.random() * 0.06)) : (isLma ? Math.random() * 0.08 : Math.random() * 0.04),
+            sigh:      sighRoll,
+            baseDrift: rnd() * (isMask ? 0.09 : (isLma ? 0.05 : 0.03)),
+            doubleDip: isMask ? (Math.random() < 0.18 ? (0.18 + Math.random() * 0.22) : 0.0) : 0.0,
+            inspShift: rnd() * (isMask ? 0.045 : 0.024),
             pipAdd:    rnd() * 0.30
         };
     } else if (mode === "bagControl") {
@@ -448,6 +544,9 @@ function EnsureSweepBuffers(st) {
     st.lastPawBaseY = APBaseline - 2;
     st.lastPawPxPerCm = 1.6;
     st.lastPawTopVal = 30;
+    st.lastPawBotVal = 0;
+    st.smoothPeep = null;
+    st.trajStartPeep = 0;
     st.zapStepAccum = 0;
     st.cprStepAccum = 0;
     st.coPtAccum = 0;
@@ -536,30 +635,31 @@ function StrokeSweepBuffer(ctx, bufY, validBuf, maxPos, smooth) {
  * @param {number} baselineY Baseline Y coordinate for filled area closing.
  * @param {string} fillColor Area fill color.
  * @param {string} strokeColor Trace stroke color.
+ * @param {boolean} fillBoth True to fill both positive and negative deflections toward baselineY.
  */
-function DrawFilledSweepBuffer(ctx, bufY, validBuf, maxPos, baselineY, fillColor, strokeColor) {
+function DrawFilledSweepBuffer(ctx, bufY, validBuf, maxPos, baselineY, fillColor, strokeColor, fillBoth) {
     var p = 1;
     while (p <= maxPos) {
-        if (!validBuf[p] || bufY[p] > baselineY + 0.05) {
+        if (!validBuf[p] || (!fillBoth && bufY[p] > baselineY + 0.05)) {
             p++;
             continue;
         }
         var startP = p;
-        while (p <= maxPos && validBuf[p] && bufY[p] <= baselineY + 0.05) p++;
+        while (p <= maxPos && validBuf[p] && (fillBoth || bufY[p] <= baselineY + 0.05)) p++;
         var endP = p - 1;
         if (endP < startP) continue;
 
         ctx.fillStyle = fillColor;
         ctx.beginPath();
         var sx = HemoX0 + startP;
-        var sy = Math.min(baselineY, bufY[startP]);
+        var sy = fillBoth ? bufY[startP] : Math.min(baselineY, bufY[startP]);
         ctx.moveTo(sx, baselineY);
         ctx.lineTo(sx, sy);
         var px = sx;
         var py = sy;
         for (var k = startP + 1; k <= endP; k++) {
             var kx = HemoX0 + k;
-            var ky = Math.min(baselineY, bufY[k]);
+            var ky = fillBoth ? bufY[k] : Math.min(baselineY, bufY[k]);
             ctx.quadraticCurveTo(px, py, 0.5 * (px + kx), 0.5 * (py + ky));
             px = kx;
             py = ky;
@@ -570,27 +670,29 @@ function DrawFilledSweepBuffer(ctx, bufY, validBuf, maxPos, baselineY, fillColor
         ctx.fill();
     }
     ctx.strokeStyle = strokeColor;
-    var bp = 1;
-    ctx.beginPath();
-    while (bp <= maxPos) {
-        if (!validBuf[bp] || bufY[bp] >= baselineY - 0.15) {
-            bp++;
-            continue;
+    if (!fillBoth) {
+        var bp = 1;
+        ctx.beginPath();
+        while (bp <= maxPos) {
+            if (!validBuf[bp] || bufY[bp] >= baselineY - 0.15) {
+                bp++;
+                continue;
+            }
+            var bStart = bp;
+            while (bp <= maxPos && validBuf[bp] && bufY[bp] < baselineY - 0.15) bp++;
+            var bEnd = bp - 1;
+            if (bEnd > bStart) {
+                ctx.moveTo(HemoX0 + bStart, baselineY);
+                ctx.lineTo(HemoX0 + bEnd, baselineY);
+            }
         }
-        var bStart = bp;
-        while (bp <= maxPos && validBuf[bp] && bufY[bp] < baselineY - 0.15) bp++;
-        var bEnd = bp - 1;
-        if (bEnd > bStart) {
-            ctx.moveTo(HemoX0 + bStart, baselineY);
-            ctx.lineTo(HemoX0 + bEnd, baselineY);
-        }
+        ctx.globalAlpha = 0.22;
+        ctx.lineWidth = 2.05;
+        ctx.stroke();
+        ctx.globalAlpha = 0.94;
+        ctx.lineWidth = 1.15;
+        ctx.stroke();
     }
-    ctx.globalAlpha = 0.22;
-    ctx.lineWidth = 2.05;
-    ctx.stroke();
-    ctx.globalAlpha = 0.94;
-    ctx.lineWidth = 1.15;
-    ctx.stroke();
     ctx.globalAlpha = 1.0;
     ctx.lineWidth = 1.25;
     StrokeSweepBuffer(ctx, bufY, validBuf, maxPos, true);
@@ -629,13 +731,13 @@ function RenderRespSweepCanvas(st, pawBaseY) {
         SimState.canvas.hemoContext.clearRect(0, 268, 320, 84);
         SimState.canvas.hemoContext.lineCap = "round";
         SimState.canvas.hemoContext.lineJoin = "round";
-        DrawFilledSweepBuffer(SimState.canvas.hemoContext, st.bufCo2, st.bufRespValid, SweepWidth, CO2Baseline, "rgba(255, 230, 0, 0.78)", "#FFE600");
+        DrawFilledSweepBuffer(SimState.canvas.hemoContext, st.bufCo2, st.bufRespValid, SweepWidth, CO2Baseline, "rgba(255, 230, 0, 0.78)", "#FFE600", false);
     }
     if (SimState.canvas.respContext) {
         SimState.canvas.respContext.clearRect(0, 0, 320, 74);
         SimState.canvas.respContext.lineCap = "round";
         SimState.canvas.respContext.lineJoin = "round";
-        DrawFilledSweepBuffer(SimState.canvas.respContext, st.bufPaw, st.bufRespValid, SweepWidth, pawBaseY, "rgba(124, 232, 255, 0.72)", "#7CE8FF");
+        DrawFilledSweepBuffer(SimState.canvas.respContext, st.bufPaw, st.bufRespValid, SweepWidth, pawBaseY, "rgba(124, 232, 255, 0.70)", "#7CE8FF", true);
     }
 }
 
@@ -743,7 +845,7 @@ function StartWaveformLoop() {
             var stDraw = EnsureSynthState();
             var renderedGl = false;
             if (typeof MonitorGl !== "undefined" && MonitorGl && typeof MonitorGl.Render === "function") {
-                renderedGl = MonitorGl.Render(stDraw, stDraw.lastPawBaseY, stDraw.lastPawPxPerCm, stDraw.lastPawTopVal);
+                renderedGl = MonitorGl.Render(stDraw, stDraw.lastPawBaseY, stDraw.lastPawPxPerCm, stDraw.lastPawTopVal, stDraw.lastPawBotVal || 0);
             }
             if (!renderedGl) {
                 if (hemoSteps > 0) RenderHemoSweepCanvas(stDraw);
@@ -1479,17 +1581,53 @@ function SynthCo2Sample(phase, waveStr, spontEffort, mode, breathIdx, breathVar)
     return val * bv.co2Amp;
 }
 
+/**
+ * Evaluates a C1-smooth spontaneous airway pressure offset in cmH2O relative to PEEP/CPAP.
+ * Includes asymmetric inspiration, early-peak exponential expiration, and flat end-expiratory rest.
+ * @param {number} phase Normalized breath phase [0..1].
+ * @param {number} tiEnd End-of-inspiration phase.
+ * @param {number} inspDepth Peak negative inspiratory deflection magnitude (cmH2O).
+ * @param {number} expHeight Peak positive expiratory deflection magnitude (cmH2O).
+ * @param {object} bv Per-breath variability parameters.
+ * @return {number} Airway pressure deflection relative to PEEP/CPAP in cmH2O.
+ */
+function EvalSpontPawCurve(phase, tiEnd, inspDepth, expHeight, bv) {
+    var skew = Math.max(0.28, Math.min(0.68, (bv && typeof bv.pawSkew === "number") ? bv.pawSkew : 0.45));
+    var expTail = Math.max(0.40, Math.min(0.86, (bv && typeof bv.expTail === "number") ? bv.expTail : 0.68));
+    var expPeak = Math.max(0.14, Math.min(0.36, ((bv && typeof bv.expPeak === "number") ? bv.expPeak : 0.20) / expTail));
+    var drift = (bv && typeof bv.baseDrift === "number") ? bv.baseDrift : 0;
+
+    if (phase < tiEnd) {
+        var u = Math.max(0, Math.min(1, phase / Math.max(0.05, tiEnd)));
+        var warpExp = Math.log(0.5) / Math.log(skew);
+        var uw = Math.pow(u, warpExp);
+        var onset = (u < 0.16) ? (0.5 - 0.5 * Math.cos(Math.PI * (u / 0.16))) : 1.0;
+        var baseDip = Math.sin(Math.PI * uw) * onset;
+        var dipMod = 1.0;
+        if (bv && bv.doubleDip > 0.01) {
+            dipMod -= bv.doubleDip * Math.exp(-Math.pow((u - 0.68) / 0.16, 2));
+        }
+        return drift - inspDepth * baseDip * Math.max(0.35, dipMod);
+    }
+    if (phase < 0.96) {
+        var ue = (phase - tiEnd) / Math.max(0.05, 0.96 - tiEnd);
+        if (ue >= expTail) return drift;
+        var w = ue / expTail;
+        var ratio = w / expPeak;
+        var pulse = Math.pow(Math.max(0, ratio), 1.1) * Math.exp(1.1 * (1.0 - ratio));
+        var endFade = (w > 0.60) ? (0.5 + 0.5 * Math.cos(Math.PI * ((w - 0.60) / 0.40))) : 1.0;
+        return drift + expHeight * pulse * endFade;
+    }
+    return drift;
+}
+
 function SynthPawSample(phase, mode, pip, peep, spontEffort, breathIdx, breathVar) {
     var bv = breathVar || CreateDefaultBreathVar();
     var tiEnd = Math.max(0.18, Math.min(0.55, GetRespInspEndPhase(mode) + bv.inspShift));
     if (mode === "spontaneous") {
         var amp = (0.35 + 0.65 * Math.min(1.0, spontEffort || 0)) * bv.pawAmp;
-        if (phase < tiEnd) return peep - (2.6 * amp) * Math.sin(Math.PI * phase / tiEnd);
-        if (phase < 0.96) {
-            var expU = (phase - tiEnd) / (0.96 - tiEnd);
-            return peep + (1.6 * amp) * Math.sin(Math.PI * Math.pow(expU, 0.75));
-        }
-        return peep;
+        var expAmp = amp * ((typeof bv.pawExpAmp === "number") ? bv.pawExpAmp : 1.0);
+        return peep + EvalSpontPawCurve(phase, tiEnd, 1.75 * amp, 0.85 * expAmp, bv);
     }
 
     var delta = Math.max(2, (pip + bv.pipAdd) - peep);
@@ -1626,9 +1764,10 @@ function StepRespSynth(steps, dtPerStep) {
     var lp = (respSt && respSt.loops) ? respSt.loops : null;
 
     EnsureSweepBuffers(st);
-    var lastPawBaseY = APBaseline - 2;
+    var lastPawBaseY = st.lastPawBaseY || (APBaseline - 2);
     var lastPawPxPerCm = st.lastPawPxPerCm || 1.6;
     var lastPawTopVal = st.lastPawTopVal || 30;
+    var lastPawBotVal = (typeof st.lastPawBotVal === "number") ? st.lastPawBotVal : 0;
     for (var i = 0; i < steps; i++) {
         if (hasCircuit && isBreathing) {
             st.respPhase += dtPerStep * freq;
@@ -1663,13 +1802,68 @@ function StepRespSynth(steps, dtPerStep) {
         SimState.monitor.co2Y1 = SimState.monitor.co2Y2;
         SimState.monitor.apY1 = SimState.monitor.apY2;
 
+        var targetPeep = hasCircuit ? (Number.isFinite(livePeep) ? livePeep : 0) : 0;
+        if (!hasCircuit) {
+            st.smoothPeep = 0;
+        } else if (typeof st.smoothPeep !== "number" || !Number.isFinite(st.smoothPeep)) {
+            st.smoothPeep = targetPeep;
+        } else {
+            var peepTau = (targetPeep > st.smoothPeep) ? 0.42 : 0.30;
+            var peepAlpha = dtPerStep / (peepTau + dtPerStep);
+            st.smoothPeep += peepAlpha * (targetPeep - st.smoothPeep);
+            if (Math.abs(targetPeep - st.smoothPeep) < 0.01) st.smoothPeep = targetPeep;
+        }
+        var effPeep = st.smoothPeep;
+        var scalePeepRef = Math.max(targetPeep, effPeep);
+
         var effPip = st.manualBreathActive ? Math.max(18, livePip || 18) : livePip;
-        var isSpontLow = (SimState.vent.breathModeStr === "spontaneous" && Math.max(effPip, livePeep) < 10);
-        var pxPerCm = isSpontLow
-            ? 2.8
-            : Math.min(1.6, 48 / Math.max(20, effPip));
-        var pawTopVal = isSpontLow ? 10 : Math.min(60, Math.max(20, Math.ceil(Math.max(20, effPip) / 10) * 10));
-        var pawBaseY = APBaseline - 2;
+        var isSpontMode = (SimState.vent.breathModeStr === "spontaneous");
+        var isSpontZero = (isSpontMode && scalePeepRef < 1.5 && effPip < 6);
+        var isSpontLow = (isSpontMode && !isSpontZero && Math.max(effPip, scalePeepRef) < 10);
+        var pxPerCm;
+        var pawTopVal;
+        var pawBotVal;
+        var pawBaseY;
+        if (isSpontZero) {
+            pxPerCm = 5.4;
+            pawTopVal = 5;
+            pawBotVal = -5;
+            pawBaseY = 39;
+        } else if (isSpontLow) {
+            pxPerCm = 3.4;
+            pawTopVal = 10;
+            pawBotVal = -5;
+            pawBaseY = 46;
+        } else {
+            pxPerCm = Math.min(1.6, 48 / Math.max(20, effPip));
+            pawTopVal = Math.min(60, Math.max(20, Math.ceil(Math.max(20, effPip) / 10) * 10));
+            pawBotVal = 0;
+            pawBaseY = APBaseline - 2;
+        }
+        if (lastPawPxPerCm > 0 && (Math.abs(lastPawBaseY - pawBaseY) > 0.5 || Math.abs(lastPawPxPerCm - pxPerCm) > 0.05)) {
+            var rArr = st.respBufPaw;
+            for (var ri = 0; ri < respLen; ri++) {
+                if (st.respBufValid[ri]) {
+                    var cmVal = (lastPawBaseY - rArr[ri]) / lastPawPxPerCm;
+                    rArr[ri] = Math.max(APLimit1, Math.min(APLimit2, pawBaseY - cmVal * pxPerCm));
+                }
+            }
+            var bArr = st.bufPaw;
+            for (var bi = 1; bi <= SweepWidth; bi++) {
+                if (st.bufRespValid[bi]) {
+                    var cmValB = (lastPawBaseY - bArr[bi]) / lastPawPxPerCm;
+                    bArr[bi] = Math.max(APLimit1, Math.min(APLimit2, pawBaseY - cmValB * pxPerCm));
+                }
+            }
+            var prevAp1Cm = (lastPawBaseY - SimState.monitor.apY1) / lastPawPxPerCm;
+            var prevAp2Cm = (lastPawBaseY - SimState.monitor.apY2) / lastPawPxPerCm;
+            SimState.monitor.apY1 = Math.max(APLimit1, Math.min(APLimit2, pawBaseY - prevAp1Cm * pxPerCm));
+            SimState.monitor.apY2 = Math.max(APLimit1, Math.min(APLimit2, pawBaseY - prevAp2Cm * pxPerCm));
+            lastPawBaseY = pawBaseY;
+            lastPawPxPerCm = pxPerCm;
+            lastPawTopVal = pawTopVal;
+            lastPawBotVal = pawBotVal;
+        }
         var inspEnd = Math.max(0.18, Math.min(0.55, GetRespInspEndPhase(SimState.vent.breathModeStr) + bv.inspShift));
         var trajPt = null;
 
@@ -1699,7 +1893,7 @@ function StepRespSynth(steps, dtPerStep) {
             st.bellowsLevel = 1.0;
             st.bagInflation = (SimState.vent.breathModeStr === "bagControl") ? 0.65 : 0.45;
             SimState.monitor.co2Y2 = CO2Baseline;
-            SimState.monitor.apY2 = pawBaseY - pxPerCm * livePeep;
+            SimState.monitor.apY2 = pawBaseY - pxPerCm * effPeep;
         } else {
             var localT = st.respPhase * cycleSec;
             var inActiveWave = (localT < activeSec);
@@ -1723,10 +1917,10 @@ function StepRespSynth(steps, dtPerStep) {
                         sub: subM,
                         tvMl: breathTvMl,
                         pipVal: effPip || (lp && lp.pip) || 14,
-                        peepVal: livePeep || (lp && lp.peep) || 0,
+                        peepVal: effPeep,
                         spontEffort: spontEffort,
                         breathCount: st.respBreathCount,
-                        bv: { pawAmp: bv.pawAmp, tv: bv.tv, pipAdd: bv.pipAdd || 0 },
+                        bv: bv,
                         res: lp ? Math.max(0.85, lp.resistanceFactor || 1.0) : 1.0,
                         comp: lp ? Math.max(0.22, lp.complianceScale || 1.0) : 1.0,
                         leak: lp ? Math.max(0, Math.min(0.70, lp.leakFraction || 0)) : 0,
@@ -1741,6 +1935,7 @@ function StepRespSynth(steps, dtPerStep) {
                             fixedObstructionFactor: lp.fixedObstructionFactor || 0
                         } : {}
                     });
+                    st.trajStartPeep = effPeep;
                 }
                 if (!st.waveTriggeredSpiro && wavePhase >= 0.35) {
                     st.waveTriggeredSpiro = true;
@@ -1776,9 +1971,10 @@ function StepRespSynth(steps, dtPerStep) {
                 : CO2Baseline;
 
             trajPt = (inActiveWave && st.activeBreathTraj) ? SampleBreathTrajAtPhase(st.activeBreathTraj, wavePhase) : null;
+            var trajPeepShift = (typeof st.trajStartPeep === "number") ? (effPeep - st.trajStartPeep) : 0;
             var pawTarget = inActiveWave
-                ? (trajPt ? trajPt.paw : SynthPawSample(wavePhase, SimState.vent.breathModeStr, effPip, livePeep, spontEffort, st.respBreathCount, bv))
-                : livePeep;
+                ? (trajPt ? (trajPt.paw + trajPeepShift) : SynthPawSample(wavePhase, SimState.vent.breathModeStr, effPip, effPeep, spontEffort, st.respBreathCount, bv))
+                : effPeep;
             SimState.monitor.apY2 = pawBaseY - pxPerCm * pawTarget;
 
             var isInsp = inActiveWave && (wavePhase < inspEnd);
@@ -1805,6 +2001,7 @@ function StepRespSynth(steps, dtPerStep) {
         lastPawBaseY = pawBaseY;
         lastPawPxPerCm = pxPerCm;
         lastPawTopVal = pawTopVal;
+        lastPawBotVal = pawBotVal;
 
         st.respBufX[rIdx] = rXSub;
         st.respBufCo2[rIdx] = SimState.monitor.co2Y2;
@@ -1830,6 +2027,7 @@ function StepRespSynth(steps, dtPerStep) {
     st.lastPawBaseY = lastPawBaseY;
     st.lastPawPxPerCm = lastPawPxPerCm;
     st.lastPawTopVal = lastPawTopVal;
+    st.lastPawBotVal = lastPawBotVal;
 }
 
 
@@ -1931,6 +2129,13 @@ function BuildBreathLoopTrajectory(bs) {
         return trigDip + midDip;
     };
 
+    var bvTraj = bs.bv || null;
+    var leakInspAtten = Math.max(0.55, 1.0 - leak * 0.42);
+    var leakExpAtten = Math.max(0.35, 1.0 - leak * 0.65);
+    var spontInspDepth = (1.65 + Math.max(0, res - 1.0) * 1.15) * amp * leakInspAtten;
+    var spontExpHeight = (0.82 + Math.max(0, res - 1.0) * 0.55) * amp * ((bvTraj && typeof bvTraj.pawExpAmp === "number") ? bvTraj.pawExpAmp : 1.0) * leakExpAtten;
+    var spontFlutter = (bvTraj && typeof bvTraj.flutter === "number") ? bvTraj.flutter : 0;
+
     if (isSpont) {
         var vSp = 0;
         var rawSp = [];
@@ -1948,7 +2153,8 @@ function BuildBreathLoopTrajectory(bs) {
             var phSp = rSp.u * inspEnd;
             var cardioSp = Math.sin(2.0 * Math.PI * (beatPhase0 + rSp.t * hrHz));
             var texSp = 0.007 * Math.sin(rSp.u * 19.0 + bSeed) * Math.sin(Math.PI * rSp.u);
-            var pawSp = livePeep - (2.45 + Math.max(0, res - 1.0) * 1.35) * amp * Math.sin(Math.PI * Math.pow(rSp.u, 0.92)) + 0.08 * cardioSp * Math.sin(Math.PI * rSp.u);
+            var fltWave = (spontFlutter > 0.005) ? (spontFlutter * Math.sin(rSp.u * 25.0 + bSeed) * Math.pow(Math.sin(Math.PI * rSp.u), 1.4)) : 0;
+            var pawSp = livePeep + EvalSpontPawCurve(phSp, inspEnd, spontInspDepth, spontExpHeight, bvTraj) + fltWave + 0.055 * cardioSp * Math.sin(Math.PI * rSp.u);
             var flowSp = (rSp.fl * scSp * 60.0) * (1.0 + texSp) + 0.14 * cardioSp * Math.sin(Math.PI * rSp.u);
             pts.push({ phase: phSp, paw: pawSp, flow: flowSp, vol: rSp.v * scSp * 1000.0 });
         }
@@ -2086,7 +2292,7 @@ function BuildBreathLoopTrajectory(bs) {
 
         var pawExp;
         if (isSpont) {
-            pawExp = livePeep + (1.25 + Math.max(0, res - 1.0) * 0.75) * amp * Math.sin(Math.PI * Math.pow(ue, 0.58)) * Math.pow(Math.max(0, 1.0 - ue), 0.45) + 0.07 * cardioExp * expEnv;
+            pawExp = livePeep + EvalSpontPawCurve(phExp, inspEnd, spontInspDepth, spontExpHeight, bvTraj) + (0.045 * expEnv + 0.028 * (1.0 - expEnv)) * cardioExp;
         } else if (isPc) {
             var vNormExp = Math.max(0, vExp / Math.max(0.005, vStartExp));
             pawExp = Math.max(livePeep - 2.0, livePeep + pawEndInsp * (0.35 * Math.pow(vNormExp, 1.45) + 0.65 * Math.exp(-te / Math.max(0.08, 0.16 * tExpSec))) - notchPaw + 0.07 * cardioExp * expEnv);

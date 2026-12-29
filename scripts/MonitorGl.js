@@ -115,6 +115,7 @@ var MonitorGl = (function () {
         lastPawBaseY: 67,
         lastPawPxPerCm: 1.5,
         lastPawTopVal: 20,
+        lastPawBotVal: 0,
         gapAx0: 0,
         gapAx1: 0,
         gapBx0: 0,
@@ -273,7 +274,7 @@ var MonitorGl = (function () {
                     SetFallbackCssDividers(true);
                     SyncSize(true);
                     if (state.lastSt) {
-                        RenderFrame(state.lastSt, state.lastPawBaseY, state.lastPawPxPerCm, state.lastPawTopVal);
+                        RenderFrame(state.lastSt, state.lastPawBaseY, state.lastPawPxPerCm, state.lastPawTopVal, state.lastPawBotVal);
                     } else {
                         DrawDividersOnly();
                     }
@@ -453,7 +454,7 @@ var MonitorGl = (function () {
             state.gl.viewport(0, 0, physW, physH);
             if (!skipRedraw && state.ready && !state.contextLost) {
                 if (state.lastSt) {
-                    RenderFrame(state.lastSt, state.lastPawBaseY, state.lastPawPxPerCm, state.lastPawTopVal);
+                    RenderFrame(state.lastSt, state.lastPawBaseY, state.lastPawPxPerCm, state.lastPawTopVal, state.lastPawBotVal);
                 } else {
                     DrawDividersOnly();
                 }
@@ -469,15 +470,17 @@ var MonitorGl = (function () {
      * @param {number} pawTopVal Top Paw scale division value in cmH2O.
      * @return {object} Array descriptor of faint hairline rows and margin labels.
      */
-    function ComputeScaleSpec(p1Mode, pawBaseY, pawPxPerCm, pawTopVal) {
+    function ComputeScaleSpec(p1Mode, pawBaseY, pawPxPerCm, pawTopVal, pawBotVal) {
         var ecgBaseII = (typeof EcgIIBaseline === "number") ? EcgIIBaseline : 34;
         var ecgBaseV5 = (typeof EcgV5Baseline === "number") ? EcgV5Baseline : 81;
         var p1Base = (typeof P1Baseline === "number") ? P1Baseline : 166;
         var co2Base = (typeof CO2Baseline === "number") ? CO2Baseline : 338;
         var pawBase = HEMO_H + pawBaseY;
+        var botVal = (typeof pawBotVal === "number") ? pawBotVal : 0;
 
         var co2TopY = co2Base - (50 * (32.5 / 48.0));
         var pawTopY = pawBase - pawPxPerCm * pawTopVal;
+        var pawBotY = pawBase - pawPxPerCm * botVal;
 
         var p1TopLabel = "";
         var p1MidLabel = "";
@@ -508,7 +511,9 @@ var MonitorGl = (function () {
             co2TopY: co2TopY,
             pawBase: pawBase,
             pawTopY: pawTopY,
-            pawTopVal: pawTopVal
+            pawTopVal: pawTopVal,
+            pawBotY: pawBotY,
+            pawBotVal: botVal
         };
     }
 
@@ -593,7 +598,7 @@ var MonitorGl = (function () {
      */
     function UpdateGridGeometry(spec) {
         var ps = state.pxScaleY || state.pxScale;
-        var key = spec.p1Mode + "|" + Math.round(spec.pawBase * 10) + "|" + Math.round(spec.pawTopY * 10) + "|" + state.physH;
+        var key = spec.p1Mode + "|" + Math.round(spec.pawBase * 10) + "|" + Math.round(spec.pawTopY * 10) + "|" + Math.round(spec.pawBotY * 10) + "|" + state.physH;
         if (key === state.lastGridKey) return;
         state.lastGridKey = key;
 
@@ -617,6 +622,9 @@ var MonitorGl = (function () {
         if (spec.pawTopY >= HEMO_H + 3) {
             idx = PushHairlineQuad(out, idx, leftX, rightX, spec.pawTopY, ps);
         }
+        if (spec.pawBotVal < 0 && spec.pawBotY <= LOGICAL_H - 3) {
+            idx = PushHairlineQuad(out, idx, leftX, rightX, spec.pawBotY, ps);
+        }
 
         state.gridVertCount = idx / 2;
         var gl = state.gl;
@@ -631,7 +639,7 @@ var MonitorGl = (function () {
     function UpdateScaleLabels(spec) {
         var ctx = state.scaleCtx;
         if (!ctx) return;
-        var key = spec.p1Mode + "|" + spec.pawTopVal + "|" + Math.round(spec.pawBase * 10) + "|" + Math.round(spec.pawTopY * 10) + "|" + state.scalePhysW + "|" + state.physH;
+        var key = spec.p1Mode + "|" + spec.pawTopVal + "|" + spec.pawBotVal + "|" + Math.round(spec.pawBase * 10) + "|" + Math.round(spec.pawTopY * 10) + "|" + Math.round(spec.pawBotY * 10) + "|" + state.scalePhysW + "|" + state.physH;
         if (key === state.lastScaleKey) return;
         state.lastScaleKey = key;
 
@@ -668,6 +676,9 @@ var MonitorGl = (function () {
             drawScaleLabel(String(spec.pawTopVal), Math.max(HEMO_H + 7, spec.pawTopY));
         }
         drawScaleLabel("0", spec.pawBase);
+        if (spec.pawBotVal < 0 && spec.pawBotY <= LOGICAL_H - 3) {
+            drawScaleLabel(String(spec.pawBotVal), Math.min(LOGICAL_H - 6, spec.pawBotY));
+        }
     }
 
     /**
@@ -773,10 +784,10 @@ var MonitorGl = (function () {
     }
 
     /**
-     * Renders filled CO2/Paw spans and matching square-cut SDF baseline and top stroke.
-     * Breaks across negative spontaneous Paw dips and aligns ends with valid X samples.
+     * Renders filled CO2/Paw spans and matching square-cut SDF stroke.
+     * Supports bowtie-free bidirectional fill across zero baseline when fillBoth is true.
      */
-    function DrawFilledSdfTrace(bufX, bufY, validBuf, count, yOffset, baselineY, fillRgba, strokeRgba, halfWidthPx) {
+    function DrawFilledSdfTrace(bufX, bufY, validBuf, count, yOffset, baselineY, fillRgba, strokeRgba, halfWidthPx, fillBoth) {
         var fOut = state.fillData;
         var fIdx = 0;
         var baseAbs = baselineY + yOffset;
@@ -789,17 +800,42 @@ var MonitorGl = (function () {
             if (x1 < x0 || (x1 - x0) > 6.0) continue;
             var raw0 = bufY[i];
             var raw1 = bufY[i + 1];
-            if (raw0 > baselineY + 0.05 && raw1 > baselineY + 0.05) continue;
-            var y0 = (raw0 < baselineY ? raw0 : baselineY) + yOffset;
-            var y1 = (raw1 < baselineY ? raw1 : baselineY) + yOffset;
-
-            fOut[fIdx] = x0; fOut[fIdx + 1] = y0;
-            fOut[fIdx + 2] = x1; fOut[fIdx + 3] = y1;
-            fOut[fIdx + 4] = x0; fOut[fIdx + 5] = baseAbs;
-            fOut[fIdx + 6] = x1; fOut[fIdx + 7] = y1;
-            fOut[fIdx + 8] = x1; fOut[fIdx + 9] = baseAbs;
-            fOut[fIdx + 10] = x0; fOut[fIdx + 11] = baseAbs;
-            fIdx += 12;
+            if (!fillBoth) {
+                if (raw0 > baselineY + 0.05 && raw1 > baselineY + 0.05) continue;
+                var y0 = (raw0 < baselineY ? raw0 : baselineY) + yOffset;
+                var y1 = (raw1 < baselineY ? raw1 : baselineY) + yOffset;
+                fOut[fIdx] = x0; fOut[fIdx + 1] = y0;
+                fOut[fIdx + 2] = x1; fOut[fIdx + 3] = y1;
+                fOut[fIdx + 4] = x0; fOut[fIdx + 5] = baseAbs;
+                fOut[fIdx + 6] = x1; fOut[fIdx + 7] = y1;
+                fOut[fIdx + 8] = x1; fOut[fIdx + 9] = baseAbs;
+                fOut[fIdx + 10] = x0; fOut[fIdx + 11] = baseAbs;
+                fIdx += 12;
+            } else {
+                var d0 = raw0 - baselineY;
+                var d1 = raw1 - baselineY;
+                if (Math.abs(d0) < 0.05 && Math.abs(d1) < 0.05) continue;
+                var ya = raw0 + yOffset;
+                var yb = raw1 + yOffset;
+                if (d0 * d1 < 0 && Math.abs(raw1 - raw0) > 0.0001) {
+                    var tx = x0 + (x1 - x0) * ((baselineY - raw0) / (raw1 - raw0));
+                    fOut[fIdx] = x0; fOut[fIdx + 1] = ya;
+                    fOut[fIdx + 2] = tx; fOut[fIdx + 3] = baseAbs;
+                    fOut[fIdx + 4] = x0; fOut[fIdx + 5] = baseAbs;
+                    fOut[fIdx + 6] = tx; fOut[fIdx + 7] = baseAbs;
+                    fOut[fIdx + 8] = x1; fOut[fIdx + 9] = yb;
+                    fOut[fIdx + 10] = x1; fOut[fIdx + 11] = baseAbs;
+                    fIdx += 12;
+                } else {
+                    fOut[fIdx] = x0; fOut[fIdx + 1] = ya;
+                    fOut[fIdx + 2] = x1; fOut[fIdx + 3] = yb;
+                    fOut[fIdx + 4] = x0; fOut[fIdx + 5] = baseAbs;
+                    fOut[fIdx + 6] = x1; fOut[fIdx + 7] = yb;
+                    fOut[fIdx + 8] = x1; fOut[fIdx + 9] = baseAbs;
+                    fOut[fIdx + 10] = x0; fOut[fIdx + 11] = baseAbs;
+                    fIdx += 12;
+                }
+            }
             if (fIdx > maxF) break;
         }
 
@@ -827,34 +863,36 @@ var MonitorGl = (function () {
         gl.vertexAttribPointer(state.aLineP0, 2, gl.FLOAT, false, 24, 8);
         gl.vertexAttribPointer(state.aLineP1, 2, gl.FLOAT, false, 24, 16);
 
-        var lOut = state.lineData;
-        var lIdx = 0;
-        var pad = (halfWidthPx + 1.2) / state.pxScale;
-        var maxL = (MAX_LINE_VERTS - 6) * 6;
-        var bp = 0;
-        while (bp < count - 1) {
-            if (!validBuf[bp] || bufY[bp] >= baselineY - 0.15) {
-                bp++;
-                continue;
+        if (!fillBoth) {
+            var lOut = state.lineData;
+            var lIdx = 0;
+            var pad = (halfWidthPx + 1.2) / state.pxScale;
+            var maxL = (MAX_LINE_VERTS - 6) * 6;
+            var bp = 0;
+            while (bp < count - 1) {
+                if (!validBuf[bp] || bufY[bp] >= baselineY - 0.15) {
+                    bp++;
+                    continue;
+                }
+                var bs = bp;
+                var be = bp;
+                while (bp < count && validBuf[bp] && bufY[bp] < baselineY - 0.15) {
+                    if (bp > bs && bufX[bp] < bufX[be]) break;
+                    be = bp;
+                    bp++;
+                }
+                if (be > bs && bufX[be] > bufX[bs]) {
+                    lIdx = PushLineSeg(lOut, lIdx, bufX[bs], baseAbs, bufX[be], baseAbs, pad);
+                    if (lIdx > maxL) break;
+                }
+                if (bp === be) bp++;
             }
-            var bs = bp;
-            var be = bp;
-            while (bp < count && validBuf[bp] && bufY[bp] < baselineY - 0.15) {
-                if (bp > bs && bufX[bp] < bufX[be]) break;
-                be = bp;
-                bp++;
+            if (lIdx > 0) {
+                gl.bufferSubData(gl.ARRAY_BUFFER, 0, lOut.subarray(0, lIdx));
+                gl.uniform4f(state.uLineColor, strokeRgba[0], strokeRgba[1], strokeRgba[2], strokeRgba[3]);
+                gl.uniform1f(state.uLineHalfW, halfWidthPx);
+                gl.drawArrays(gl.TRIANGLES, 0, lIdx / 6);
             }
-            if (be > bs && bufX[be] > bufX[bs]) {
-                lIdx = PushLineSeg(lOut, lIdx, bufX[bs], baseAbs, bufX[be], baseAbs, pad);
-                if (lIdx > maxL) break;
-            }
-            if (bp === be) bp++;
-        }
-        if (lIdx > 0) {
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, lOut.subarray(0, lIdx));
-            gl.uniform4f(state.uLineColor, strokeRgba[0], strokeRgba[1], strokeRgba[2], strokeRgba[3]);
-            gl.uniform1f(state.uLineHalfW, halfWidthPx);
-            gl.drawArrays(gl.TRIANGLES, 0, lIdx / 6);
         }
 
         DrawSdfTrace(bufX, bufY, validBuf, count, yOffset, strokeRgba, halfWidthPx);
@@ -869,17 +907,19 @@ var MonitorGl = (function () {
      * @param {object} st Active synth state with sub-pixel ring buffers.
      * @return {boolean} True if rendered via WebGL, false to trigger Canvas2D fallback.
      */
-    function RenderFrame(st, pawBaseY, pawPxPerCm, pawTopVal) {
+    function RenderFrame(st, pawBaseY, pawPxPerCm, pawTopVal, pawBotVal) {
         const gl = state.gl;
         if (!gl || !st || !st.hrBufX || !st.respBufX) return false;
+        const botVal = (typeof pawBotVal === "number") ? pawBotVal : 0;
 
         state.lastSt = st;
         state.lastPawBaseY = pawBaseY;
         state.lastPawPxPerCm = pawPxPerCm;
         state.lastPawTopVal = pawTopVal;
+        state.lastPawBotVal = botVal;
 
         const p1Mode = (typeof SimState.monitor.displayStr === "string") ? SimState.monitor.displayStr : "nbp";
-        const spec = ComputeScaleSpec(p1Mode, pawBaseY, pawPxPerCm, pawTopVal);
+        const spec = ComputeScaleSpec(p1Mode, pawBaseY, pawPxPerCm, pawTopVal, botVal);
         UpdateLaneDividers();
         UpdateGridGeometry(spec);
         UpdateScaleLabels(spec);
@@ -962,8 +1002,8 @@ var MonitorGl = (function () {
         gl.uniform2f(state.uLineGapA, state.gapAx0, state.gapAx1);
         gl.uniform2f(state.uLineGapB, state.gapBx0, state.gapBx1);
 
-        DrawFilledSdfTrace(st.respBufX, st.respBufCo2, st.respBufValid, st.respRingLen, 0, spec.co2Base, state.colors.co2Fill, state.colors.co2Stroke, halfW);
-        DrawFilledSdfTrace(st.respBufX, st.respBufPaw, st.respBufValid, st.respRingLen, HEMO_H, pawBaseY, state.colors.pawFill, state.colors.pawStroke, halfW);
+        DrawFilledSdfTrace(st.respBufX, st.respBufCo2, st.respBufValid, st.respRingLen, 0, spec.co2Base, state.colors.co2Fill, state.colors.co2Stroke, halfW, false);
+        DrawFilledSdfTrace(st.respBufX, st.respBufPaw, st.respBufValid, st.respRingLen, HEMO_H, pawBaseY, state.colors.pawFill, state.colors.pawStroke, halfW, true);
 
         gl.disable(gl.SCISSOR_TEST);
         return true;
@@ -975,14 +1015,15 @@ var MonitorGl = (function () {
      * @param {number} pawBaseY Logical Paw zero baseline Y inside the Resp lane.
      * @param {number} pawPxPerCm Current Paw vertical scale in logical px per cmH2O.
      * @param {number} pawTopVal Top Paw scale division label in cmH2O.
+     * @param {number} pawBotVal Bottom Paw scale division label in cmH2O.
      * @return {boolean} True if rendered via WebGL, false to trigger Canvas2D fallback.
      */
-    function Render(st, pawBaseY, pawPxPerCm, pawTopVal) {
+    function Render(st, pawBaseY, pawPxPerCm, pawTopVal, pawBotVal) {
         if (!state.ready || state.contextLost) {
             if (!Init()) return false;
         }
         SyncSize(true);
-        return RenderFrame(st, pawBaseY, pawPxPerCm, pawTopVal);
+        return RenderFrame(st, pawBaseY, pawPxPerCm, pawTopVal, pawBotVal);
     }
 
     /**

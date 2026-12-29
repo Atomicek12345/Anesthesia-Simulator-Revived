@@ -28,7 +28,7 @@
                 <div class="bg-blue-600 text-white p-2 rounded-lg font-bold text-lg tracking-wider shadow">🫀 AnesCalc</div>
                 <div>
                     <h1 class="font-bold text-base sm:text-lg text-slate-100">Anesthesia Sim Quick Lookup</h1>
-                    <p class="text-xs text-slate-400">PhysiologyEngine PK/PD, dosage &amp; airway reference (PK 3.5× | Gas 2.5×)</p>
+                    <p class="text-xs text-slate-400">PhysiologyEngine PK/PD, dosage and airway reference (PK 1.75x | Gas 2.5x)</p>
                 </div>
             </div>
 
@@ -109,9 +109,46 @@
                         <p id="modalComplication" class="text-slate-300 text-xs whitespace-pre-line bg-amber-950/10 p-3 rounded-xl border border-amber-900/20 h-full"></p>
                     </div>
                 </div>
+                <div class="pt-2 border-t border-slate-800/80">
+                    <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Custom Groups</h3>
+                    <div id="modalGroupsWrap" class="flex flex-wrap gap-2 text-xs"></div>
+                </div>
             </div>
             <div class="px-6 py-3 bg-slate-950 border-t border-slate-800 flex justify-end">
                 <button id="closeModalBtn" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium rounded-xl transition">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="groupModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
+        <div id="groupModalContent" class="bg-slate-900 border border-slate-800 w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden transform scale-95 transition-transform duration-200">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/50">
+                <h2 id="groupModalTitle" class="text-lg font-bold text-slate-100">New Custom Group</h2>
+                <button id="closeGroupModal" type="button" class="text-slate-400 hover:text-white p-2 rounded-lg bg-slate-800/50 hover:bg-slate-800 transition">✕</button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label for="groupNameInput" class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Group Name</label>
+                    <input type="text" id="groupNameInput" maxlength="40" placeholder="e.g. RSI Kit, Code Blue, OB Spinal"
+                        class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500">
+                    <p id="groupModalError" class="hidden text-xs text-rose-400 mt-1"></p>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="groupDrugSearch" class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Medications</label>
+                        <span id="groupSelectedCount" class="text-xs font-mono text-blue-400">0 selected</span>
+                    </div>
+                    <input type="text" id="groupDrugSearch" placeholder="Filter medications..."
+                        class="w-full px-3 py-2 mb-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500">
+                    <div id="groupDrugChecklist" class="max-h-64 overflow-y-auto bg-slate-950/60 border border-slate-800 rounded-lg divide-y divide-slate-800/70"></div>
+                </div>
+            </div>
+            <div class="px-6 py-3 bg-slate-950 border-t border-slate-800 flex items-center justify-between gap-2">
+                <button id="deleteGroupBtn" type="button" class="hidden px-3 py-2 bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 border border-rose-800/60 text-xs font-semibold rounded-xl transition">Delete Group</button>
+                <div class="flex items-center gap-2 ml-auto">
+                    <button id="cancelGroupBtn" type="button" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium rounded-xl transition">Cancel</button>
+                    <button id="saveGroupBtn" type="button" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-xl transition">Save Group</button>
+                </div>
             </div>
         </div>
     </div>
@@ -585,7 +622,7 @@
                 effect: "fluid", bolusUnit: "mL", bolusE100: 15, overdose: 50
             },
             {
-                nameStr: "Plasmalyte",
+                nameStr: "Plasma-Lyte",
                 useStr: "Physiologically buffered balanced crystalloid (pH 7.4, acetate/gluconate buffers).",
                 doseStr: "Resuscitation / Maintenance: 10 - 20 mL/kg IV.",
                 actionStr: "Balances intravascular preload without causing hyperchloremic acidosis. 25% intravascular retention.",
@@ -615,12 +652,148 @@
                 actionStr: "100% intravascular volume retention (60% RBC mass + 40% plasma), directly raising PrpHct and restoring preload.",
                 complicationStr: "Transfusion reactions, hypocalcemia (citrate binding), hyperkalemia, hypothermia.",
                 effect: "fluid", bolusUnit: "mL", bolusE100: 10, overdose: 30
+            },
+            {
+                nameStr: "Epidural Bupivacaine", route: "epidural",
+                actionStr: "Amide local anesthetic (0.25% bolus, 0.125% infusion) for epidural blockade.",
+                useStr: "Surgical epidural anesthesia, thoracic/lumbar analgesia, OB labor.",
+                doseStr: "3-15 mL bolus; 2-14 mL/hr infusion. Perform test dose first.",
+                complicationStr: "Hypotension, high/total spinal if intrathecal, LAST if intravascular.",
+                effect: "none", effectMagnitude: 0, effectSec: 1800, bolusUnit: "mL", bolusE100: 0.25, overdose: 10, infusionUnit: "mL/hr", infusionE100: 10
+            },
+            {
+                nameStr: "Epidural Chloroprocaine", route: "epidural",
+                actionStr: "Ultra-rapid ester local anesthetic (3%) for surgical epidural top-up.",
+                useStr: "Rapid conversion of labor epidural for urgent Cesarean or top-up.",
+                doseStr: "5-20 mL bolus (3%). Perform test dose first.",
+                complicationStr: "Hypotension, high spinal if intrathecal, transient back pain.",
+                effect: "none", effectMagnitude: 0, effectSec: 900, bolusUnit: "mL", bolusE100: 0.30, overdose: 15
+            },
+            {
+                nameStr: "Epidural Fentanyl", route: "epidural",
+                actionStr: "Lipophilic mu-opioid analgesic for synergistic epidural analgesia.",
+                useStr: "Augments local anesthetic block density and reduces dose required.",
+                doseStr: "25-100 mcg bolus; 10-50 mcg/hr infusion.",
+                complicationStr: "Pruritus, sedation, mild respiratory depression.",
+                effect: "none", effectMagnitude: 0, effectSec: 1200, bolusUnit: "mcg", bolusE100: 1.5, overdose: 100, infusionUnit: "mcg/hr", infusionE100: 30
+            },
+            {
+                nameStr: "Epidural Hydromorphone", route: "epidural",
+                actionStr: "Intermediate hydrophilicity mu-opioid for prolonged epidural analgesia.",
+                useStr: "Postoperative thoracic or abdominal epidural analgesia.",
+                doseStr: "0.4-1.5 mg epidural bolus.",
+                complicationStr: "Delayed respiratory depression, pruritus, urinary retention.",
+                effect: "none", effectMagnitude: 0, effectSec: 2400, bolusUnit: "mg", bolusE100: 0.02, overdose: 2
+            },
+            {
+                nameStr: "Epidural Lidocaine", route: "epidural",
+                actionStr: "Intermediate-onset amide local anesthetic (2%) for epidural anesthesia.",
+                useStr: "Surgical epidural block or rapid intraoperative top-up.",
+                doseStr: "3-20 mL bolus; 2-10 mL/hr infusion. Perform test dose first.",
+                complicationStr: "Hypotension, high spinal if intrathecal, LAST if intravascular.",
+                effect: "none", effectMagnitude: 0, effectSec: 1500, bolusUnit: "mL", bolusE100: 0.25, overdose: 12, infusionUnit: "mL/hr", infusionE100: 8
+            },
+            {
+                nameStr: "Epidural Morphine", route: "epidural",
+                actionStr: "Hydrophilic mu-opioid for extended rostral postoperative analgesia.",
+                useStr: "Thoracic, abdominal, or Cesarean postoperative pain control.",
+                doseStr: "1-4 mg epidural bolus.",
+                complicationStr: "Delayed respiratory depression (up to 24 hr), pruritus, nausea.",
+                effect: "none", effectMagnitude: 0, effectSec: 3600, bolusUnit: "mg", bolusE100: 0.05, overdose: 5
+            },
+            {
+                nameStr: "Epidural Ropivacaine", route: "epidural",
+                actionStr: "Amide local anesthetic (0.5% bolus, 0.2% infusion) with lower cardiotoxicity.",
+                useStr: "Surgical epidural anesthesia and motor-sparing postoperative infusion.",
+                doseStr: "3-15 mL bolus; 2-14 mL/hr infusion. Perform test dose first.",
+                complicationStr: "Hypotension, high spinal if intrathecal, LAST if intravascular.",
+                effect: "none", effectMagnitude: 0, effectSec: 1800, bolusUnit: "mL", bolusE100: 0.25, overdose: 10, infusionUnit: "mL/hr", infusionE100: 10
+            },
+            {
+                nameStr: "Epidural Test Dose", route: "epidural",
+                actionStr: "3 mL Lidocaine 1.5% (45 mg) + Epinephrine 1:200k (15 mcg) safety test.",
+                useStr: "Screen epidural catheter for intravascular or intrathecal misplacement.",
+                doseStr: "3 mL slow epidural injection after negative aspiration.",
+                complicationStr: "Transient HR/BP surge if intravascular; rapid dense block if intrathecal.",
+                effect: "none", effectMagnitude: 0, effectSec: 600, bolusUnit: "mL", bolusE100: 0.05, overdose: 5
+            },
+            {
+                nameStr: "Spinal Bupivacaine", route: "spinal",
+                actionStr: "Long-acting amide local anesthetic for single-shot subarachnoid block.",
+                useStr: "Cesarean section, hip/lower-extremity arthroplasty, lower abdominal cases.",
+                doseStr: "5-20 mg intrathecal (0.5% or 0.75%).",
+                complicationStr: "Sympathectomy hypotension, bradycardia, high/total spinal.",
+                effect: "none", effectMagnitude: 0, effectSec: 1800, bolusUnit: "mg", bolusE100: 0.18, overdose: 25
+            },
+            {
+                nameStr: "Spinal Chloroprocaine", route: "spinal",
+                actionStr: "Ultra-short ester local anesthetic for brief ambulatory spinal blocks.",
+                useStr: "Short lower-extremity or outpatient procedures.",
+                doseStr: "20-60 mg intrathecal (1% preservative-free).",
+                complicationStr: "Hypotension, rapid block recession if surgery runs long.",
+                effect: "none", effectMagnitude: 0, effectSec: 900, bolusUnit: "mg", bolusE100: 0.65, overdose: 75
+            },
+            {
+                nameStr: "Spinal Fentanyl", route: "spinal",
+                actionStr: "Lipophilic intrathecal mu-opioid adjunct to deepen visceral analgesia.",
+                useStr: "Added to spinal local anesthetic for C-section or orthopedic surgery.",
+                doseStr: "10-25 mcg intrathecal.",
+                complicationStr: "Pruritus, mild sedation, rare respiratory depression.",
+                effect: "none", effectMagnitude: 0, effectSec: 1200, bolusUnit: "mcg", bolusE100: 0.3, overdose: 50
+            },
+            {
+                nameStr: "Spinal Lidocaine", route: "spinal",
+                actionStr: "Short-acting amide local anesthetic for rapid intrathecal blockade.",
+                useStr: "Brief lower-extremity or perineal procedures.",
+                doseStr: "20-100 mg intrathecal (1.5-5%).",
+                complicationStr: "Transient neurologic symptoms (TNS), hypotension, short duration.",
+                effect: "none", effectMagnitude: 0, effectSec: 1000, bolusUnit: "mg", bolusE100: 1.0, overdose: 120
+            },
+            {
+                nameStr: "Spinal Mepivacaine", route: "spinal",
+                actionStr: "Short-intermediate amide local anesthetic for reliable ambulatory spinal.",
+                useStr: "Total joint fast-track and outpatient lower-extremity surgery.",
+                doseStr: "20-60 mg intrathecal (1.5%).",
+                complicationStr: "Hypotension, mild TNS risk, block recession on longer cases.",
+                effect: "none", effectMagnitude: 0, effectSec: 1200, bolusUnit: "mg", bolusE100: 0.70, overdose: 80
+            },
+            {
+                nameStr: "Spinal Morphine", route: "spinal",
+                actionStr: "Hydrophilic intrathecal mu-opioid for durable postoperative analgesia.",
+                useStr: "Cesarean section and major lower-extremity/abdominal surgery.",
+                doseStr: "50-300 mcg intrathecal (preservative-free).",
+                complicationStr: "Delayed respiratory depression, pruritus, nausea, urinary retention.",
+                effect: "none", effectMagnitude: 0, effectSec: 3600, bolusUnit: "mcg", bolusE100: 3, overdose: 400
+            },
+            {
+                nameStr: "Spinal Prilocaine", route: "spinal",
+                actionStr: "Short-intermediate amide local anesthetic with low TNS incidence.",
+                useStr: "Short-to-moderate ambulatory lower-extremity procedures.",
+                doseStr: "20-60 mg intrathecal (2% hyperbaric).",
+                complicationStr: "Hypotension, methemoglobinemia only at massive systemic doses.",
+                effect: "none", effectMagnitude: 0, effectSec: 1100, bolusUnit: "mg", bolusE100: 0.65, overdose: 80
+            },
+            {
+                nameStr: "Spinal Ropivacaine", route: "spinal",
+                actionStr: "Intermediate-long amide local anesthetic with modest motor sparing.",
+                useStr: "Lower-extremity orthopedic and lower abdominal surgery.",
+                doseStr: "7.5-25 mg intrathecal (0.5-0.75%).",
+                complicationStr: "Hypotension, bradycardia, high spinal at elevated doses.",
+                effect: "none", effectMagnitude: 0, effectSec: 1500, bolusUnit: "mg", bolusE100: 0.25, overdose: 30
+            },
+            {
+                nameStr: "Spinal Tetracaine", route: "spinal",
+                actionStr: "Long-acting ester local anesthetic for prolonged intrathecal block.",
+                useStr: "Lengthy lower-extremity, hip, or lower abdominal procedures.",
+                doseStr: "5-20 mg intrathecal (0.5-1%).",
+                complicationStr: "Profound sympathectomy hypotension, bradycardia, high spinal.",
+                effect: "none", effectMagnitude: 0, effectSec: 2200, bolusUnit: "mg", bolusE100: 0.18, overdose: 25
             }
         ];
 
         const drugs = RawFormulary;
 
-        const PK_TIME_SCALE = 3.5;
+        const PK_TIME_SCALE = 1.75;
         const GAS_TIME_SCALE = 2.5;
 
         const EnginePkProfiles = {
@@ -658,8 +831,9 @@
             "Atropine":        { k10: 0.0015, k12: 0.0025, k21: 0.0010, k13: 0.0004, k31: 0.00007, ke0: 0.018, bolusGain: 1.75, gamma: 1.5, ec50: 1.0, emaxScale: 2.4, cls: "antimuscarinic" },
             "Glycopyrrolate":  { k10: 0.0012, k12: 0.0022, k21: 0.0009, k13: 0.0003, k31: 0.00006, ke0: 0.012, bolusGain: 1.80, gamma: 1.5, ec50: 1.0, emaxScale: 2.2, cls: "antimuscarinic" },
             "Calcium":         { k10: 0.0018, k12: 0.0030, k21: 0.0012, k13: 0.0004, k31: 0.00008, ke0: 0.020, bolusGain: 1.70, gamma: 1.4, ec50: 1.0, emaxScale: 2.2, cls: "electrolyte" },
-            "Adenosine":       { k10: 0.1100, k12: 0.0100, k21: 0.0050, k13: 0.0005, k31: 0.0002,  ke0: 0.160, bolusGain: 1.50, gamma: 1.8, ec50: 1.0, emaxScale: 2.5, cls: "antiarrhythmic" },
-            "Amiodarone":      { k10: 0.0003, k12: 0.0018, k21: 0.0007, k13: 0.0004, k31: 0.00003, ke0: 0.006, bolusGain: 1.80, gamma: 1.5, ec50: 1.0, emaxScale: 2.2, cls: "antiarrhythmic" },
+            "Adenosine":       { k10: 0.2200, k12: 0.0120, k21: 0.0060, k13: 0.0005, k31: 0.0002, ke0: 0.240, bolusGain: 1.50, gamma: 1.8, ec50: 1.0, emaxScale: 2.5, cls: "antiarrhythmic" },
+            "Amiodarone":      { k10: 0.0003, k12: 0.0018, k21: 0.0007, k13: 0.0004, k31: 0.00003, ke0: 0.006, bolusGain: 1.80, gamma: 1.5, ec50: 1.0, emaxScale: 2.2, infE100: 10, cls: "antiarrhythmic" },
+            "Lidocaine":       { k10: 0.0018, k12: 0.0028, k21: 0.0011, k13: 0.0004, k31: 0.00006, ke0: 0.016, bolusGain: 1.80, gamma: 1.5, ec50: 1.0, emaxScale: 2.0, infE100: 4, cls: "antiarrhythmic" },
             "Dantrolene":      { k10: 0.0004, k12: 0.0015, k21: 0.0006, k13: 0.0003, k31: 0.00004, ke0: 0.008, bolusGain: 1.80, gamma: 1.8, ec50: 1.0, emaxScale: 1.5, cls: "mh_antidote" },
             "Heparin":         { k10: 0.0005, k12: 0.0012, k21: 0.0006, k13: 0.0002, k31: 0.00004, ke0: 0.020, bolusGain: 1.80, gamma: 1.4, ec50: 1.0, emaxScale: 1.5, cls: "anticoagulant" },
             "Protamine":       { k10: 0.0015, k12: 0.0020, k21: 0.0008, k13: 0.0003, k31: 0.00005, ke0: 0.028, bolusGain: 1.75, gamma: 1.5, ec50: 1.0, emaxScale: 1.8, cls: "rev_heparin" },
@@ -670,14 +844,45 @@
             "Flumazenil":      { k10: 0.0025, k12: 0.0028, k21: 0.0011, k13: 0.0004, k31: 0.00008, ke0: 0.020, bolusGain: 1.75, gamma: 1.6, ec50: 1.0, emaxScale: 2.0, cls: "rev_benzo" },
             "Neostigmine":     { k10: 0.0010, k12: 0.0022, k21: 0.0009, k13: 0.0003, k31: 0.00006, ke0: 0.009, bolusGain: 1.85, gamma: 1.8, ec50: 1.0, emaxScale: 1.5, cls: "rev_nmb" },
             "Sugammadex":      { k10: 0.0012, k12: 0.0028, k21: 0.0012, k13: 0.0004, k31: 0.00008, ke0: 0.035, bolusGain: 1.90, gamma: 2.0, ec50: 1.0, emaxScale: 1.5, cls: "rev_nmb_steroid" },
-            "TranexamicAcid":  { k10: 0.0006, k12: 0.0018, k21: 0.0008, k13: 0.0004, k31: 0.00006, ke0: 0.015, bolusGain: 1.80, gamma: 1.5, ec50: 1.0, emaxScale: 1.2, cls: "antifibrinolytic" }
+            "TranexamicAcid":  { k10: 0.0006, k12: 0.0018, k21: 0.0008, k13: 0.0004, k31: 0.00006, ke0: 0.015, bolusGain: 1.80, gamma: 1.5, ec50: 1.0, emaxScale: 1.2, cls: "antifibrinolytic" },
+
+            "Albuterol":       { k10: 0.0060, k12: 0.0040, k21: 0.0018, k13: 0.0006, k31: 0.00015, ke0: 0.020, bolusGain: 1.85, gamma: 1.6, ec50: 1.0, emaxScale: 2.0, cls: "bronchodilator" },
+            "Cefazolin":       { k10: 0.0010, k12: 0.0016, k21: 0.0007, k13: 0.0003, k31: 0.00008, ke0: 0.010, bolusGain: 1.85, gamma: 1.5, ec50: 1.0, emaxScale: 1.5, cls: "antimicrobial" },
+            "Dexamethasone":   { k10: 0.0004, k12: 0.0012, k21: 0.0005, k13: 0.0003, k31: 0.00005, ke0: 0.004, bolusGain: 1.85, gamma: 1.5, ec50: 1.0, emaxScale: 1.5, cls: "steroid" },
+            "Dextrose50":      { k10: 0.0022, k12: 0.0028, k21: 0.0012, k13: 0.0004, k31: 0.00010, ke0: 0.025, bolusGain: 1.85, gamma: 1.5, ec50: 1.0, emaxScale: 2.0, cls: "metabolic" },
+            "Furosemide":      { k10: 0.0009, k12: 0.0018, k21: 0.0008, k13: 0.0003, k31: 0.00008, ke0: 0.008, bolusGain: 1.85, gamma: 1.6, ec50: 1.0, emaxScale: 2.0, cls: "diuretic" },
+            "Hydrocortisone":  { k10: 0.0008, k12: 0.0016, k21: 0.0007, k13: 0.0003, k31: 0.00007, ke0: 0.006, bolusGain: 1.85, gamma: 1.5, ec50: 1.0, emaxScale: 1.8, cls: "steroid" },
+            "Insulin":         { k10: 0.0016, k12: 0.0022, k21: 0.0009, k13: 0.0003, k31: 0.00008, ke0: 0.012, bolusGain: 1.85, gamma: 1.6, ec50: 1.0, emaxScale: 2.0, cls: "metabolic" },
+            "Mannitol":        { k10: 0.0010, k12: 0.0018, k21: 0.0008, k13: 0.0003, k31: 0.00007, ke0: 0.010, bolusGain: 1.85, gamma: 1.6, ec50: 1.0, emaxScale: 2.0, cls: "diuretic" },
+            "Ondansetron":     { k10: 0.0007, k12: 0.0016, k21: 0.0007, k13: 0.0003, k31: 0.00006, ke0: 0.008, bolusGain: 1.85, gamma: 1.5, ec50: 1.0, emaxScale: 1.5, cls: "antiemetic" },
+            "SodiumBicarb":    { k10: 0.0020, k12: 0.0024, k21: 0.0010, k13: 0.0003, k31: 0.00008, ke0: 0.022, bolusGain: 1.85, gamma: 1.5, ec50: 1.0, emaxScale: 2.0, cls: "metabolic" }
+        };
+
+        const EngineNeuraxialProfiles = {
+            "Spinal Bupivacaine":      { route: "spinal",   kind: "local",  doseRef: 12.5, levelGain: 13.5, onset: 0.08,  durSec: 1500, density: 0.96 },
+            "Spinal Lidocaine":        { route: "spinal",   kind: "local",  doseRef: 60.0, levelGain: 12.5, onset: 0.11,  durSec: 650,  density: 0.94 },
+            "Spinal Ropivacaine":      { route: "spinal",   kind: "local",  doseRef: 15.0, levelGain: 13.0, onset: 0.075, durSec: 1300, density: 0.92 },
+            "Spinal Chloroprocaine":   { route: "spinal",   kind: "local",  doseRef: 40.0, levelGain: 12.0, onset: 0.14,  durSec: 420,  density: 0.94 },
+            "Spinal Tetracaine":       { route: "spinal",   kind: "local",  doseRef: 12.5, levelGain: 14.0, onset: 0.06,  durSec: 1800, density: 0.98 },
+            "Spinal Prilocaine":       { route: "spinal",   kind: "local",  doseRef: 45.0, levelGain: 12.0, onset: 0.09,  durSec: 800,  density: 0.93 },
+            "Spinal Mepivacaine":      { route: "spinal",   kind: "local",  doseRef: 45.0, levelGain: 12.0, onset: 0.095, durSec: 850,  density: 0.93 },
+            "Spinal Morphine":         { route: "spinal",   kind: "opioid", doseRef: 150,  opiGain: 0.45, sysGain: 0.16, durSec: 2400 },
+            "Spinal Fentanyl":         { route: "spinal",   kind: "opioid", doseRef: 20,   opiGain: 0.35, sysGain: 0.14, durSec: 900 },
+            "Epidural Test Dose":      { route: "epidural", kind: "test",   lidoMg: 45 },
+            "Epidural Bupivacaine":    { route: "epidural", kind: "local",  doseRef: 10.0, levelGain: 6.5, onset: 0.045, durSec: 1200, density: 0.88, lidoEquivPerMl: 34, infLidoEquivPerMl: 17, mgPerMl: 2.5 },
+            "Epidural Ropivacaine":    { route: "epidural", kind: "local",  doseRef: 10.0, levelGain: 6.5, onset: 0.048, durSec: 1150, density: 0.85, lidoEquivPerMl: 28, infLidoEquivPerMl: 11.2, mgPerMl: 5.0 },
+            "Epidural Lidocaine":      { route: "epidural", kind: "local",  doseRef: 12.0, levelGain: 7.0, onset: 0.075, durSec: 780,  density: 0.90, lidoEquivPerMl: 22, infLidoEquivPerMl: 22, mgPerMl: 20.0 },
+            "Epidural Chloroprocaine": { route: "epidural", kind: "local",  doseRef: 12.0, levelGain: 7.0, onset: 0.11,  durSec: 460,  density: 0.90, lidoEquivPerMl: 18, infLidoEquivPerMl: 18, mgPerMl: 30.0 },
+            "Epidural Fentanyl":       { route: "epidural", kind: "opioid", doseRef: 50,   opiGain: 0.38, sysGain: 0.18, durSec: 900 },
+            "Epidural Morphine":       { route: "epidural", kind: "opioid", doseRef: 2.5,  opiGain: 0.45, sysGain: 0.22, durSec: 2200 },
+            "Epidural Hydromorphone":  { route: "epidural", kind: "opioid", doseRef: 0.8,  opiGain: 0.42, sysGain: 0.20, durSec: 1800 }
         };
 
         const SpecialEngineBehaviors = {
             "Propofol": {
                 active: true,
-                tags: [{ label: "Hypnotic MIC", tone: "purple" }, { label: "BP ↓↓ (-16/Hill)", tone: "red" }, { label: "Apnea > 0.85 DOA", tone: "amber" }, { label: "Opioid Synergy", tone: "cyan" }],
-                summary: "• Fast effect-site onset (ke0 = 0.0075/s). Bolus of 1.5-2.5 mg/kg delivers profound anesthesia and prompt apnea.\n• Dose-dependent systemic vasodilation (-16 mmHg × Hill). For light sedation or MAC, titrate in 10-30 mg boluses to prevent complete respiratory arrest."
+                tags: [{ label: "Hypnotic MIC", tone: "purple" }, { label: "Preload / SVR Drop", tone: "red" }, { label: "Resp Depress >= 0.92", tone: "amber" }, { label: "Opioid Synergy", tone: "cyan" }],
+                summary: "• Fast effect-site onset (ke0 = 0.0075/s). Bolus of 1.5-2.5 mg/kg delivers profound anesthesia and prompt apnea.\n• Reduces preload (-0.14 * Ce), SVR (-0.16 * Ce), and inotropy (-0.16 * max(0, Ce - 0.8)). Apnea occurs when net respDepress reaches 0.92."
             },
             "Fentanyl": {
                 active: true,
@@ -706,53 +911,93 @@
             },
             "Succinylcholine": {
                 active: true,
-                tags: [{ label: "Fastest NMB (ke0 0.028)", tone: "cyan" }, { label: "K+ ↑ (+0.45 mEq/L)", tone: "red" }, { label: "Short t½ (200s)", tone: "emerald" }],
-                summary: "• Depolarizing block providing intubating conditions in ~45-60s.\n• Transiently elevates serum potassium (+0.45 mEq/L) via cellular efflux. Cannot be reversed with Neostigmine or Sugammadex."
+                tags: [{ label: "Fastest NMB (ke0 0.028)", tone: "cyan" }, { label: "K+ Rise (+0.55*Ce)", tone: "red" }, { label: "Self-Clearing (>=0.28)", tone: "emerald" }],
+                summary: "• Depolarizing block providing intubating conditions in ~45-60s.\n• Elevates serum potassium by up to +0.85 mEq/L (0.55 * Ce). Cannot be reversed with Neostigmine or Sugammadex."
             },
             "Rocuronium": {
                 active: true,
                 tags: [{ label: "Steroidal ND-NMB", tone: "blue" }, { label: "Reversed by Sugammadex", tone: "emerald" }, { label: "Apnea > 0.8 NMB", tone: "amber" }],
-                summary: "• Rapid-to-intermediate steroidal blocker (ke0 = 0.012/s). Doses of 0.6-1.2 mg/kg produce complete motor paralysis and apnea.\n• 100% encapsulated and reversed by Sugammadex (shifts EC50 by +8.5 × sugCe)."
+                summary: "• Rapid-to-intermediate steroidal blocker (ke0 = 0.012/s). Doses of 0.6-1.2 mg/kg produce complete motor paralysis and apnea.\n• 100% encapsulated and reversed by Sugammadex (shifts EC50 by +8.5 * sugCe)."
             },
             "Sugammadex": {
                 active: true,
-                tags: [{ label: "NMB Encapsulator", tone: "emerald" }, { label: "Instant Reversal", tone: "cyan" }, { label: "Zero Muscarinic Side-effects", tone: "emerald" }],
-                summary: "• Selectively chelates Rocuronium and Vecuronium directly in plasma, restoring train-of-four and spontaneous respiratory drive in <60 seconds.\n• Does not require Glycopyrrolate or Atropine."
+                tags: [{ label: "NMB Encapsulator", tone: "emerald" }, { label: "Instant Reversal", tone: "cyan" }, { label: "Zero Muscarinic Effects", tone: "emerald" }],
+                summary: "• Selectively chelates Rocuronium and Vecuronium directly in plasma, restoring train-of-four and spontaneous respiratory drive.\n• Does not require Glycopyrrolate or Atropine."
             },
             "Epinephrine": {
                 active: true,
-                tags: [{ label: "BP ↑↑ (Emax 2.6×)", tone: "emerald" }, { label: "HR ↑↑ (+18)", tone: "blue" }, { label: "Bronchodilator (↓PIP)", tone: "cyan" }, { label: "Ectopy Cliff (>3.6 Ce)", tone: "red" }],
-                summary: "• Potent alpha/beta pressor and inotrope (+55% CO max).\n• Rapidly breaks bronchospasm and lowers elevated PIP.\n• Supratherapeutic catecholamine accumulation (Ce > 3.6) dramatically elevates ventricular ectopy risk and can degenerate into VTach/VFib."
+                tags: [{ label: "BP / Inotropy Up", tone: "emerald" }, { label: "HR (+18 sec)", tone: "blue" }, { label: "Bronchodilator", tone: "cyan" }, { label: "VT/VF Drive > 2.8", tone: "red" }],
+                summary: "• Potent alpha/beta pressor and inotrope (+0.34 * Ce SVR, +0.34 * Ce inotropy).\n• Relieves bronchospasm (0.42 * Ce + inf / 0.05).\n• Ectopy rises above catechoLoad 1.1; arrhythmia drive engages above 2.8."
             },
             "Norepinephrine": {
                 active: true,
-                tags: [{ label: "Primary Vasopressor", tone: "emerald" }, { label: "BP ↑↑ (+14)", tone: "emerald" }, { label: "Modest Inotrope", tone: "emerald" }],
-                summary: "• Potent alpha-1 vasoconstrictor with mild inotropic support. Ideal for post-induction vasoplegia, sepsis, or distributive shock."
+                tags: [{ label: "Primary Vasopressor", tone: "emerald" }, { label: "SVR +0.50*Ce", tone: "emerald" }, { label: "Inotropy +0.20*Ce", tone: "emerald" }],
+                summary: "• Potent alpha-1 vasoconstrictor (+0.50 * Ce SVR) with modest inotropic support (+0.20 * Ce). Ideal for vasoplegia, sepsis, or distributive shock."
             },
             "Phenylephrine": {
                 active: true,
                 tags: [{ label: "Pure Alpha-1", tone: "emerald" }, { label: "Reflex Bradycardia", tone: "blue" }, { label: "No Inotropy", tone: "slate" }],
-                summary: "• Pure arteriolar vasoconstrictor (+12 BP). Lowers heart rate (-8 direct + baroreflex) without increasing cardiac inotropy or ectopy."
+                summary: "• Pure arteriolar vasoconstrictor (+0.44 * Ce SVR). Lowers heart rate (-8 direct + baroreflex) without increasing inotropy."
             },
             "Adenosine": {
                 active: true,
-                tags: [{ label: "AV Nodal Block", tone: "blue" }, { label: "Transient Asystole", tone: "red" }, { label: "RBC Clearance", tone: "cyan" }],
-                summary: "• Ce ≥ 0.75 triggers immediate 3-9 second transient sinus/AV arrest (flatline on monitor) followed by automatic spontaneous resumption."
+                tags: [{ label: "AV Nodal Block", tone: "blue" }, { label: "Pause >= 0.70 Ce", tone: "red" }, { label: "Self-Clearing (>=0.60)", tone: "cyan" }],
+                summary: "• Ce >= 0.70 triggers transient AV pause (up to 4.5s before escalating to asystole) and auto-resumes once Ce washes below 0.45."
             },
             "TranexamicAcid": {
                 active: true,
                 tags: [{ label: "Antifibrinolytic", tone: "emerald" }, { label: "Reduces EBL (-50%)", tone: "emerald" }],
-                summary: "• Competitively inhibits plasminogen activation. Ce > 0.25 reduces active surgical blood loss rate (PddTebl) by up to 50%."
+                summary: "• Competitively inhibits plasminogen activation. Ce > 0.25 scales active surgical blood loss rate down to as low as 50% (max(0.50, 1 - 0.45 * Ce))."
             },
             "Calcium": {
                 active: true,
-                tags: [{ label: "Membrane Stabilizer", tone: "cyan" }, { label: "Inotrope (+15% CO)", tone: "emerald" }, { label: "Antagonizes Hyper-K+", tone: "emerald" }],
-                summary: "• Shifts the arrhythmogenic hyperkalemia threshold (unopposedK = K - 5.6 - 1.2 × CaLoad), preventing toxic VTach/VFib."
+                tags: [{ label: "Membrane Stabilizer", tone: "cyan" }, { label: "Inotropy +0.12*Ce", tone: "emerald" }, { label: "Antagonizes Hyper-K+", tone: "emerald" }],
+                summary: "• Shifts the arrhythmogenic hyperkalemia threshold (unopposedK = K - 5.5 - 1.2 * CaLoad) and raises ionized calcium (+min(0.50, 0.42 * Ca))."
             },
             "Esmolol": {
                 active: true,
-                tags: [{ label: "Selective Beta-1 Blocker", tone: "blue" }, { label: "HR ↓ (-8)", tone: "blue" }, { label: "Toxicity Cliff (>1.8 Load)", tone: "red" }],
-                summary: "• Esterase-cleared beta-blocker. Massive overdose (>1.8 total load) causes precipitous cardiovascular collapse, severe bradycardia, and cardiogenic shock."
+                tags: [{ label: "Selective Beta-1 Blocker", tone: "blue" }, { label: "HR (-8)", tone: "blue" }, { label: "Asystole Risk > 1.8", tone: "red" }],
+                summary: "• Esterase-cleared beta-blocker (self-clearing floor 0.28). Total beta-blocker/CCB load > 1.2 drops HR further; > 1.8 risks bradycardic asystole."
+            },
+            "Lidocaine": {
+                active: true,
+                tags: [{ label: "Airway Blunt >= 0.35", tone: "cyan" }, { label: "Antiarrhythmic <= 2.2", tone: "emerald" }, { label: "LAST > 2.4 Ce", tone: "red" }],
+                summary: "• Blunts laryngospasm when Ce >= 0.35 or C1 >= 0.60. Antiarrhythmic at Ce <= 2.2; LAST toxicity (negative inotropy, bradycardia, VT/VF) begins above Ce > 2.4."
+            },
+            "Albuterol": {
+                active: true,
+                tags: [{ label: "Bronchodilator", tone: "cyan" }, { label: "K+ Shift (-0.28*Ce)", tone: "emerald" }],
+                summary: "• Contributes Ce / 0.85 to bronchodilation level to lower elevated PIP and shifts potassium intracellularly."
+            },
+            "Insulin": {
+                active: true,
+                tags: [{ label: "Lowers Glucose", tone: "cyan" }, { label: "K+ Shift (-5.6*Ce)", tone: "emerald" }],
+                summary: "• Lowers glucose by 0.65 * Ce * max(0.25, Glu / 200) per sec and shifts potassium intracellularly (up to -1.8 mEq/L combined with albuterol)."
+            },
+            "Dextrose50": {
+                active: true,
+                tags: [{ label: "Raises Glucose", tone: "emerald" }],
+                summary: "• Raises blood glucose by +9.8 * Ce mg/dL per simulated second."
+            },
+            "Furosemide": {
+                active: true,
+                tags: [{ label: "Diuretic (+10.5*Ce UO)", tone: "cyan" }, { label: "CVP Reduction", tone: "blue" }],
+                summary: "• Multiplies urine output rate (up to +4.0x) and reduces CVP by up to 1.5 * Ce mmHg."
+            },
+            "Mannitol": {
+                active: true,
+                tags: [{ label: "Osmotic Diuretic", tone: "cyan" }],
+                summary: "• Multiplies urine output rate (up to +3.0x) via 8.4 * Ce boost."
+            },
+            "Heparin": {
+                active: true,
+                tags: [{ label: "Raises ACT", tone: "amber" }, { label: "Increases EBL", tone: "red" }],
+                summary: "• ACT rises to 120 + max(0, hepCe - 1.1 * protCe) * 420. Unreversed heparin raises bleeding rate by up to +75%."
+            },
+            "Protamine": {
+                active: true,
+                tags: [{ label: "Heparin Reversal", tone: "emerald" }, { label: "PAP Spike / SVR Drop", tone: "amber" }],
+                summary: "• Neutralizes heparin effect on ACT (1.1x) and bleeding (1.2x), while raising PAP (+min(12, 6.5 * Ce)) and lowering SVR (-min(0.38, 0.18 * Ce))."
             }
         };
 
@@ -776,24 +1021,51 @@
         function getEnginePhysiology(drug) {
             const name = drug.nameStr;
             const prof = EnginePkProfiles[name];
+            const nx = EngineNeuraxialProfiles[name];
             const sec = (typeof EngineSecondaryEffects !== "undefined" && EngineSecondaryEffects) ? EngineSecondaryEffects[name] : null;
             const spec = SpecialEngineBehaviors[name];
 
             if (spec) {
                 return {
                     active: spec.active,
-                    cls: prof ? prof.cls : (drug.isGas ? "volatile_gas" : (drug.effect || "none")),
+                    cls: prof ? prof.cls : (nx ? `${nx.route}_${nx.kind}` : (drug.isGas ? "volatile_gas" : (drug.effect || "none"))),
                     prof: prof || null,
+                    nx: nx || null,
                     sec: sec || null,
                     tags: spec.tags,
                     summary: spec.summary
                 };
             }
 
+            if (nx) {
+                const nxTags = [
+                    { label: nx.route === "spinal" ? "Spinal (IT)" : "Epidural", tone: "cyan" },
+                    { label: nx.kind === "local" ? "Local Anesthetic" : (nx.kind === "opioid" ? "Neuraxial Opioid" : "Safety Test Dose"), tone: nx.kind === "test" ? "amber" : "blue" }
+                ];
+                let nxSummary = "Administered via placed neuraxial access in OR + Setup.";
+                if (nx.kind === "local") {
+                    nxSummary = `Target height scales from reference dose (${nx.doseRef} ${drug.bolusUnit}, levelGain ${nx.levelGain}, density ${nx.density}). Duration ~${Math.round(nx.durSec / 60)} min.`;
+                } else if (nx.kind === "opioid") {
+                    nxSummary = `Adds neuraxial opioid load (${nx.opiGain}) and systemic absorption (${nx.sysGain}) contributing to analgesia and respiratory depression.`;
+                } else if (nx.kind === "test") {
+                    nxSummary = `Screens epidural catheter placement: intravascular triggers HR/BP surge and tinnitus (${nx.lidoMg} mg lidocaine equiv); intrathecal triggers ascending block.`;
+                }
+                return {
+                    active: true,
+                    cls: `${nx.route}_${nx.kind}`,
+                    prof: null,
+                    nx: nx,
+                    sec: null,
+                    tags: nxTags,
+                    summary: nxSummary
+                };
+            }
+
             return {
-                active: !!prof,
+                active: !!(prof || drug.isGas),
                 cls: prof ? prof.cls : (drug.isGas ? "volatile_gas" : (drug.effect || "none")),
                 prof: prof || null,
+                nx: null,
                 sec: sec || null,
                 tags: [{ label: "Clinical Cart Entry", tone: "slate" }],
                 summary: "• Formulated on modern OR cart for routine anesthesia administration. Operates via standard Hill saturation and 3-compartment pharmacokinetic clearance."
@@ -801,9 +1073,11 @@
         }
 
         function defaultCategory(drug) {
+            if (drug.route === 'spinal' || drug.route === 'epidural') return 'neuraxial';
             const name = drug.nameStr.toLowerCase();
+            if (name.match(/^spinal |^epidural /)) return 'neuraxial';
             if (name.match(/sevoflurane|desflurane|isoflurane|nitrous oxide/)) return 'volatile';
-            if (name.match(/lactated|saline|plasmalyte|albumin|blood|dextrose50|sodiumbicarb/)) return 'fluids';
+            if (name.match(/lactated|saline|plasma-?lyte|albumin|blood|dextrose50|sodiumbicarb/)) return 'fluids';
             if (name.match(/epinephrine|norepinephrine|ephedrine|phenylephrine|esmolol|metoprolol|labetalol|diltiazem|nicardipine|nitroglycerin|amiodarone|adenosine|atropine|glycopyrrolate|dobutamine|milrinone|calcium|magnesium|vasopressin/)) return 'cardio';
             if (name.match(/albuterol/)) return 'airway';
             if (name.match(/fentanyl|sufentanil|remifentanil|morphine|hydromorphone|propofol|etomidate|ketamine|midazolam|dexmedetomidine|flumazenil|naloxone/)) return 'opioid';
@@ -817,15 +1091,50 @@
             { id: 'opioid', label: 'Hypnotics & Opioids' },
             { id: 'cardio', label: 'Cardiovascular & Vasoactives' },
             { id: 'nmb', label: 'Paralytics & Reversal' },
+            { id: 'neuraxial', label: 'Neuraxial (Spinal & Epidural)' },
             { id: 'volatile', label: 'Inhaled Gases' },
             { id: 'airway', label: 'Bronchodilators' },
             { id: 'fluids', label: 'Fluids & Transfusion' },
             { id: 'adjunct', label: 'Surgical Adjuncts' }
         ];
 
+        const CUSTOM_GROUPS_KEY = 'anesthSimLookupGroups_v1';
+
+        function loadCustomGroups() {
+            try {
+                const raw = localStorage.getItem(CUSTOM_GROUPS_KEY);
+                if (!raw) return [];
+                const parsed = JSON.parse(raw);
+                if (!Array.isArray(parsed)) return [];
+                return parsed
+                    .filter(g => g && typeof g.id === 'string' && typeof g.name === 'string' && g.name.trim())
+                    .map(g => ({
+                        id: g.id,
+                        name: g.name.trim().slice(0, 40),
+                        drugs: Array.isArray(g.drugs) ? g.drugs.filter(n => typeof n === 'string') : []
+                    }));
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveCustomGroups() {
+            try {
+                localStorage.setItem(CUSTOM_GROUPS_KEY, JSON.stringify(customGroups));
+            } catch (e) {
+                return;
+            }
+        }
+
+        function getCustomGroupById(id) {
+            return customGroups.find(g => g.id === id) || null;
+        }
+
+        let customGroups = loadCustomGroups();
         let currentFilter = 'all';
         let searchQuery = '';
         let simActiveOnly = false;
+        let currentModalDrug = null;
 
         const drugGrid = document.getElementById('drugGrid');
         const emptyState = document.getElementById('emptyState');
@@ -850,14 +1159,43 @@
             const wrap = document.getElementById('categoryFilters');
             const on = 'cat-btn px-3 py-1.5 rounded-lg bg-blue-600 text-white transition-all shadow';
             const off = 'cat-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 transition-all';
+            const customOn = 'cat-btn px-3 py-1.5 rounded-lg bg-emerald-600 text-white transition-all shadow';
+            const customOff = 'cat-btn px-3 py-1.5 rounded-lg bg-slate-900 text-emerald-300 hover:bg-slate-800 border border-emerald-800/60 transition-all';
+            if (currentFilter.startsWith('cg_') && !getCustomGroupById(currentFilter)) {
+                currentFilter = 'all';
+            }
             wrap.innerHTML = '';
             defaultGroupDefs.forEach(g => {
                 const b = document.createElement('button');
+                b.type = 'button';
                 b.textContent = g.label;
                 b.className = (g.id === currentFilter) ? on : off;
                 b.addEventListener('click', () => { currentFilter = g.id; renderCategoryButtons(); renderDrugs(); });
                 wrap.appendChild(b);
             });
+            customGroups.forEach(g => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = `${g.name} (${g.drugs.length})`;
+                b.className = (g.id === currentFilter) ? customOn : customOff;
+                b.addEventListener('click', () => { currentFilter = g.id; renderCategoryButtons(); renderDrugs(); });
+                wrap.appendChild(b);
+            });
+            const activeCustom = getCustomGroupById(currentFilter);
+            if (activeCustom) {
+                const editBtn = document.createElement('button');
+                editBtn.type = 'button';
+                editBtn.textContent = 'Edit Group';
+                editBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-600 transition-all';
+                editBtn.addEventListener('click', () => openGroupModal(activeCustom));
+                wrap.appendChild(editBtn);
+            }
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.textContent = '+ New Group';
+            addBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-900 text-blue-400 hover:bg-slate-800 border border-dashed border-blue-500/60 transition-all font-semibold';
+            addBtn.addEventListener('click', () => openGroupModal(null));
+            wrap.appendChild(addBtn);
         }
 
         function calculateDosages(doseStr, weight) {
@@ -898,11 +1236,16 @@
 
             drugGrid.innerHTML = '';
 
+            const activeCustomGroup = getCustomGroupById(currentFilter);
+            const activeCustomSet = activeCustomGroup ? new Set(activeCustomGroup.drugs) : null;
+
             const filtered = drugs.filter(drug => {
                 const phys = getEnginePhysiology(drug);
                 if (simActiveOnly && !phys.active) return false;
                 const cat = defaultCategory(drug);
-                const matchesCat = (currentFilter === 'all' || cat === currentFilter);
+                const matchesCat = activeCustomSet
+                    ? activeCustomSet.has(drug.nameStr)
+                    : (currentFilter === 'all' || cat === currentFilter);
                 const physText = `${phys.cls} ${phys.tags.map(t => t.label).join(' ')} ${phys.summary}`.toLowerCase();
                 const matchesSearch = !query || 
                     drug.nameStr.toLowerCase().includes(query) || 
@@ -976,7 +1319,39 @@
         const closeModal = document.getElementById('closeModal');
         const closeModalBtn = document.getElementById('closeModalBtn');
 
+        const modalGroupsWrap = document.getElementById('modalGroupsWrap');
+
+        function renderModalGroupToggles(drug) {
+            modalGroupsWrap.innerHTML = '';
+            customGroups.forEach(g => {
+                const active = g.drugs.includes(drug.nameStr);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = (active ? '✓ ' : '+ ') + g.name;
+                btn.className = active
+                    ? 'px-2.5 py-1 rounded-lg bg-emerald-600/25 text-emerald-300 border border-emerald-500/50 font-semibold transition'
+                    : 'px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 transition';
+                btn.addEventListener('click', () => {
+                    const idx = g.drugs.indexOf(drug.nameStr);
+                    if (idx === -1) g.drugs.push(drug.nameStr);
+                    else g.drugs.splice(idx, 1);
+                    saveCustomGroups();
+                    renderModalGroupToggles(drug);
+                    renderCategoryButtons();
+                    renderDrugs();
+                });
+                modalGroupsWrap.appendChild(btn);
+            });
+            const newBtn = document.createElement('button');
+            newBtn.type = 'button';
+            newBtn.textContent = '+ New Group';
+            newBtn.className = 'px-2.5 py-1 rounded-lg bg-slate-900 text-blue-400 hover:bg-slate-800 border border-dashed border-blue-500/60 font-semibold transition';
+            newBtn.addEventListener('click', () => openGroupModal(null, drug.nameStr));
+            modalGroupsWrap.appendChild(newBtn);
+        }
+
         function openModal(drug, weight) {
+            currentModalDrug = drug;
             const phys = getEnginePhysiology(drug);
             modalTitle.textContent = drug.nameStr;
             modalBadge.textContent = defaultCategory(drug).toUpperCase();
@@ -1017,13 +1392,45 @@
                     div.innerHTML = `<div class="text-[10px] text-slate-400">${c.label}</div><div class="text-emerald-300 font-semibold">${c.val}</div>`;
                     modalPkGrid.appendChild(div);
                 });
+            } else if (phys.nx) {
+                const nx = phys.nx;
+                modalTimingSummary.textContent = nx.durSec ? `Duration: ~${Math.round(nx.durSec / 60)} min` : `Route: ${nx.route}`;
+                let cells = [];
+                if (nx.kind === 'local') {
+                    cells = [
+                        { label: 'Dose Ref', val: `${nx.doseRef} ${drug.bolusUnit}` },
+                        { label: 'Level Gain', val: `${nx.levelGain}` },
+                        { label: 'Onset / Density', val: `${nx.onset} / ${nx.density}` },
+                        { label: 'mg per mL', val: nx.mgPerMl !== undefined ? `${nx.mgPerMl}` : 'IT direct' }
+                    ];
+                } else if (nx.kind === 'opioid') {
+                    cells = [
+                        { label: 'Dose Ref', val: `${nx.doseRef} ${drug.bolusUnit}` },
+                        { label: 'Opioid Gain', val: `${nx.opiGain}` },
+                        { label: 'Systemic Ce', val: `${nx.sysGain}` },
+                        { label: 'Duration', val: `${nx.durSec}s` }
+                    ];
+                } else {
+                    cells = [
+                        { label: 'Route', val: nx.route },
+                        { label: 'Kind', val: nx.kind },
+                        { label: 'Lido Equiv', val: `${nx.lidoMg} mg` },
+                        { label: 'Epi Surge', val: '32s IV test' }
+                    ];
+                }
+                cells.forEach(c => {
+                    const div = document.createElement('div');
+                    div.className = 'bg-slate-950/60 p-2 rounded-lg border border-emerald-900/30';
+                    div.innerHTML = `<div class="text-[10px] text-slate-400">${c.label}</div><div class="text-emerald-300 font-semibold">${c.val}</div>`;
+                    modalPkGrid.appendChild(div);
+                });
             } else if (drug.isGas) {
                 modalTimingSummary.textContent = `GasTimeScale: ${GAS_TIME_SCALE}×`;
                 const cells = [
                     { label: 'Engine MAC', val: `${drug.bolusE100}%` },
                     { label: 'Uptake Model', val: '3-Comp Circle' },
-                    { label: 'MAP Shift', val: '-10.5 / MAC' },
-                    { label: 'Apnea Limit', val: '> 0.85 DOA' }
+                    { label: 'Preload / SVR', val: '-0.06 / -0.13 MAC' },
+                    { label: 'Resp Depress', val: '0.52 / MAC' }
                 ];
                 cells.forEach(c => {
                     const div = document.createElement('div');
@@ -1050,6 +1457,7 @@
             modalDose.innerHTML = calculateDosages(drug.doseStr, weight) || 'None specified';
             modalAction.textContent = drug.actionStr || 'None specified';
             modalComplication.textContent = drug.complicationStr || 'None listed';
+            renderModalGroupToggles(drug);
 
             modal.classList.remove('hidden');
             setTimeout(() => {
@@ -1060,6 +1468,7 @@
         }
 
         function closeModalFn() {
+            currentModalDrug = null;
             modal.classList.add('opacity-0');
             modalContent.classList.remove('scale-100');
             modalContent.classList.add('scale-95');
@@ -1067,6 +1476,164 @@
                 modal.classList.add('hidden');
             }, 200);
         }
+
+        const groupModal = document.getElementById('groupModal');
+        const groupModalContent = document.getElementById('groupModalContent');
+        const groupModalTitle = document.getElementById('groupModalTitle');
+        const groupNameInput = document.getElementById('groupNameInput');
+        const groupDrugSearch = document.getElementById('groupDrugSearch');
+        const groupDrugChecklist = document.getElementById('groupDrugChecklist');
+        const groupSelectedCount = document.getElementById('groupSelectedCount');
+        const groupModalError = document.getElementById('groupModalError');
+        const deleteGroupBtn = document.getElementById('deleteGroupBtn');
+        const closeGroupModal = document.getElementById('closeGroupModal');
+        const cancelGroupBtn = document.getElementById('cancelGroupBtn');
+        const saveGroupBtn = document.getElementById('saveGroupBtn');
+
+        let editingGroupId = null;
+        let groupDraftDrugs = new Set();
+        let deleteArmed = false;
+
+        function updateGroupSelectedCount() {
+            groupSelectedCount.textContent = `${groupDraftDrugs.size} selected`;
+        }
+
+        function renderGroupChecklist() {
+            const q = groupDrugSearch.value.toLowerCase().trim();
+            groupDrugChecklist.innerHTML = '';
+            const sorted = drugs.slice().sort((a, b) => a.nameStr.localeCompare(b.nameStr));
+            const matches = sorted.filter(d => !q || d.nameStr.toLowerCase().includes(q) || defaultCategory(d).includes(q));
+            if (matches.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'px-3 py-4 text-center text-xs text-slate-500';
+                empty.textContent = 'No matching medications.';
+                groupDrugChecklist.appendChild(empty);
+                return;
+            }
+            matches.forEach(d => {
+                const row = document.createElement('label');
+                row.className = 'flex items-center justify-between gap-3 px-3 py-2 cursor-pointer hover:bg-slate-900/80 text-xs';
+                const left = document.createElement('span');
+                left.className = 'flex items-center gap-2 text-slate-200';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = groupDraftDrugs.has(d.nameStr);
+                cb.className = 'rounded border-slate-600 bg-slate-900 text-blue-500 focus:ring-blue-500';
+                cb.addEventListener('change', () => {
+                    if (cb.checked) groupDraftDrugs.add(d.nameStr);
+                    else groupDraftDrugs.delete(d.nameStr);
+                    updateGroupSelectedCount();
+                });
+                const nameSpan = document.createElement('span');
+                nameSpan.textContent = d.nameStr;
+                left.appendChild(cb);
+                left.appendChild(nameSpan);
+                const catSpan = document.createElement('span');
+                catSpan.className = 'text-[10px] uppercase text-slate-500 font-mono';
+                catSpan.textContent = defaultCategory(d);
+                row.appendChild(left);
+                row.appendChild(catSpan);
+                groupDrugChecklist.appendChild(row);
+            });
+        }
+
+        function openGroupModal(groupObj, preselectDrugName) {
+            editingGroupId = groupObj ? groupObj.id : null;
+            groupDraftDrugs = new Set(groupObj ? groupObj.drugs : []);
+            if (preselectDrugName) groupDraftDrugs.add(preselectDrugName);
+            deleteArmed = false;
+            groupModalTitle.textContent = groupObj ? 'Edit Custom Group' : 'New Custom Group';
+            groupNameInput.value = groupObj ? groupObj.name : '';
+            groupDrugSearch.value = '';
+            groupModalError.classList.add('hidden');
+            groupModalError.textContent = '';
+            if (groupObj) {
+                deleteGroupBtn.textContent = 'Delete Group';
+                deleteGroupBtn.classList.remove('hidden');
+            } else {
+                deleteGroupBtn.classList.add('hidden');
+            }
+            updateGroupSelectedCount();
+            renderGroupChecklist();
+            groupModal.classList.remove('hidden');
+            setTimeout(() => {
+                groupModal.classList.remove('opacity-0');
+                groupModalContent.classList.remove('scale-95');
+                groupModalContent.classList.add('scale-100');
+                groupNameInput.focus();
+            }, 10);
+        }
+
+        function closeGroupModalFn() {
+            deleteArmed = false;
+            groupModal.classList.add('opacity-0');
+            groupModalContent.classList.remove('scale-100');
+            groupModalContent.classList.add('scale-95');
+            setTimeout(() => {
+                groupModal.classList.add('hidden');
+            }, 200);
+        }
+
+        function saveGroupFromModal() {
+            const name = groupNameInput.value.trim();
+            if (!name) {
+                groupModalError.textContent = 'Please enter a group name.';
+                groupModalError.classList.remove('hidden');
+                groupNameInput.focus();
+                return;
+            }
+            const drugList = Array.from(groupDraftDrugs);
+            if (editingGroupId) {
+                const target = getCustomGroupById(editingGroupId);
+                if (target) {
+                    target.name = name;
+                    target.drugs = drugList;
+                }
+            } else {
+                const newId = 'cg_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+                customGroups.push({ id: newId, name: name, drugs: drugList });
+                currentFilter = newId;
+            }
+            saveCustomGroups();
+            renderCategoryButtons();
+            renderDrugs();
+            if (currentModalDrug && !modal.classList.contains('hidden')) {
+                renderModalGroupToggles(currentModalDrug);
+            }
+            closeGroupModalFn();
+        }
+
+        deleteGroupBtn.addEventListener('click', () => {
+            if (!editingGroupId) return;
+            if (!deleteArmed) {
+                deleteArmed = true;
+                deleteGroupBtn.textContent = 'Confirm Delete';
+                return;
+            }
+            customGroups = customGroups.filter(g => g.id !== editingGroupId);
+            if (currentFilter === editingGroupId) currentFilter = 'all';
+            saveCustomGroups();
+            renderCategoryButtons();
+            renderDrugs();
+            if (currentModalDrug && !modal.classList.contains('hidden')) {
+                renderModalGroupToggles(currentModalDrug);
+            }
+            closeGroupModalFn();
+        });
+
+        groupDrugSearch.addEventListener('input', renderGroupChecklist);
+        groupNameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                saveGroupFromModal();
+            }
+        });
+        saveGroupBtn.addEventListener('click', saveGroupFromModal);
+        closeGroupModal.addEventListener('click', closeGroupModalFn);
+        cancelGroupBtn.addEventListener('click', closeGroupModalFn);
+        groupModal.addEventListener('click', (e) => {
+            if (e.target === groupModal) closeGroupModalFn();
+        });
 
         closeModal.addEventListener('click', closeModalFn);
         closeModalBtn.addEventListener('click', closeModalFn);
@@ -1084,12 +1651,14 @@
         });
 
         window.addEventListener('keydown', (e) => {
-            if (e.key === '/' && document.activeElement !== searchInput) {
+            const groupOpen = !groupModal.classList.contains('hidden');
+            if (e.key === '/' && !groupOpen && document.activeElement !== searchInput && document.activeElement !== groupNameInput && document.activeElement !== groupDrugSearch) {
                 e.preventDefault();
                 searchInput.focus();
             }
             if (e.key === 'Escape') {
-                closeModalFn();
+                if (groupOpen) closeGroupModalFn();
+                else closeModalFn();
             }
         });
 
