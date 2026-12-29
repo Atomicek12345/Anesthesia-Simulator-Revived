@@ -1,4 +1,4 @@
-# Anesthesia Simulator - Revived
+# Anevia
 
 ## [**Use Online!**](https://atomicek12345.github.io/Anesthesia-Simulator-Revived/)
 
@@ -12,25 +12,25 @@ No Python or terminal setup is required. The installers automatically fetches th
 ## Note that we are in the middle of development so do not expect perfect functionality and reliability. **Many features are yet to come!** If you find bugs or wanna suggest improvements, please open an [**Issue**](https://github.com/Atomicek12345/Anesthesia-Simulator-Revived/issues/new) here on Github, thank you.
 
 > **Install Location:**
-> - **Windows:** `%USERPROFILE%\AnesthesiaSimulatorRevived`
-> - **Linux / macOS:** `~/AnesthesiaSimulatorRevived`
+> - **Windows:** `%USERPROFILE%\AneviaSimulator`
+> - **Linux / macOS:** `~/AneviaSimulator`
 
 ---
 
 ### Windows (10 / 11)
 
-1. You may download **`AnesthesiaSimRevived-SetupWin.exe`** from the [Latest Release](https://github.com/Atomicek12345/Anesthesia-Simulator-6-Revived/releases/latest) (or directly from this repository).
-2. Double-click **`AnesthesiaSimRevived-SetupWin.exe`** to run it.
+1. You may download **`AneviaSim-SetupWin.exe`** from the [Latest Release](https://github.com/Atomicek12345/Anevia-Simulator/releases/latest) (or directly from this repository).
+2. Double-click **`AneviaSim-SetupWin.exe`** to run it.
    - *If Windows SmartScreen appears, click **More info** → **Run anyway**.* (Its a web app, if you do not trust this repo, you are welcome to look into the code.)
 3. Wait ~10–15 seconds for the base files and patch to finish downloading.
-4. Once complete, shortcuts for **Anesthesia Simulator Revived** and **Anesthesia Lookup** will be added to your **Desktop**.
+4. Once complete, shortcuts for **Anevia Simulator** and **Anevia Lookup Tool** will be added to your **Desktop**.
 5. Launch the app from your desktop.
 
 ---
 
 ### Linux & macOS
 
-1. You may download **`install_linux_mac.sh`** from the [Latest Release](https://github.com/Atomicek12345/Anesthesia-Simulator-6-Revived/releases/latest) (or directly from this repository).
+1. You may download **`install_linux_mac.sh`** from the [Latest Release](https://github.com/Atomicek12345/Anevia-Simulator/releases/latest) (or directly from this repository).
 2. Open a terminal in the folder where you saved the file and run:
    ```bash
    chmod +x install_linux_mac.sh
@@ -41,12 +41,12 @@ For updating your currently installed build, delete the apps folder and run one 
 
 ## Manual installation
 
-1. Download the latest AnesthSimR.zip from the [Latest Release](https://github.com/Atomicek12345/Anesthesia-Simulator-6-Revived/releases/latest).
+1. Download the latest AnesthSimR.zip from the [Latest Release](https://github.com/Atomicek12345/Anevia-Simulator/releases/latest).
 2. Extract it.
 3. Run the desired start script (.ps1 for Windows; .sh/.py for MacOS/Linux)
 
 
-## **To uninstall: Delete the AnesthesiaSimulatorRevived folder in your user directory and remove the shortcut from your Desktop.**
+## **To uninstall: Delete the AneviaSimulator folder in your user directory and remove the shortcut from your Desktop.**
 
 <img width="1919" height="1079" alt="Screen snip 2026-12-30 002735" src="https://github.com/user-attachments/assets/d72caba4-9eb5-47bb-9b79-b5b5af5edfea" />
 
