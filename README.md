@@ -4,7 +4,7 @@
 
 An advanced anesthesia simulor with a 3-compartment PK/PD engine, dynamic real time modeled waveforms + vitals and many more features.
 
-<img width="1919" height="1079" alt="image" src="https://github.com/user-attachments/assets/6b915072-8b19-48bf-9472-017aea61bff1" />
+<img width="1919" height="1079" alt="Screen snip 2026-12-30 002644" src="https://github.com/user-attachments/assets/f32b00f3-94dc-478b-990b-a0d95b5888d2" />
 
 # Installation
 
@@ -48,7 +48,7 @@ For updating your currently installed build, delete the apps folder and run one 
 
 ## **To uninstall: Delete the AnesthesiaSimulatorRevived folder in your user directory and remove the shortcut from your Desktop.**
 
-<img width="1905" height="1079" alt="Beta lookup tool!" src="https://github.com/user-attachments/assets/dce4c217-0ca1-42fd-93d0-3bab9dab40e4" />
+<img width="1919" height="1079" alt="Screen snip 2026-12-30 002735" src="https://github.com/user-attachments/assets/d72caba4-9eb5-47bb-9b79-b5b5af5edfea" />
 
 **Disclaimer:** <br>
 This is an educational project. <br>
