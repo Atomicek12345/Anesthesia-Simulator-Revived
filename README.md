@@ -1,6 +1,6 @@
 # Anevia
 
-## [**Use Online!**](https://atomicek12345.github.io/Anesthesia-Simulator-Revived/)
+## [**Use Online!**](https://atomicek12345.github.io/Anevia-Simulator/)
 
 An advanced anesthesia simulor with a 3-compartment PK/PD engine, dynamic real time modeled waveforms + vitals and many more features.
 
