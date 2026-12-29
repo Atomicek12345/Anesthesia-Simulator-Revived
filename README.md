@@ -53,7 +53,6 @@ For updating your currently installed build, delete the apps folder and run one 
 **Disclaimer:** <br>
 This is an educational project. <br>
 All original trademarks, media, and case scenarios remain the intellectual property of their parent corporations. <br>
-No commercial use is intended or permitted without the permission from Atomicek12345. <br>
-This project is not in any way endorsed, affiliated or supported by the Anesoft Corporation.<br>
+No commercial use is intended or permitted without the permission from Atomicek12345 (only individual use is permitted without a license) . <br>
 
 If you encounter any difficulties, you can always DM me here or on Discord: atomicek1234
