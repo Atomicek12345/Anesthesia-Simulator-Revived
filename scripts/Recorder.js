@@ -61,7 +61,7 @@ function RefreshTrendChartIfVisible() {
 
 function FormatTimeStr() {
     if (typeof MakeTimeStr === "function") return MakeTimeStr();
-    var sec = Math.max(0, Math.floor(CaseTimeInSec || 0));
+    var sec = Math.max(0, Math.floor(SimState.case.timeInSec || 0));
     var hh = Math.floor(sec / 3600);
     var mm = Math.floor((sec % 3600) / 60);
     var ss = sec % 60;
@@ -79,10 +79,10 @@ function ResetRecorder() {
 }
 
 function RecordEvent(label, category) {
-    if (!UserCaseRunning || !label) return;
+    if (!SimState.case.running || !label) return;
     var cat = category || "event";
     AimsEvents.push({
-        t: CaseTimeInSec,
+        t: SimState.case.timeInSec,
         label: String(label),
         cat: cat
     });
@@ -102,7 +102,7 @@ function PushTimelineEvent(kind, label, detail, diagOnly) {
     if (typeof SimState === "undefined" || !SimState || !SimState.ui || !label) return;
     if (!Array.isArray(SimState.ui.timelineEvents)) SimState.ui.timelineEvents = [];
     var list = SimState.ui.timelineEvents;
-    var sec = Math.max(0, Math.floor(typeof CaseTimeInSec === "number" && isFinite(CaseTimeInSec) ? CaseTimeInSec : 0));
+    var sec = Math.max(0, Math.floor(typeof SimState.case.timeInSec === "number" && isFinite(SimState.case.timeInSec) ? SimState.case.timeInSec : 0));
     var mm = Math.floor(sec / 60);
     var ss = sec % 60;
     var timeStr = (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss;
@@ -155,15 +155,15 @@ function GetFilteredTimelineEvents(filterKind, includeDiag) {
  * @return {string} Pretty-printed JSON report.
  */
 function SerializeTimelineJson(includeDiag) {
-    var title = (typeof CurrentCase !== "undefined" && CurrentCase && CurrentCase.title) ? CurrentCase.title : "Case";
-    var scoreVal = (typeof Score === "number" && isFinite(Score)) ? Score : 0;
-    var possibleVal = (typeof CurrentCase !== "undefined" && CurrentCase && CurrentCase.possiblePoints) ? CurrentCase.possiblePoints : 1000;
+    var title = (typeof SimState.case.currentCase !== "undefined" && SimState.case.currentCase && SimState.case.currentCase.title) ? SimState.case.currentCase.title : "Case";
+    var scoreVal = (typeof SimState.case.score === "number" && isFinite(SimState.case.score)) ? SimState.case.score : 0;
+    var possibleVal = (typeof SimState.case.currentCase !== "undefined" && SimState.case.currentCase && SimState.case.currentCase.possiblePoints) ? SimState.case.currentCase.possiblePoints : 1000;
     var events = GetFilteredTimelineEvents("all", Boolean(includeDiag));
     return JSON.stringify({
         caseTitle: title,
         score: scoreVal,
         possiblePoints: possibleVal,
-        finalState: (typeof CurrentState !== "undefined" && CurrentState) ? CurrentState.finalState : 0,
+        finalState: (typeof SimState.case.currentState !== "undefined" && SimState.case.currentState) ? SimState.case.currentState.finalState : 0,
         diagnosticIncluded: Boolean(includeDiag),
         events: events
     }, null, 2);
@@ -210,13 +210,13 @@ function SerializeTimelineCsv(includeDiag) {
  */
 function DownloadTimelineFile(format) {
     var fmt = (format === "csv") ? "csv" : "json";
-    var includeDiag = Boolean(typeof CurrentState !== "undefined" && CurrentState && CurrentState.finalState !== 0);
+    var includeDiag = Boolean(typeof SimState.case.currentState !== "undefined" && SimState.case.currentState && SimState.case.currentState.finalState !== 0);
     var content = (fmt === "csv") ? SerializeTimelineCsv(includeDiag) : SerializeTimelineJson(includeDiag);
     var mime = (fmt === "csv") ? "text/csv;charset=utf-8" : "application/json;charset=utf-8";
     var blob = new Blob([content], { type: mime });
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
-    var safeTitle = (CurrentCase && CurrentCase.title ? CurrentCase.title : "Case").replace(/[^a-z0-9_-]+/gi, "_");
+    var safeTitle = (SimState.case.currentCase && SimState.case.currentCase.title ? SimState.case.currentCase.title : "Case").replace(/[^a-z0-9_-]+/gi, "_");
     a.href = url;
     a.download = "Anesthesia_Timeline_" + safeTitle + "." + fmt;
     document.body.appendChild(a);
@@ -236,9 +236,9 @@ function DownloadTimelineFile(format) {
 }
 
 function RecordBpPoint(sbp, dbp) {
-    if (!UserCaseRunning || sbp < 30) return;
+    if (!SimState.case.running || sbp < 30) return;
     AimsBpPoints.push({
-        t: CaseTimeInSec,
+        t: SimState.case.timeInSec,
         sbp: Math.round(sbp),
         dbp: Math.round(dbp)
     });
@@ -246,26 +246,26 @@ function RecordBpPoint(sbp, dbp) {
 }
 
 function RecordSample(force) {
-    if (!UserCaseRunning || !CurrentState) return;
-    if (!force && (CaseTimeInSec - LastAimsSampleSec) < 5) return;
+    if (!SimState.case.running || !SimState.case.currentState) return;
+    if (!force && (SimState.case.timeInSec - LastAimsSampleSec) < 5) return;
 
-    LastAimsSampleSec = CaseTimeInSec;
+    LastAimsSampleSec = SimState.case.timeInSec;
     AimsSamples.push({
-        t: CaseTimeInSec,
-        hr: Math.round(PddHr || 0),
-        spo2: Math.round(PrpSpO2 || 0),
-        etco2: Math.round(PrpEtCO2 || 0),
-        mac: +(PrpMac || 0).toFixed(2),
-        temp: +(PrpTemperature || 36.9).toFixed(1)
+        t: SimState.case.timeInSec,
+        hr: Math.round(SimState.hemo.hr || 0),
+        spo2: Math.round(SimState.gas.spo2 || 0),
+        etco2: Math.round(SimState.gas.etCo2 || 0),
+        mac: +(SimState.gas.mac || 0).toFixed(2),
+        temp: +(SimState.hemo.temperature || 36.9).toFixed(1)
     });
 
     // Auto-record continuous ABP every 15s when an arterial line is placed
-    if (UserInsertedArtLineFlag && (CaseTimeInSec - LastArtBpSec) >= 15) {
-        LastArtBpSec = CaseTimeInSec;
+    if (SimState.monitor.insertedArtLineFlag && (SimState.case.timeInSec - LastArtBpSec) >= 15) {
+        LastArtBpSec = SimState.case.timeInSec;
         AimsBpPoints.push({
-            t: CaseTimeInSec,
-            sbp: Math.round(PddAbpS || 0),
-            dbp: Math.round(PddAbpD || 0)
+            t: SimState.case.timeInSec,
+            sbp: Math.round(SimState.hemo.abpS || 0),
+            dbp: Math.round(SimState.hemo.abpD || 0)
         });
     }
 
@@ -273,25 +273,25 @@ function RecordSample(force) {
 }
 
 function RecordHeader() {
-    var rhythmDesc = (CurrentHemoWave && CurrentHemoWave.RhythmDescription)
-        ? CurrentHemoWave.RhythmDescription
+    var rhythmDesc = (SimState.monitor.currentHemoWave && SimState.monitor.currentHemoWave.RhythmDescription)
+        ? SimState.monitor.currentHemoWave.RhythmDescription
         : "Normal sinus rhythm";
 
-    var line = FormatTimeStr() + "    " + (CurrentState.recordMsg || "") + "\n";
-    line += "ECG: " + rhythmDesc + ",  HR " + PddHr.toFixed(0) + ",  BP " + PddAbpS.toFixed(0) + "/" + PddAbpD.toFixed(0);
-    if (UserConnectedFlag) {
-        line += ",  FiO2 " + PrpFiO2.toFixed(0) + ",  RR " + PrpMonRr.toFixed(0) + ",  TV " + PrpMonTv.toFixed(0);
+    var line = FormatTimeStr() + "    " + (SimState.case.currentState.recordMsg || "") + "\n";
+    line += "ECG: " + rhythmDesc + ",  HR " + SimState.hemo.hr.toFixed(0) + ",  BP " + SimState.hemo.abpS.toFixed(0) + "/" + SimState.hemo.abpD.toFixed(0);
+    if (SimState.monitor.connectedFlag) {
+        line += ",  FiO2 " + SimState.gas.fiO2.toFixed(0) + ",  RR " + SimState.resp.monRr.toFixed(0) + ",  TV " + SimState.resp.monTv.toFixed(0);
     }
-    line += ",  SpO2 " + PrpSpO2.toFixed(0);
-    if (UserConnectedFlag) {
-        line += ",  ET-CO2 " + PrpEtCO2.toFixed(0) + ",  ET-" + UserVapStr + " " + PrpFeAgt.toFixed(1) + ",  MAC " + PrpMac.toFixed(2);
+    line += ",  SpO2 " + SimState.gas.spo2.toFixed(0);
+    if (SimState.monitor.connectedFlag) {
+        line += ",  ET-CO2 " + SimState.gas.etCo2.toFixed(0) + ",  ET-" + SimState.vent.vapStr + " " + SimState.gas.feAgt.toFixed(1) + ",  MAC " + SimState.gas.mac.toFixed(2);
     }
 
-    CaseLogStr2 = CaseLogStr2.concat(line + "\n");
-    if (CaseTimeInSec > 0 && CurrentState && CurrentState.recordMsg) {
+    SimState.ui.caseLogStr2 = SimState.ui.caseLogStr2.concat(line + "\n");
+    if (SimState.case.timeInSec > 0 && SimState.case.currentState && SimState.case.currentState.recordMsg) {
         AimsEvents.push({
-            t: CaseTimeInSec,
-            label: CurrentState.recordMsg,
+            t: SimState.case.timeInSec,
+            label: SimState.case.currentState.recordMsg,
             cat: "milestone"
         });
     }
@@ -299,7 +299,7 @@ function RecordHeader() {
 }
 
 function RecordMeds(bAmount, iAmount) {
-    var d = DrugInfo.Drugs[UserDrugIndex];
+    var d = DrugInfo.Drugs[SimState.drugs.selectedIndex];
     if (!d) return;
 
     var bolus = parseFloat(bAmount) || 0;
@@ -310,16 +310,16 @@ function RecordMeds(bAmount, iAmount) {
         var lbl = d.nameStr + " " + bolus + d.bolusUnit;
         msg += d.nameStr + " " + bolus + " " + d.bolusUnit + ". ";
         var lastEv = AimsEvents.length > 0 ? AimsEvents[AimsEvents.length - 1] : null;
-        if (lastEv && lastEv.cat === "drug" && lastEv.label === lbl && (CaseTimeInSec - lastEv.t) <= 60) {
-            lastEv.t = CaseTimeInSec;
+        if (lastEv && lastEv.cat === "drug" && lastEv.label === lbl && (SimState.case.timeInSec - lastEv.t) <= 60) {
+            lastEv.t = SimState.case.timeInSec;
             lastEv.count = (lastEv.count || 1) + 1;
         } else {
-            AimsEvents.push({ t: CaseTimeInSec, label: lbl, cat: "drug", count: 1 });
+            AimsEvents.push({ t: SimState.case.timeInSec, label: lbl, cat: "drug", count: 1 });
         }
     }
     if (infRate > 0) {
         msg += d.nameStr + " infusion " + infRate + " " + d.infusionUnit + ".";
-        AimsEvents.push({ t: CaseTimeInSec, label: d.nameStr + " inf " + infRate, cat: "drug", count: 1 });
+        AimsEvents.push({ t: SimState.case.timeInSec, label: d.nameStr + " inf " + infRate, cat: "drug", count: 1 });
     } else if (bolus === 0 && infRate === 0) {
         var wasRunning = (arguments.length >= 3) ? Boolean(arguments[2]) : Boolean(d.adminInfusionFlag || d.adminInfusionRate > 0);
         if (wasRunning) {
@@ -328,7 +328,7 @@ function RecordMeds(bAmount, iAmount) {
     }
 
     if (!msg) return;
-    CaseLogStr2 = CaseLogStr2.concat(FormatTimeStr() + "  " + msg.trim() + "\n");
+    SimState.ui.caseLogStr2 = SimState.ui.caseLogStr2.concat(FormatTimeStr() + "  " + msg.trim() + "\n");
     PushTimelineEvent("drug", d.nameStr, msg.trim(), false);
     RefreshTrendChartIfVisible();
 }
@@ -348,7 +348,7 @@ function RecordFluids() {
                 s += " + " + iv.bolusAmount + " mL bolus";
                 if (iv.bolusAmount >= 50) {
                     AimsEvents.push({
-                        t: CaseTimeInSec,
+                        t: SimState.case.timeInSec,
                         label: iv.fluidStr.split(" ")[0] + " " + iv.bolusAmount + "mL",
                         cat: "fluid"
                     });
@@ -358,7 +358,7 @@ function RecordFluids() {
         }
     }
     if (parts.length > 0) {
-        CaseLogStr2 = CaseLogStr2.concat(FormatTimeStr() + "  " + parts.join("; ") + ".\n");
+        SimState.ui.caseLogStr2 = SimState.ui.caseLogStr2.concat(FormatTimeStr() + "  " + parts.join("; ") + ".\n");
         RefreshTrendChartIfVisible();
     }
 }
@@ -366,15 +366,15 @@ function RecordFluids() {
 function BuildCaseSummaryFooter(includeDiagnostics) {
     var showDiag = (typeof includeDiagnostics === "boolean")
         ? includeDiagnostics
-        : Boolean(CurrentState && CurrentState.finalState !== 0);
+        : Boolean(SimState.case.currentState && SimState.case.currentState.finalState !== 0);
     var lines = ["\n--- AIMS Case Summary ---"];
     lines.push("Duration: " + FormatTimeStr());
     lines.push(
-        "Fluids: LR " + Math.round(PddTlr || 0) + " mL, NS " + Math.round(PddTns || 0) +
-        " mL, PL " + Math.round(PddTpl || 0) + " mL, Alb " + Math.round(PddTalb || 0) +
-        " mL, PRBC " + Math.round(PddTprbc || 0) + " mL"
+        "Fluids: LR " + Math.round(SimState.fluids.totalLr || 0) + " mL, NS " + Math.round(SimState.fluids.totalNs || 0) +
+        " mL, PL " + Math.round(SimState.fluids.totalPl || 0) + " mL, Alb " + Math.round(SimState.fluids.totalAlb || 0) +
+        " mL, PRBC " + Math.round(SimState.fluids.totalPrbc || 0) + " mL"
     );
-    lines.push("EBL: " + Math.round(PddTebl || 0) + " mL | UO: " + Math.round(PddTuo || 0) + " mL");
+    lines.push("EBL: " + Math.round(SimState.fluids.totalEbl || 0) + " mL | UO: " + Math.round(SimState.fluids.totalUo || 0) + " mL");
 
     if (showDiag && typeof SimState !== "undefined" && SimState && SimState.case) {
         var comps = SimState.case.triggeredComplications || [];
@@ -386,11 +386,11 @@ function BuildCaseSummaryFooter(includeDiagnostics) {
 }
 
 function DownloadCaseLog() {
-    var text = CaseLogStr1 + CaseLogStr2 + BuildCaseSummaryFooter(Boolean(CurrentState && CurrentState.finalState !== 0));
+    var text = SimState.ui.caseLogStr1 + SimState.ui.caseLogStr2 + BuildCaseSummaryFooter(Boolean(SimState.case.currentState && SimState.case.currentState.finalState !== 0));
     var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
-    var safeTitle = (CurrentCase && CurrentCase.title ? CurrentCase.title : "Case").replace(/[^a-z0-9_-]+/gi, "_");
+    var safeTitle = (SimState.case.currentCase && SimState.case.currentCase.title ? SimState.case.currentCase.title : "Case").replace(/[^a-z0-9_-]+/gi, "_");
     a.href = url;
     a.download = "Anesthesia_Log_" + safeTitle + ".txt";
     document.body.appendChild(a);

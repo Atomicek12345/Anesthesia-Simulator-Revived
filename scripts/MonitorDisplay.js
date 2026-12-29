@@ -77,7 +77,7 @@ function InitializeHemoWaveforms() {
 }
 
 function MakeTimeStr() {
-    var sec = Math.max(0, Math.floor(CaseTimeInSec || 0));
+    var sec = Math.max(0, Math.floor(SimState.case.timeInSec || 0));
     var hh = Math.floor(sec / 3600);
     var mm = Math.floor((sec % 3600) / 60);
     var ss = sec % 60;
@@ -89,34 +89,34 @@ function MakeTimeStr() {
 
 
 function IsBreathDataValid() {
-    return !(UserConnectedFlag && SimState && SimState.resp && SimState.resp.agmExpiredValid === false);
+    return !(SimState.monitor.connectedFlag && SimState && SimState.resp && SimState.resp.agmExpiredValid === false);
 }
 
 function RefreshAgmDisplay() {
     $("tableAgm").show();
     var faultGasOff = (typeof HasCircuitFault === "function") && (HasCircuitFault("sampleLineOccluded") || HasCircuitFault("waterTrapFull"));
     var expValid = IsBreathDataValid() && !faultGasOff;
-    $("txtEtCO2").innerHTML = expValid ? PrpEtCO2.toFixed(0) : "--";
+    $("txtEtCO2").innerHTML = expValid ? SimState.gas.etCo2.toFixed(0) : "--";
     var fiCo2Val = (typeof SimState !== "undefined" && SimState && SimState.gas && typeof SimState.gas.fiCo2 === "number") ? SimState.gas.fiCo2 : 0;
-    $("txtEtCO2").title = expValid ? ("EtCO2 " + PrpEtCO2.toFixed(0) + " / FiCO2 " + fiCo2Val.toFixed(0) + " mmHg") : "";
-    $("txtI-O2").innerHTML = (UserConnectedFlag && !faultGasOff && typeof PrpFiO2 === "number") ? PrpFiO2.toFixed(0) : "--";
-    $("txtI-Vap").innerHTML = (UserConnectedFlag && !faultGasOff && typeof PrpFiAgt === "number") ? PrpFiAgt.toFixed(1) : "--";
-    $("txtE-O2").innerHTML = expValid ? PrpFeO2.toFixed(0) : "--";
-    $("txtE-Vap").innerHTML = expValid ? PrpFeAgt.toFixed(1) : "--";
+    $("txtEtCO2").title = expValid ? ("EtCO2 " + SimState.gas.etCo2.toFixed(0) + " / FiCO2 " + fiCo2Val.toFixed(0) + " mmHg") : "";
+    $("txtI-O2").innerHTML = (SimState.monitor.connectedFlag && !faultGasOff && typeof SimState.gas.fiO2 === "number") ? SimState.gas.fiO2.toFixed(0) : "--";
+    $("txtI-Vap").innerHTML = (SimState.monitor.connectedFlag && !faultGasOff && typeof SimState.gas.fiAgt === "number") ? SimState.gas.fiAgt.toFixed(1) : "--";
+    $("txtE-O2").innerHTML = expValid ? SimState.gas.feO2.toFixed(0) : "--";
+    $("txtE-Vap").innerHTML = expValid ? SimState.gas.feAgt.toFixed(1) : "--";
 
-    var tmpMacAgent = PrpAlvDes / 8.0 + PrpAlvIso / 1.1 + PrpAlvSev / 2.0 +
-                      (PrpAlvEnf || 0) / 1.68 + (PrpAlvHal || 0) / 0.75;
-    $("txtMac").innerHTML = expValid ? PrpMac.toFixed(2) : "--";
+    var tmpMacAgent = SimState.gas.alvDes / 8.0 + SimState.gas.alvIso / 1.1 + SimState.gas.alvSev / 2.0 +
+                      (SimState.gas.alvEnf || 0) / 1.68 + (SimState.gas.alvHal || 0) / 0.75;
+    $("txtMac").innerHTML = expValid ? SimState.gas.mac.toFixed(2) : "--";
     $("txtMac").title = expValid ? ("Agent only: " + tmpMacAgent.toFixed(2)) : "";
 
     var macColor = "#FFFFFF";
     if (expValid) {
-        if (PrpAlvSev > 0.05 || (UserVaporizerStr == "Sevoflurane" && UserVaporizerAmount > 0)) { macColor = "#FFE600"; }
-        else if (PrpAlvDes > 0.1 || (UserVaporizerStr == "Desflurane" && UserVaporizerAmount > 0)) { macColor = "#38BDF8"; }
-        else if (PrpAlvIso > 0.05 || (UserVaporizerStr == "Isoflurane" && UserVaporizerAmount > 0)) { macColor = "#C084FC"; }
-        else if (PrpAlvEnf > 0.05 || (UserVaporizerStr == "Enflurane" && UserVaporizerAmount > 0)) { macColor = "#FB923C"; }
-        else if (PrpAlvHal > 0.05 || (UserVaporizerStr == "Halothane" && UserVaporizerAmount > 0)) { macColor = "#F87171"; }
-        else if (PrpAlvN2O > 5) { macColor = "#60A5FA"; }
+        if (SimState.gas.alvSev > 0.05 || (SimState.vent.vaporizerStr == "Sevoflurane" && SimState.vent.vaporizerAmount > 0)) { macColor = "#FFE600"; }
+        else if (SimState.gas.alvDes > 0.1 || (SimState.vent.vaporizerStr == "Desflurane" && SimState.vent.vaporizerAmount > 0)) { macColor = "#38BDF8"; }
+        else if (SimState.gas.alvIso > 0.05 || (SimState.vent.vaporizerStr == "Isoflurane" && SimState.vent.vaporizerAmount > 0)) { macColor = "#C084FC"; }
+        else if (SimState.gas.alvEnf > 0.05 || (SimState.vent.vaporizerStr == "Enflurane" && SimState.vent.vaporizerAmount > 0)) { macColor = "#FB923C"; }
+        else if (SimState.gas.alvHal > 0.05 || (SimState.vent.vaporizerStr == "Halothane" && SimState.vent.vaporizerAmount > 0)) { macColor = "#F87171"; }
+        else if (SimState.gas.alvN2O > 5) { macColor = "#60A5FA"; }
     }
     $("txtMac").style.color = macColor;
 }
@@ -125,12 +125,12 @@ function RefreshSpiroDisplay() {
     var expValid = IsBreathDataValid();
     $("lblPip").show();
     $("lblPeep").show();
-    $("txtPip").innerHTML = expValid ? PrpMonPip.toFixed(0) : "--";
-    $("txtPeep").innerHTML = expValid ? PrpMonPeep.toFixed(0) : "--";
+    $("txtPip").innerHTML = expValid ? SimState.resp.monPip.toFixed(0) : "--";
+    $("txtPeep").innerHTML = expValid ? SimState.resp.monPeep.toFixed(0) : "--";
     $("lblTv").show();
     $("lblRr").show();
-    $("txtTv").innerHTML = expValid ? PrpMonTv.toFixed(0) : "--";
-    $("txtRr").innerHTML = expValid ? PrpMonRr.toFixed(0) : "--";
+    $("txtTv").innerHTML = expValid ? SimState.resp.monTv.toFixed(0) : "--";
+    $("txtRr").innerHTML = expValid ? SimState.resp.monRr.toFixed(0) : "--";
 }
 
 function SyncExamModeVisibility() {
@@ -138,9 +138,9 @@ function SyncExamModeVisibility() {
     var menuExam = $("menuExamMode");
     var examOn = Boolean(SimState && SimState.ui && SimState.ui.examMode);
     if (scoreEl) {
-        scoreEl.style.display = (examOn && UserCaseRunning) ? "inline-block" : "none";
-        if (CurrentCase) {
-            scoreEl.textContent = "Score: " + Score + " / " + CurrentCase.possiblePoints;
+        scoreEl.style.display = (examOn && SimState.case.running) ? "inline-block" : "none";
+        if (SimState.case.currentCase) {
+            scoreEl.textContent = "Score: " + SimState.case.score + " / " + SimState.case.currentCase.possiblePoints;
         }
     }
     if (menuExam) {
@@ -149,15 +149,15 @@ function SyncExamModeVisibility() {
 }
 
 function UpdateNumberDisplay() {
-    if (!CurrentCase || !CurrentState) return;
+    if (!SimState.case.currentCase || !SimState.case.currentState) return;
     var monState = EnsureMonitorDisplayState();
 
     var forceAll = (
-        CaseTimeInSec === 0 ||
-        CaseTimeInSec < MonNextSpo2Time - 5 ||
-        (monState && (monState.lastNumberTime === undefined || CaseTimeInSec < monState.lastNumberTime))
+        SimState.case.timeInSec === 0 ||
+        SimState.case.timeInSec < MonNextSpo2Time - 5 ||
+        (monState && (monState.lastNumberTime === undefined || SimState.case.timeInSec < monState.lastNumberTime))
     );
-    if (monState) { monState.lastNumberTime = CaseTimeInSec; }
+    if (monState) { monState.lastNumberTime = SimState.case.timeInSec; }
 
     if (forceAll) {
         MonNextSpo2Time = 0;
@@ -185,7 +185,7 @@ function UpdateNumberDisplay() {
 
     var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
     var arr = (typeof DynamicArrhythmia !== "undefined" && DynamicArrhythmia) ? DynamicArrhythmia : null;
-    var curRhythm = CurrentState.rhythm || "Sinus1";
+    var curRhythm = SimState.case.currentState.rhythm || "Sinus1";
     var isPea = Boolean(hemo && hemo.peaActive && !hemo.dead);
     var isPulselessVt = Boolean(hemo && hemo.pulselessVtach && curRhythm === "Vtach3" && !hemo.dead);
     var isDead = Boolean(hemo && hemo.dead);
@@ -205,71 +205,71 @@ function UpdateNumberDisplay() {
             $("txtHr").innerHTML = "0";
         } else if (isPauseWindow) {
             $("txtHr").innerHTML = "---";
-        } else if (forceAll || PddHr < 15) {
-            $("txtHr").innerHTML = PddHr.toFixed(0);
+        } else if (forceAll || SimState.hemo.hr < 15) {
+            $("txtHr").innerHTML = SimState.hemo.hr.toFixed(0);
         }
-        if (forceAll || CaseTimeInSec >= MonNextStTime) {
-            $("txtII").innerHTML = "II " + CurrentState.stSegII.toFixed(1);
-            $("txtV5").innerHTML = "V5 " + CurrentState.stSegV5.toFixed(1);
-            MonNextStTime = CaseTimeInSec + 5;
+        if (forceAll || SimState.case.timeInSec >= MonNextStTime) {
+            $("txtII").innerHTML = "II " + SimState.case.currentState.stSegII.toFixed(1);
+            $("txtV5").innerHTML = "V5 " + SimState.case.currentState.stSegV5.toFixed(1);
+            MonNextStTime = SimState.case.timeInSec + 5;
         }
     }
     $("btnPlaySound").hide();
 
-    if (UserMonitorDisplayStr == "nbp") {
-        if (UserNbpInterval === 0 || UserNbpModeStr != "waiting") {
+    if (SimState.monitor.displayStr == "nbp") {
+        if (SimState.monitor.nbpInterval === 0 || SimState.monitor.nbpModeStr != "waiting") {
             $("txtMin").innerHTML = "";
-        } else if (NbpTimer < 2) {
-            NbpTimer = Math.round(UserNbpInterval * 60);
-            UserNbpModeStr = "inflating";
+        } else if (SimState.monitor.nbpTimer < 2) {
+            SimState.monitor.nbpTimer = Math.round(SimState.monitor.nbpInterval * 60);
+            SimState.monitor.nbpModeStr = "inflating";
             $("txtMin").innerHTML = "";
-            NbpM = 0;
+            SimState.monitor.nbpM = 0;
         } else {
-            NbpTimer -= 1;
-            var nbpMin = Math.floor(NbpTimer / 60);
-            var nbpSec = Math.floor(NbpTimer % 60);
+            SimState.monitor.nbpTimer -= 1;
+            var nbpMin = Math.floor(SimState.monitor.nbpTimer / 60);
+            var nbpSec = Math.floor(SimState.monitor.nbpTimer % 60);
             $("txtMin").innerHTML = nbpMin + ":" + (nbpSec < 10 ? "0" : "") + nbpSec;
         }
 
-        if (UserNbpModeStr == "inflating") {
-            if (NbpM > 0) { NbpM = 0; }
-            NbpM -= 16;
-            $("txtM").innerHTML = "Cuff  " + (-NbpM);
-            if (-NbpM > Math.max(100, PddAbpS + 20)) { UserNbpModeStr = "deflating"; }
-        } else if (UserNbpModeStr == "deflating") {
-            NbpM += 8;
-            if (-NbpM < Math.max(24, PddAbpD - 20)) {
-                UserNbpModeStr = "waiting";
-                NbpS = Math.round(PddAbpS + (8 * Math.random() - 4));
-                NbpD = Math.round(PddAbpD + (4 * Math.random() - 2));
-                NbpD = Math.max(0, Math.min(NbpD, NbpS));
-                NbpM = Math.max(0, Math.round((NbpS + 2 * NbpD) / 3));
-                if (isDead || ((isPea || isPulselessVt) && !UserDoingCprFlag) || NbpS < 28 || (NbpS - NbpD) < 5) {
+        if (SimState.monitor.nbpModeStr == "inflating") {
+            if (SimState.monitor.nbpM > 0) { SimState.monitor.nbpM = 0; }
+            SimState.monitor.nbpM -= 16;
+            $("txtM").innerHTML = "Cuff  " + (-SimState.monitor.nbpM);
+            if (-SimState.monitor.nbpM > Math.max(100, SimState.hemo.abpS + 20)) { SimState.monitor.nbpModeStr = "deflating"; }
+        } else if (SimState.monitor.nbpModeStr == "deflating") {
+            SimState.monitor.nbpM += 8;
+            if (-SimState.monitor.nbpM < Math.max(24, SimState.hemo.abpD - 20)) {
+                SimState.monitor.nbpModeStr = "waiting";
+                SimState.monitor.nbpS = Math.round(SimState.hemo.abpS + (8 * Math.random() - 4));
+                SimState.monitor.nbpD = Math.round(SimState.hemo.abpD + (4 * Math.random() - 2));
+                SimState.monitor.nbpD = Math.max(0, Math.min(SimState.monitor.nbpD, SimState.monitor.nbpS));
+                SimState.monitor.nbpM = Math.max(0, Math.round((SimState.monitor.nbpS + 2 * SimState.monitor.nbpD) / 3));
+                if (isDead || ((isPea || isPulselessVt) && !SimState.hemo.doingCprFlag) || SimState.monitor.nbpS < 28 || (SimState.monitor.nbpS - SimState.monitor.nbpD) < 5) {
                     $("txtS-D").innerHTML = "====";
                     $("txtM").innerHTML = "";
                 } else {
-                    $("txtS-D").innerHTML = NbpS.toFixed(0) + " / " + NbpD.toFixed(0);
-                    $("txtM").innerHTML = NbpM.toFixed(0);
-                    if (typeof RecordBpPoint === "function") { RecordBpPoint(NbpS, NbpD); }
+                    $("txtS-D").innerHTML = SimState.monitor.nbpS.toFixed(0) + " / " + SimState.monitor.nbpD.toFixed(0);
+                    $("txtM").innerHTML = SimState.monitor.nbpM.toFixed(0);
+                    if (typeof RecordBpPoint === "function") { RecordBpPoint(SimState.monitor.nbpS, SimState.monitor.nbpD); }
                 }
             } else {
-                $("txtM").innerHTML = "Cuff  " + (-NbpM);
+                $("txtM").innerHTML = "Cuff  " + (-SimState.monitor.nbpM);
             }
         }
         $("txtS-D").show();
         $("txtM").show();
         $("txtMin").show();
-    } else if (UserMonitorDisplayStr == "abp") {
+    } else if (SimState.monitor.displayStr == "abp") {
         var abpAl = (typeof SimState !== "undefined" && SimState) ? SimState.alarms : null;
         var abpConfirmed = Boolean(abpAl && abpAl.abpNoPulseConfirmed);
         var abpRawNoPulse = Boolean(
-            !UserDoingCprFlag && (
+            !SimState.hemo.doingCprFlag && (
                 isPea ||
                 isPulselessVt ||
                 curRhythm === "Asystole1" ||
                 curRhythm === "Vfib2" ||
-                PddAbpM < 25 ||
-                (PddAbpS - PddAbpD) < 5
+                SimState.hemo.abpM < 25 ||
+                (SimState.hemo.abpS - SimState.hemo.abpD) < 5
             )
         );
         if (isDead || (abpRawNoPulse && abpConfirmed)) {
@@ -282,9 +282,9 @@ function UpdateNumberDisplay() {
         $("txtSpo2Sat").innerHTML = "---";
         $("txtSpo2Hr").innerHTML = "Rate ---";
         $("txtSpo2signal").innerHTML = "";
-    } else if (forceAll || CaseTimeInSec >= MonNextSpo2Time) {
-        var rhythm = CurrentState.rhythm || "Sinus1";
-        var isArrest = (isDead || isPea || isPulselessVt || rhythm === "Asystole1" || rhythm === "Vfib2" || PddHr < 11);
+    } else if (forceAll || SimState.case.timeInSec >= MonNextSpo2Time) {
+        var rhythm = SimState.case.currentState.rhythm || "Sinus1";
+        var isArrest = (isDead || isPea || isPulselessVt || rhythm === "Asystole1" || rhythm === "Vfib2" || SimState.hemo.hr < 11);
         var spAl = (typeof SimState !== "undefined" && SimState) ? SimState.alarms : null;
         var spo2Confirmed = Boolean(spAl && spAl.spo2NoPerfConfirmed);
         var spo2Empty = (!$("txtSpo2Sat") || $("txtSpo2Sat").textContent.trim() === "");
@@ -292,24 +292,24 @@ function UpdateNumberDisplay() {
             $("txtSpo2Sat").innerHTML = "---";
             $("txtSpo2Hr").innerHTML = "Rate ---";
             $("txtSpo2signal").innerHTML = "";
-        } else if (isArrest && UserDoingCprFlag) {
-            $("txtSpo2Sat").innerHTML = PrpSpO2.toFixed(0);
+        } else if (isArrest && SimState.hemo.doingCprFlag) {
+            $("txtSpo2Sat").innerHTML = SimState.gas.spo2.toFixed(0);
             $("txtSpo2Hr").innerHTML = "Rate 100";
             $("txtSpo2signal").innerHTML = "*";
-        } else if (CurrentState.spSignal > 0 && !isArrest) {
-            $("txtSpo2Sat").innerHTML = PrpSpO2.toFixed(0);
-            $("txtSpo2Hr").innerHTML = "Rate " + PddSpRate.toFixed(0);
-            $("txtSpo2signal").innerHTML = "*".repeat(Math.max(1, Math.min(3, CurrentState.spSignal)));
+        } else if (SimState.case.currentState.spSignal > 0 && !isArrest) {
+            $("txtSpo2Sat").innerHTML = SimState.gas.spo2.toFixed(0);
+            $("txtSpo2Hr").innerHTML = "Rate " + SimState.hemo.spRate.toFixed(0);
+            $("txtSpo2signal").innerHTML = "*".repeat(Math.max(1, Math.min(3, SimState.case.currentState.spSignal)));
         } else if (spo2Confirmed || spo2Empty) {
             $("txtSpo2Sat").innerHTML = "---";
             $("txtSpo2Hr").innerHTML = "Rate ---";
             $("txtSpo2signal").innerHTML = "";
         }
-        MonNextSpo2Time = CaseTimeInSec + 2 + Math.floor(Math.random() * 2);
+        MonNextSpo2Time = SimState.case.timeInSec + 2 + Math.floor(Math.random() * 2);
     }
 
-    var connChanged = (UserConnectedFlag !== MonLastConnected);
-    var isBreathing = (UserConnectedFlag && PrpMonRr > 0 && PrpMonTv > 0);
+    var connChanged = (SimState.monitor.connectedFlag !== MonLastConnected);
+    var isBreathing = (SimState.monitor.connectedFlag && SimState.resp.monRr > 0 && SimState.resp.monTv > 0);
     var curExpValid = IsBreathDataValid();
     var expValidChanged = (monState && (monState.lastExpValid !== curExpValid || monState.lastFaultGasOff !== faultGasOff));
     if (monState) {
@@ -317,24 +317,24 @@ function UpdateNumberDisplay() {
         monState.lastFaultGasOff = faultGasOff;
     }
 
-    if (forceAll || connChanged || expValidChanged || (!isBreathing && CaseTimeInSec >= MonNextAgmTime)) {
+    if (forceAll || connChanged || expValidChanged || (!isBreathing && SimState.case.timeInSec >= MonNextAgmTime)) {
         RefreshAgmDisplay();
-        MonNextAgmTime = CaseTimeInSec + 4;
+        MonNextAgmTime = SimState.case.timeInSec + 4;
     }
-    if (forceAll || connChanged || expValidChanged || (!isBreathing && CaseTimeInSec >= MonNextSpiroTime)) {
+    if (forceAll || connChanged || expValidChanged || (!isBreathing && SimState.case.timeInSec >= MonNextSpiroTime)) {
         RefreshSpiroDisplay();
-        MonNextSpiroTime = CaseTimeInSec + 3;
+        MonNextSpiroTime = SimState.case.timeInSec + 3;
     }
-    MonLastConnected = UserConnectedFlag;
+    MonLastConnected = SimState.monitor.connectedFlag;
 
     var lastShownTemp = parseFloat($("txtTemperature").innerHTML);
     if (faultTempOff) {
         $("txtTemperature").show();
         $("txtTemperature").innerHTML = "--.-";
-    } else if (forceAll || CaseTimeInSec >= MonNextTempTime || isNaN(lastShownTemp) || Math.abs(PrpTemperature - lastShownTemp) >= 0.2) {
+    } else if (forceAll || SimState.case.timeInSec >= MonNextTempTime || isNaN(lastShownTemp) || Math.abs(SimState.hemo.temperature - lastShownTemp) >= 0.2) {
         $("txtTemperature").show();
-        $("txtTemperature").innerHTML = PrpTemperature.toFixed(1);
-        MonNextTempTime = CaseTimeInSec + 12;
+        $("txtTemperature").innerHTML = SimState.hemo.temperature.toFixed(1);
+        MonNextTempTime = SimState.case.timeInSec + 12;
     }
     if (typeof RefreshCeCpStrip === "function" && SimState && SimState.ui && SimState.ui.activeTab === "drugs" && SimState.drugs && SimState.drugs.ceStripOpen) {
         RefreshCeCpStrip();
@@ -575,16 +575,16 @@ function BootAnesthSim() {
     InitializeHemoWaveforms();
     FitSimulatorToViewport();
 
-    HemoContext = MakeSharpContext("canvasHemo");
-    HemoContext.lineWidth = 1.25;
-    HemoContext.lineCap = "round";
-    HemoContext.lineJoin = "round";
+    SimState.canvas.hemoContext = MakeSharpContext("canvasHemo");
+    SimState.canvas.hemoContext.lineWidth = 1.25;
+    SimState.canvas.hemoContext.lineCap = "round";
+    SimState.canvas.hemoContext.lineJoin = "round";
 
-    RespContext = MakeSharpContext("canvasResp");
-    RespContext.strokeStyle = "#7CE8FF";
-    RespContext.lineWidth = 1.25;
-    RespContext.lineCap = "round";
-    RespContext.lineJoin = "round";
+    SimState.canvas.respContext = MakeSharpContext("canvasResp");
+    SimState.canvas.respContext.strokeStyle = "#7CE8FF";
+    SimState.canvas.respContext.lineWidth = 1.25;
+    SimState.canvas.respContext.lineCap = "round";
+    SimState.canvas.respContext.lineJoin = "round";
 
     // Header actions
     $("btnTime").observe("click", ClickBtnTime);
@@ -626,7 +626,7 @@ function BootAnesthSim() {
                 return;
             }
             CloseOverflowMenu();
-            if (UserCaseRunning && (!CurrentState || CurrentState.finalState === 0)) {
+            if (SimState.case.running && (!SimState.case.currentState || SimState.case.currentState.finalState === 0)) {
                 if (typeof OpenOverlay === "function") OpenOverlay("newcase");
             } else {
                 ClickBtnStartNewCase();
@@ -667,7 +667,7 @@ function BootAnesthSim() {
                 return;
             }
             CloseOverflowMenu();
-            if (UserCaseRunning && typeof ShowDebriefOverlay === "function") {
+            if (SimState.case.running && typeof ShowDebriefOverlay === "function") {
                 ShowDebriefOverlay();
             }
         });
@@ -687,16 +687,16 @@ function BootAnesthSim() {
     // Quick Dock View Log + Bag button
     if ($("btnDockViewLog")) {
         $("btnDockViewLog").observe("click", function () {
-            if (!UserCaseRunning) return;
+            if (!SimState.case.running) return;
             if (typeof CloseOverlay === "function") CloseOverlay();
             if (typeof SwitchWorkspaceTab === "function") SwitchWorkspaceTab("chart", "log");
         });
     }
     if ($("btnQuickBag")) {
         $("btnQuickBag").observe("click", function () {
-            if (!UserCaseRunning || UserBreathModeStr !== "bagControl") return;
+            if (!SimState.case.running || SimState.vent.breathModeStr !== "bagControl") return;
             UserManualBreathPending = true;
-            CaseLogStr2 += "Manual bag breath delivered.\n";
+            SimState.ui.caseLogStr2 += "Manual bag breath delivered.\n";
             if (typeof RecordEvent === "function") RecordEvent("Bag Breath", "vent");
         });
     }
@@ -709,8 +709,8 @@ function BootAnesthSim() {
     // Monitor + Gas Controls
     $("btnGo").observe("click", GoNbp);
     $("selNbpInterval").observe("change", SetNbpInterval);
-    UserNbpInterval = parseFloat($("selNbpInterval").value) || 0;
-    NbpTimer = Math.round(UserNbpInterval * 60);
+    SimState.monitor.nbpInterval = parseFloat($("selNbpInterval").value) || 0;
+    SimState.monitor.nbpTimer = Math.round(SimState.monitor.nbpInterval * 60);
 
     $("btnPlaySound").observe("click", PlaySound);
     if ($("btnHeaderTone")) { $("btnHeaderTone").observe("click", PlaySound); }

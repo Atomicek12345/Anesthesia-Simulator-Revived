@@ -360,7 +360,7 @@ var CAREER_SURGICAL_TEMPLATES = [
     {
         id: "ob_csec", specialty: "obstetric", name: "Emergency Cesarean Section",
         demos: [3], position: "leftUterine", prepRange: [30, 40], durRange: [460, 580], closingRange: [90, 115], eblRate: 9.0, pipBase: 24, reactMult: 1.1,
-        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: true, isPregnant: true, neuraxialOptions: ["spinal", "epidural"], minBlockLevel: 14,
+        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: true, isPregnant: true, neuraxialOptions: ["spinal", "epidural"], minBlockLevel: 15,
         monitors: ["Left uterine displacement", "Large-bore IV access"], compWeights: { C87_pph: 3.2, C86_ob_difficult_airway: 2.0, C27_aspiration: 1.8 },
         note: "Obstetric emergency: full stomach RSI, left uterine displacement, and hemorrhage readiness."
     },
@@ -406,8 +406,8 @@ var CAREER_SURGICAL_TEMPLATES = [
  */
 function BuildCareerDebrief(ctx, isPreview) {
     var lines = [];
-    var passed = (CurrentState.finalState === 1);
-    var failed = (CurrentState.finalState === -1);
+    var passed = (SimState.case.currentState.finalState === 1);
+    var failed = (SimState.case.currentState.finalState === -1);
 
     if (!ctx.outcomeRecorded && (passed || failed)) {
         ctx.outcomeRecorded = true;
@@ -662,15 +662,15 @@ function ClearOrTabBadge() {
 function StepSurgeonRequests(ctx, dt, isArrest) {
     if (!SimState || !SimState.case || !ctx.template) return;
     var step = (typeof dt === "number" && isFinite(dt) && dt > 0) ? dt : 1;
-    var isActiveSurg = (UserSurgeonModeStr === "makingIncision" || UserSurgeonModeStr === "operating");
-    var isOperating = (UserSurgeonModeStr === "operating");
-    var isClosing = (UserSurgeonModeStr === "closing");
+    var isActiveSurg = (SimState.case.surgeonModeStr === "makingIncision" || SimState.case.surgeonModeStr === "operating");
+    var isOperating = (SimState.case.surgeonModeStr === "operating");
+    var isClosing = (SimState.case.surgeonModeStr === "closing");
 
     if (isActiveSurg) ctx.incisionSec = (ctx.incisionSec || 0) + step;
     if (isOperating) ctx.activeSurgSec = (ctx.activeSurgSec || 0) + step;
     if (isClosing) ctx.closingSec = (ctx.closingSec || 0) + step;
 
-    if (isArrest || UserSurgeonModeStr === "done" || UserSurgeonModeStr === "waitingForPrep") {
+    if (isArrest || SimState.case.surgeonModeStr === "done" || SimState.case.surgeonModeStr === "waitingForPrep") {
         if (SimState.case.surgeonReq && SimState.case.surgeonReq.status === "active") {
             SimState.case.surgeonReq = null;
             ClearOrTabBadge();
@@ -693,19 +693,19 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             + 0.45 * CareerDrugCe("Morphine") + 0.60 * CareerDrugCe("Hydromorphone"));
     var nx = (SimState && SimState.neuraxial) ? SimState.neuraxial : {};
     var isPrimaryNeuraxial = (ctx.technique === "spinal" || ctx.technique === "epidural");
-    var hasAirwaySecured = (UserAirwayStr === "tube" || UserAirwayStr === "lma" || UserAirwayStr === "crico");
+    var hasAirwaySecured = (SimState.airway.airwayStr === "tube" || SimState.airway.airwayStr === "lma" || SimState.airway.airwayStr === "crico");
     var minReqBlock = tpl.minBlockLevel || 10;
     var blockAdequate = Boolean(nx.placed && !nx.patchy && (nx.blockLevel || 0) >= (minReqBlock - 1) && (nx.blockDensity || 0) >= 0.50);
     var neuraxialSoloActive = Boolean(isPrimaryNeuraxial && !nx.convertedToGa);
-    if (neuraxialSoloActive && nx.placed && hasAirwaySecured && (PddDoa >= 0.60 || PrpMac >= 0.60)) {
+    if (neuraxialSoloActive && hasAirwaySecured && (SimState.drugs.doa >= 0.60 || SimState.gas.mac >= 0.60)) {
         nx.convertedToGa = true;
     }
-    var hasArtLine = Boolean(typeof UserInsertedArtLineFlag !== "undefined" && UserInsertedArtLineFlag);
-    var nbpMap = (typeof NbpM !== "undefined" && Number.isFinite(NbpM) && NbpM > 0) ? Math.round(NbpM) : 0;
-    var trueMap = Number.isFinite(PddAbpM) ? Math.round(PddAbpM) : 80;
+    var hasArtLine = Boolean(typeof SimState.monitor.insertedArtLineFlag !== "undefined" && SimState.monitor.insertedArtLineFlag);
+    var nbpMap = (typeof SimState.monitor.nbpM !== "undefined" && Number.isFinite(SimState.monitor.nbpM) && SimState.monitor.nbpM > 0) ? Math.round(SimState.monitor.nbpM) : 0;
+    var trueMap = Number.isFinite(SimState.hemo.abpM) ? Math.round(SimState.hemo.abpM) : 80;
     var hasMeasuredBp = hasArtLine || nbpMap > 0;
     var measuredMap = hasArtLine ? trueMap : nbpMap;
-    var hrNow = Number.isFinite(PddHr) ? PddHr : 75;
+    var hrNow = Number.isFinite(SimState.hemo.hr) ? SimState.hemo.hr : 75;
     var baseHr = Number.isFinite(ctx.baseHr) ? ctx.baseHr : 75;
     var baseMap = Number.isFinite(ctx.baseMap) ? ctx.baseMap : 85;
     var minMapFloor = (ctx.demo.cat === "neonatal") ? 42 : ((ctx.demo.cat === "pediatric") ? 50 : (tpl.bpTarget === "high" ? Math.round(baseMap * 0.90) : 60));
@@ -714,13 +714,13 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
         ? "for cerebral perfusion"
         : ((tpl.needsHeparin && ctx.askedHeparin) ? "for clamp perfusion" : "for organ perfusion");
     var abxAllergy = Boolean(ctx.allergies && ctx.allergies.indexOf("Cefazolin") !== -1);
-    var isConnected = (typeof UserConnectedFlag === "undefined") ? true : Boolean(UserConnectedFlag);
+    var isConnected = (typeof SimState.monitor.connectedFlag === "undefined") ? true : Boolean(SimState.monitor.connectedFlag);
     var drugActive = function (name, minCe) {
         return (typeof CcDrugActive === "function") ? CcDrugActive(name, minCe) : (CareerDrugCe(name) >= (minCe || 0.05));
     };
 
-    var tempNow = (typeof PrpTemperature !== "undefined" && Number.isFinite(PrpTemperature)) ? PrpTemperature : 36.8;
-    if (CaseTimeInSec < (ctx.lastReqEndSec || 0)) {
+    var tempNow = (typeof SimState.hemo.temperature !== "undefined" && Number.isFinite(SimState.hemo.temperature)) ? SimState.hemo.temperature : 36.8;
+    if (SimState.case.timeInSec < (ctx.lastReqEndSec || 0)) {
         ctx.lastReqEndSec = 0;
     }
 
@@ -742,21 +742,21 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             case "needAntibiotic":
                 return drugActive("Cefazolin", 0.02) || abxAllergy;
             case "needPosition":
-                return UserPositionStr === tpl.position;
+                return SimState.ui.positionStr === tpl.position;
             case "needOpioid":
                 return blockAdequate || opiCe >= 0.45 || (hrNow <= baseHr + 10 && (!hasMeasuredBp || measuredMap <= baseMap + 12));
             case "needHypnotic":
-                return PddDoa >= 0.68 || PrpMac >= 0.70;
+                return SimState.drugs.doa >= 0.68 || SimState.gas.mac >= 0.70;
             case "needSedation":
-                return PddDoa >= 0.18 || hrNow <= baseHr + 10 || opiCe >= 0.30;
+                return SimState.drugs.doa >= 0.18 || hrNow <= baseHr + 10 || opiCe >= 0.30;
             case "needConvertGa":
-                if (hasAirwaySecured && (PddDoa >= 0.60 || PrpMac >= 0.60)) {
+                if (hasAirwaySecured && (SimState.drugs.doa >= 0.60 || SimState.gas.mac >= 0.60)) {
                     nx.convertedToGa = true;
                     return true;
                 }
                 return false;
             case "needNmb":
-                return PddNmb >= 0.36;
+                return SimState.drugs.nmb >= 0.36;
             case "needHeparin":
                 return drugActive("Heparin", 0.10);
             case "needProtamine":
@@ -770,9 +770,9 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
                     ? (hasMeasuredBp && measuredMap >= minMapFloor)
                     : (hasMeasuredBp && measuredMap <= maxMapCap);
             case "needPipRelief":
-                return PrpMonPip < 31 || UserBreathModeStr === "spontaneous" || !isConnected;
+                return SimState.resp.monPip < 31 || SimState.vent.breathModeStr === "spontaneous" || !isConnected;
             case "readyToWake":
-                return PddDoa < 0.50 && PddNmb < 0.30;
+                return SimState.drugs.doa < 0.50 && SimState.drugs.nmb < 0.30;
             default:
                 return true;
         }
@@ -781,34 +781,34 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
     if (req && req.status === "active") {
         if (isStaleForPhase(req)) {
             SimState.case.surgeonReq = null;
-            ctx.lastReqEndSec = CaseTimeInSec;
+            ctx.lastReqEndSec = SimState.case.timeInSec;
             ClearOrTabBadge();
             if (typeof UpdateSurgeonReqUi === "function") UpdateSurgeonReqUi();
             return;
         }
         if (checkSolved(req)) {
             req.status = "resolved";
-            if (req.haltedSurgery && UserSurgeonModeStr === "stopped") {
+            if (req.haltedSurgery && SimState.case.surgeonModeStr === "stopped") {
                 req.message = "Good. Click Resume when ready.";
             } else {
                 req.message = (ctx.surgeonTemperament === "demanding")
                     ? "Good, continuing."
                     : "Thanks, much better.";
             }
-            req.resolvedAtSec = CaseTimeInSec;
-            ctx.lastReqEndSec = CaseTimeInSec;
+            req.resolvedAtSec = SimState.case.timeInSec;
+            ctx.lastReqEndSec = SimState.case.timeInSec;
             ClearOrTabBadge();
-            CaseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  Surgeon acknowledged: " + req.label + ".\n";
+            SimState.ui.caseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  Surgeon acknowledged: " + req.label + ".\n";
             if (typeof PushTimelineEvent === "function") {
                 PushTimelineEvent("surgeon", "Surgeon resolved: " + req.label, "Attempt " + req.attempt + "/3", false);
             }
             if (!Array.isArray(SimState.case.surgeonHistory)) SimState.case.surgeonHistory = [];
-            SimState.case.surgeonHistory.push({ type: req.type, label: req.label, attempts: req.attempt, timeSec: CaseTimeInSec });
+            SimState.case.surgeonHistory.push({ type: req.type, label: req.label, attempts: req.attempt, timeSec: SimState.case.timeInSec });
             if (typeof UpdateSurgeonReqUi === "function") UpdateSurgeonReqUi();
             return;
         }
 
-        if (UserSurgeonModeStr === "stopped") return;
+        if (SimState.case.surgeonModeStr === "stopped") return;
 
         var isCuffBpReq = (!hasArtLine && (req.type === "needCheckBp" || req.type === "needFluidOrBlood" || req.type === "needBpControl"));
         var escalateSec = Math.max(30, Math.round(tempBaseSec * diff.reqCooldownMult)) + (isCuffBpReq ? 20 : 0);
@@ -830,23 +830,23 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
                     ? ("Still low (MAP " + measuredMap + "); volume or pressor.")
                     : ("Sustained hypotension (MAP " + measuredMap + ").");
             } else if (req.type === "needPipRelief") {
-                var livePip = Math.round(PrpMonPip);
+                var livePip = Math.round(SimState.resp.monPip);
                 escMsg = (req.attempt === 2)
                     ? ("PIP still high (" + livePip + " cmH2O).")
                     : ("High peak pressure (" + livePip + " cmH2O); correct now.");
             }
             req.message = escMsg;
-            CaseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  Surgeon (" + req.attempt + "/3): " + req.message + "\n";
+            SimState.ui.caseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  Surgeon (" + req.attempt + "/3): " + req.message + "\n";
             var penaltyNote = (req.attempt === 3) ? (" (-" + diff.scorePenalty + " pts)") : "";
             if (typeof PushTimelineEvent === "function") {
                 PushTimelineEvent("surgeon", "Surgeon (" + req.attempt + "/3): " + req.label, req.message + penaltyNote, false);
             }
             var stoppedNow = false;
             if (req.attempt === 3) {
-                Score = Math.max(0, Score - diff.scorePenalty);
+                SimState.case.score = Math.max(0, SimState.case.score - diff.scorePenalty);
                 if (ctx.surgeonTemperament === "demanding" && isOperating && (req.type === "needHypnotic" || req.type === "needNmb" || req.type === "needOpioid")) {
-                    UserSurgeonModeStr = "stopped";
-                    SurgeonStopTime = CaseTimeInSec;
+                    SimState.case.surgeonModeStr = "stopped";
+                    SimState.case.surgeonStopTime = SimState.case.timeInSec;
                     SimState.case.surgicalPhase = "stopped";
                     req.haltedSurgery = true;
                     stoppedNow = true;
@@ -863,7 +863,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
     }
 
     if (req && req.status === "resolved") {
-        if ((CaseTimeInSec - req.resolvedAtSec) >= 5) {
+        if ((SimState.case.timeInSec - req.resolvedAtSec) >= 5) {
             SimState.case.surgeonReq = null;
             ClearOrTabBadge();
             if (typeof UpdateSurgeonReqUi === "function") UpdateSurgeonReqUi();
@@ -871,19 +871,19 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
         return;
     }
 
-    if (UserSurgeonModeStr === "stopped") return;
+    if (SimState.case.surgeonModeStr === "stopped") return;
     var reqCooldown = Math.max(25, Math.min(55, Math.round(surgDur * 0.07)));
     var incGrace = Math.max(15, Math.min(30, Math.round(surgDur * 0.04)));
     var incLateGrace = incGrace + 10;
     var closeGrace = Math.max(15, Math.min(35, Math.round(closingDur * 0.22)));
-    var sinceLast = CaseTimeInSec - (ctx.lastReqEndSec || 0);
+    var sinceLast = SimState.case.timeInSec - (ctx.lastReqEndSec || 0);
     if (ctx.lastReqEndSec > 0 && sinceLast < reqCooldown) return;
     if (isActiveSurg && (ctx.incisionSec || 0) < incGrace) return;
 
     var cand = null;
     var heparinDelay = Math.max(60, Math.round(surgDur * 0.25));
 
-    if (UserSurgeonModeStr === "readyToMakeIncision" && tpl.needsAbx && !abxAllergy && !drugActive("Cefazolin", 0.02) && !ctx.askedAbx) {
+    if (SimState.case.surgeonModeStr === "readyToMakeIncision" && tpl.needsAbx && !abxAllergy && !drugActive("Cefazolin", 0.02) && !ctx.askedAbx) {
         ctx.askedAbx = true;
         cand = {
             type: "needAntibiotic",
@@ -892,7 +892,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "Still waiting on Cefazolin.",
             msg3: "Confirm Cefazolin before opening."
         };
-    } else if ((UserSurgeonModeStr === "prepping" || UserSurgeonModeStr === "readyToMakeIncision") && tpl.position !== "supine" && UserPositionStr !== tpl.position && !ctx.askedPos) {
+    } else if ((SimState.case.surgeonModeStr === "prepping" || SimState.case.surgeonModeStr === "readyToMakeIncision") && tpl.position !== "supine" && SimState.ui.positionStr !== tpl.position && !ctx.askedPos) {
         var posLbl = CareerPositionLabel(tpl.position);
         ctx.askedPos = true;
         cand = {
@@ -928,7 +928,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "Patient uncomfortable; induce GA + airway.",
             msg3: "Convert to GA with LMA/ETT now."
         };
-    } else if (isOperating && (ctx.incisionSec || 0) >= incGrace && neuraxialSoloActive && blockAdequate && PddDoa < 0.14 && hrNow > baseHr + 12 && !ctx.askedSedation) {
+    } else if (isOperating && (ctx.incisionSec || 0) >= incGrace && neuraxialSoloActive && blockAdequate && SimState.drugs.doa < 0.14 && hrNow > baseHr + 12 && !ctx.askedSedation) {
         ctx.askedSedation = true;
         cand = {
             type: "needSedation",
@@ -937,7 +937,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "Patient still tense under drape; light sedation.",
             msg3: "Give light sedation for patient comfort."
         };
-    } else if (isOperating && (ctx.incisionSec || 0) >= incGrace && !neuraxialSoloActive && PddDoa < 0.58 && PrpMac < 0.62) {
+    } else if (isOperating && (ctx.incisionSec || 0) >= incGrace && !neuraxialSoloActive && SimState.drugs.doa < 0.58 && SimState.gas.mac < 0.62) {
         cand = {
             type: "needHypnotic",
             label: "Depth",
@@ -945,7 +945,7 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "Still light on stimulation.",
             msg3: "Too light to operate safely."
         };
-    } else if (isOperating && (ctx.incisionSec || 0) >= incLateGrace && !neuraxialSoloActive && tpl.needsRelaxation && PddNmb < 0.28) {
+    } else if (isOperating && (ctx.incisionSec || 0) >= incLateGrace && !neuraxialSoloActive && tpl.needsRelaxation && SimState.drugs.nmb < 0.28) {
         cand = {
             type: "needNmb",
             label: "Relaxation",
@@ -996,15 +996,15 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "Field oozing at MAP " + measuredMap + "; lower gently.",
             msg3: "MAP too high (" + measuredMap + "); target <= " + maxMapCap + "."
         };
-    } else if (isOperating && (ctx.incisionSec || 0) >= incGrace && PrpMonPip >= 34 && UserBreathModeStr !== "spontaneous") {
+    } else if (isOperating && (ctx.incisionSec || 0) >= incGrace && SimState.resp.monPip >= 34 && SimState.vent.breathModeStr !== "spontaneous") {
         cand = {
             type: "needPipRelief",
             label: "Airway Pressure",
-            msg1: "PIP is " + Math.round(PrpMonPip) + " cmH2O; please check.",
-            msg2: "PIP still high (" + Math.round(PrpMonPip) + " cmH2O).",
+            msg1: "PIP is " + Math.round(SimState.resp.monPip) + " cmH2O; please check.",
+            msg2: "PIP still high (" + Math.round(SimState.resp.monPip) + " cmH2O).",
             msg3: "High peak pressure; correct now."
         };
-    } else if (isClosing && (ctx.closingSec || 0) >= Math.min(closingDur - 20, closeGrace + 5) && (PddDoa > 0.78 || PddNmb > 0.45) && !ctx.askedWake) {
+    } else if (isClosing && (ctx.closingSec || 0) >= Math.min(closingDur - 20, closeGrace + 5) && (SimState.drugs.doa > 0.78 || SimState.drugs.nmb > 0.45) && !ctx.askedWake) {
         ctx.askedWake = true;
         cand = {
             type: "readyToWake",
@@ -1020,10 +1020,10 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
         cand.attempt = 1;
         cand.elapsedSec = 0;
         cand.message = cand.msg1;
-        cand.startedAtSec = CaseTimeInSec;
+        cand.startedAtSec = SimState.case.timeInSec;
         cand.temperament = ctx.surgeonTemperament;
         SimState.case.surgeonReq = cand;
-        CaseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  Surgeon (1/3): " + cand.message + "\n";
+        SimState.ui.caseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  Surgeon (1/3): " + cand.message + "\n";
         if (typeof PushTimelineEvent === "function") {
             PushTimelineEvent("surgeon", "Surgeon (1/3): " + cand.label, cand.message, false);
         }
@@ -1241,8 +1241,8 @@ function GenerateCareerCase(opts) {
             def: def,
             iatrogenic: Boolean(iatrogenic),
             status: "active",
-            startTimeSec: CaseTimeInSec,
-            startTimeStr: (typeof MakeTimeStr === "function") ? MakeTimeStr() : (CaseTimeInSec + "s"),
+            startTimeSec: SimState.case.timeInSec,
+            startTimeStr: (typeof MakeTimeStr === "function") ? MakeTimeStr() : (SimState.case.timeInSec + "s"),
             resolvedTimeStr: "",
             hint: "",
             deltas: {},
@@ -1254,10 +1254,10 @@ function GenerateCareerCase(opts) {
         if (typeof RecordComplication === "function") RecordComplication(def.name);
         if (def.onStart) def.onStart(inst);
         if (inst.hint) {
-            CurrentState.whatNextMsg = inst.hint;
-            if (UserShowingWhatNowFlag && typeof ShowWhatNow === "function") ShowWhatNow();
+            SimState.case.currentState.whatNextMsg = inst.hint;
+            if (SimState.ui.showingWhatNowFlag && typeof ShowWhatNow === "function") ShowWhatNow();
         }
-        CaseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  [EVENT] Clinical change detected.\n";
+        SimState.ui.caseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  [EVENT] Clinical change detected.\n";
         if (typeof PushTimelineEvent === "function") {
             PushTimelineEvent("complication", "Complication onset: " + def.name, "", true);
         }
@@ -1266,18 +1266,18 @@ function GenerateCareerCase(opts) {
     function resolveComplication(inst) {
         if (inst.status === "resolved") return;
         inst.status = "resolved";
-        inst.resolvedTimeStr = (typeof MakeTimeStr === "function") ? MakeTimeStr() : (CaseTimeInSec + "s");
+        inst.resolvedTimeStr = (typeof MakeTimeStr === "function") ? MakeTimeStr() : (SimState.case.timeInSec + "s");
         if (inst.def && inst.def.onResolve) inst.def.onResolve(inst);
         if (inst.onResolve && (!inst.def || inst.onResolve !== inst.def.onResolve)) {
             inst.onResolve(inst);
         }
-        Score += 150;
-        CaseLogStr2 += inst.resolvedTimeStr + "  Clinical event stabilized (+150 points).\n";
+        SimState.case.score += 150;
+        SimState.ui.caseLogStr2 += inst.resolvedTimeStr + "  Clinical event stabilized (+150 points).\n";
         if (typeof PushTimelineEvent === "function") {
             PushTimelineEvent("complication", "Complication resolved: " + (inst.def ? inst.def.name : inst.id), "+150 pts", true);
         }
 
-        if (inst.hint && CurrentState.whatNextMsg === inst.hint) {
+        if (inst.hint && SimState.case.currentState.whatNextMsg === inst.hint) {
             var nextHint = "";
             for (var i = 0; i < ctx.incidents.length; i++) {
                 if (ctx.incidents[i].status === "active" && ctx.incidents[i].hint) {
@@ -1286,14 +1286,14 @@ function GenerateCareerCase(opts) {
                 }
             }
             if (nextHint) {
-                CurrentState.whatNextMsg = nextHint;
-            } else if (UserSurgeonModeStr === "done") {
-                CurrentState.whatNextMsg = "Surgery is complete. Ensure patient is warm, reversed (TOF 4/4), breathing spontaneously, awake, and extubate when safe.";
+                SimState.case.currentState.whatNextMsg = nextHint;
+            } else if (SimState.case.surgeonModeStr === "done") {
+                SimState.case.currentState.whatNextMsg = "Surgery is complete. Ensure patient is warm, reversed (TOF 4/4), breathing spontaneously, awake, and extubate when safe.";
             } else {
-                CurrentState.whatNextMsg = "Stabilized: " + inst.def.name + ". Continue monitoring and anesthetic management.";
+                SimState.case.currentState.whatNextMsg = "Stabilized: " + inst.def.name + ". Continue monitoring and anesthetic management.";
             }
         }
-        if (UserShowingWhatNowFlag && typeof ShowWhatNow === "function") ShowWhatNow();
+        if (SimState.ui.showingWhatNowFlag && typeof ShowWhatNow === "function") ShowWhatNow();
     }
 
     function checkIatrogenicComplications() {
@@ -1322,7 +1322,7 @@ function GenerateCareerCase(opts) {
             }
             if (def.eligible && !def.eligible(ctx)) continue;
             if (def.id === "C79_vap_empty") {
-                if (!vapEmptyArmed || maintStartedAt === -1 || (CaseTimeInSec - maintStartedAt) < 40) continue;
+                if (!vapEmptyArmed || maintStartedAt === -1 || (SimState.case.timeInSec - maintStartedAt) < 40) continue;
             }
             if (def.id === "C84_peds_succ_hyperk" && !succHyperkSusceptible) {
                 continue;
@@ -1330,7 +1330,7 @@ function GenerateCareerCase(opts) {
 
             if (def.trigger && def.trigger(ctx)) {
                 if (def.id === "C20_wooden_chest") {
-                    var bolusKey = "wc_" + Math.floor(CaseTimeInSec / 5);
+                    var bolusKey = "wc_" + Math.floor(SimState.case.timeInSec / 5);
                     if (ctx.checkedBolusKeys[bolusKey]) continue;
                     ctx.checkedBolusKeys[bolusKey] = true;
                     if (Math.random() >= 0.04) continue;
@@ -1446,62 +1446,61 @@ function GenerateCareerCase(opts) {
             ClearOrTabBadge();
         },
         onTick: function (dt) {
-            if (ctx.outcomeRecorded || CurrentState.finalState === 1 || CurrentState.finalState === -1) return;
+            if (ctx.outcomeRecorded || SimState.case.currentState.finalState === 1 || SimState.case.currentState.finalState === -1) return;
             dt = (typeof dt === "number" && isFinite(dt)) ? dt : 1;
 
             var nxTick = (SimState && SimState.neuraxial) ? SimState.neuraxial : {};
             if (ctx.requireTiva && !nxTick.tivaViolationPenalized) {
-                var volAlvTotal = (PrpAlvDes || 0) + (PrpAlvIso || 0) + (PrpAlvSev || 0) + (PrpAlvEnf || 0) + (PrpAlvHal || 0);
+                var volAlvTotal = (SimState.gas.alvDes || 0) + (SimState.gas.alvIso || 0) + (SimState.gas.alvSev || 0) + (SimState.gas.alvEnf || 0) + (SimState.gas.alvHal || 0);
                 if (volAlvTotal > 0.15) {
                     nxTick.tivaViolationWarned = true;
                     nxTick.tivaViolationPenalized = true;
-                    Score = Math.max(0, Score - 150);
-                    CaseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  [ALERT] Volatile agent delivered on a TIVA-required case (-150 pts).\n";
+                    SimState.case.score = Math.max(0, SimState.case.score - 150);
+                    SimState.ui.caseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  [ALERT] Volatile agent delivered on a TIVA-required case (-150 pts).\n";
                     if (typeof PushTimelineEvent === "function") {
                         PushTimelineEvent("event", "Volatile agent used on TIVA-required case", "-150 pts", true);
                     }
-                    CurrentState.whatNextMsg = "Turn off volatile agent immediately and maintain with TIVA.";
-                    if (UserShowingWhatNowFlag && typeof ShowWhatNow === "function") ShowWhatNow();
+                    SimState.case.currentState.whatNextMsg = "Turn off volatile agent immediately and maintain with TIVA.";
+                    if (SimState.ui.showingWhatNowFlag && typeof ShowWhatNow === "function") ShowWhatNow();
                 }
             }
 
-            if (ctx.gaConversionRequired && !ctx.gaConversionTriggered && nxTick.placed && !nxTick.convertedToGa && maintStartedAt !== -1 && (CaseTimeInSec - maintStartedAt) >= Math.max(60, Math.round(ctx.surgDuration * 0.30)) && UserSurgeonModeStr === "operating") {
+            if (ctx.gaConversionRequired && !ctx.gaConversionTriggered && nxTick.placed && !nxTick.convertedToGa && maintStartedAt !== -1 && (SimState.case.timeInSec - maintStartedAt) >= Math.max(60, Math.round(ctx.surgDuration * 0.30)) && SimState.case.surgeonModeStr === "operating") {
                 ctx.gaConversionTriggered = true;
                 nxTick.gaConversionRequired = true;
                 nxTick.gaConversionReason = "Patchy/receding neuraxial block";
                 nxTick.patchy = true;
                 nxTick.blockDensity = Math.min(nxTick.blockDensity || 0, 0.35);
                 nxTick.targetBlockLevel = Math.min(nxTick.targetBlockLevel || 0, 6);
-                CaseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  Patient reports breakthrough discomfort; block becoming patchy.\n";
+                SimState.ui.caseLogStr2 += (typeof MakeTimeStr === "function" ? MakeTimeStr() : "") + "  Patient reports breakthrough discomfort; block becoming patchy.\n";
                 if (typeof PushTimelineEvent === "function") {
                     PushTimelineEvent("event", "Neuraxial block inadequate/receding", "Consider GA conversion", true);
                 }
             }
 
-            var isNeuraxialStart = (ctx.technique === "spinal" || ctx.technique === "epidural");
-            if (!ctx.inductionDone && UserConnectedFlag && (PddDoa >= 0.7 || (isNeuraxialStart && nxTick.placed && (nxTick.blockLevel || 0) >= 8 && (nxTick.blockDensity || 0) >= 0.45))) {
+            if (!ctx.inductionDone && SimState.monitor.connectedFlag && (SimState.drugs.doa >= 0.7 || (nxTick.placed && (nxTick.blockLevel || 0) >= 8 && (nxTick.blockDensity || 0) >= 0.45))) {
                 ctx.inductionDone = true;
-                Score += 100;
+                SimState.case.score += 100;
             }
-            if (indStartedAt === -1 && (PddDoa >= 0.50 || UserTriedLaryTubeFlag || UserTriedLmaFlag || UserAirwayStr === "tube" || UserAirwayStr === "lma" || (nxTick.placed && (nxTick.blockLevel || 0) >= 6))) {
-                indStartedAt = CaseTimeInSec;
+            if (indStartedAt === -1 && (SimState.drugs.doa >= 0.50 || SimState.airway.triedLaryTubeFlag || SimState.airway.triedLmaFlag || SimState.airway.airwayStr === "tube" || SimState.airway.airwayStr === "lma" || (nxTick.placed && (nxTick.blockLevel || 0) >= 6))) {
+                indStartedAt = SimState.case.timeInSec;
             }
-            if (UserSurgeonModeStr === "operating" && maintStartedAt === -1) {
-                maintStartedAt = CaseTimeInSec;
+            if (SimState.case.surgeonModeStr === "operating" && maintStartedAt === -1) {
+                maintStartedAt = SimState.case.timeInSec;
             }
-            if (UserSurgeonModeStr === "closing" && closingStartedAt === -1) {
-                closingStartedAt = CaseTimeInSec;
+            if (SimState.case.surgeonModeStr === "closing" && closingStartedAt === -1) {
+                closingStartedAt = SimState.case.timeInSec;
             }
-            if (UserSurgeonModeStr === "done" && surgDoneAt === -1) {
-                surgDoneAt = CaseTimeInSec;
+            if (SimState.case.surgeonModeStr === "done" && surgDoneAt === -1) {
+                surgDoneAt = SimState.case.timeInSec;
                 var hasActiveInc = ctx.incidents.some(function (inc) { return inc.status === "active"; });
                 if (!hasActiveInc) {
-                    CurrentState.whatNextMsg = "Surgery is complete. Ensure patient is warm, reversed (TOF 4/4), breathing spontaneously, awake, and extubate when safe.";
-                    if (UserShowingWhatNowFlag && typeof ShowWhatNow === "function") ShowWhatNow();
+                    SimState.case.currentState.whatNextMsg = "Surgery is complete. Ensure patient is warm, reversed (TOF 4/4), breathing spontaneously, awake, and extubate when safe.";
+                    if (SimState.ui.showingWhatNowFlag && typeof ShowWhatNow === "function") ShowWhatNow();
                 }
             }
 
-            if (UserAirwayStr === "tube" || UserAirwayStr === "lma" || UserAirwayStr === "crico") {
+            if (SimState.airway.airwayStr === "tube" || SimState.airway.airwayStr === "lma" || SimState.airway.airwayStr === "crico") {
                 ctx.hadAdvancedAirway = true;
             }
 
@@ -1513,20 +1512,20 @@ function GenerateCareerCase(opts) {
 
                 var ready = false;
                 if (item.phase === "induction") {
-                    if (UserSurgeonModeStr === "operating" || UserSurgeonModeStr === "closing" || UserSurgeonModeStr === "done") {
+                    if (SimState.case.surgeonModeStr === "operating" || SimState.case.surgeonModeStr === "closing" || SimState.case.surgeonModeStr === "done") {
                         item.skipped = true;
                         continue;
                     }
-                    if (indStartedAt !== -1 && (CaseTimeInSec - indStartedAt) >= (item.delaySec || 0)) {
+                    if (indStartedAt !== -1 && (SimState.case.timeInSec - indStartedAt) >= (item.delaySec || 0)) {
                         ready = (!item.def.trigger || item.def.trigger(ctx));
                     }
                 } else if (item.phase === "maintenance") {
-                    if (UserSurgeonModeStr === "closing" || UserSurgeonModeStr === "done") {
+                    if (SimState.case.surgeonModeStr === "closing" || SimState.case.surgeonModeStr === "done") {
                         item.skipped = true;
                         continue;
                     }
                     if (maintStartedAt !== -1 && !hasActiveCrisis) {
-                        var maintElapsed = CaseTimeInSec - maintStartedAt;
+                        var maintElapsed = SimState.case.timeInSec - maintStartedAt;
                         var skipMargin = Math.max(45, Math.round(ctx.surgDuration * 0.14));
                         if (maintElapsed > (ctx.surgDuration - skipMargin)) {
                             item.skipped = true;
@@ -1538,9 +1537,9 @@ function GenerateCareerCase(opts) {
                     }
                 } else if (item.phase === "emergence") {
                     if (!hasActiveCrisis) {
-                        var closingElapsed = (closingStartedAt !== -1) ? (CaseTimeInSec - closingStartedAt) : 0;
+                        var closingElapsed = (closingStartedAt !== -1) ? (SimState.case.timeInSec - closingStartedAt) : 0;
                         var emFallback = Math.max(15, Math.round((ctx.closingDuration || 100) * 0.25));
-                        if ((UserSurgeonModeStr === "closing" && closingElapsed >= (item.delaySec || emFallback)) || UserSurgeonModeStr === "done") {
+                        if ((SimState.case.surgeonModeStr === "closing" && closingElapsed >= (item.delaySec || emFallback)) || SimState.case.surgeonModeStr === "done") {
                             ready = (!item.def.trigger || item.def.trigger(ctx));
                         }
                     }
@@ -1568,38 +1567,38 @@ function GenerateCareerCase(opts) {
             }
 
             var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
-            var isArrest = Boolean((hemo && (hemo.peaActive || hemo.pulselessVtach || hemo.dead)) || CurrentState.rhythm === "Asystole1" || CurrentState.rhythm === "Vfib2" || PddHr < 11);
+            var isArrest = Boolean((hemo && (hemo.peaActive || hemo.pulselessVtach || hemo.dead)) || SimState.case.currentState.rhythm === "Asystole1" || SimState.case.currentState.rhythm === "Vfib2" || SimState.hemo.hr < 11);
             ctx.arrestSec = isArrest ? (ctx.arrestSec + dt) : 0;
-            ctx.hypoxiaSec = (PrpSpO2 < 65) ? (ctx.hypoxiaSec + dt) : Math.max(0, ctx.hypoxiaSec - dt);
-            ctx.shockSec = (!isArrest && PddAbpM < 35) ? (ctx.shockSec + dt) : Math.max(0, ctx.shockSec - dt);
+            ctx.hypoxiaSec = (SimState.gas.spo2 < 65) ? (ctx.hypoxiaSec + dt) : Math.max(0, ctx.hypoxiaSec - dt);
+            ctx.shockSec = (!isArrest && SimState.hemo.abpM < 35) ? (ctx.shockSec + dt) : Math.max(0, ctx.shockSec - dt);
 
             StepSurgeonRequests(ctx, dt, isArrest);
 
-            if (hemo && hemo.dead && CurrentState.finalState === 0) {
+            if (hemo && hemo.dead && SimState.case.currentState.finalState === 0) {
                 ctx.failReason = hemo.deathReason || "Irreversible hypoxic-ischemic cardiac arrest";
-                CurrentState.finalState = -1;
-                GradeStr = "Fail";
+                SimState.case.currentState.finalState = -1;
+                SimState.case.gradeStr = "Fail";
                 ctx.outcomeRecorded = true;
                 ctx.savedStats = RecordCareerOutcome(false, ctx.incidents);
                 return;
             }
 
             var allResolved = (activeCount === 0);
-            var extubated = (UserAirwayStr === "none" || UserAirwayStr === "mask");
+            var extubated = (SimState.airway.airwayStr === "none" || SimState.airway.airwayStr === "mask");
             var minHr = (demo.cat === "neonatal") ? 85 : ((demo.cat === "pediatric") ? 65 : 45);
             var minMap = (demo.cat === "neonatal") ? 40 : ((demo.cat === "pediatric") ? 48 : 55);
-            var pureNeuraxialDone = (ctx.technique === "spinal" || ctx.technique === "epidural") && !nxTick.convertedToGa && !ctx.hadAdvancedAirway;
-            var doaPass = pureNeuraxialDone ? (PddDoa < 0.40) : (PddDoa < 0.25);
-            var stableAwake = (UserSurgeonModeStr === "done") && allResolved && extubated &&
-                doaPass && PddNmb < 0.15 && PrpSpO2 >= 92 && PddAbpM >= minMap && PddHr >= minHr && PrpAlvRr >= 6;
+            var pureNeuraxialDone = !nxTick.convertedToGa && !ctx.hadAdvancedAirway && ((ctx.technique === "spinal" || ctx.technique === "epidural") || (nxTick.placed && (nxTick.blockLevel || 0) >= 6));
+            var doaPass = pureNeuraxialDone ? (SimState.drugs.doa < 0.40) : (SimState.drugs.doa < 0.25);
+            var stableAwake = (SimState.case.surgeonModeStr === "done") && allResolved && extubated &&
+                doaPass && SimState.drugs.nmb < 0.15 && SimState.gas.spo2 >= 92 && SimState.hemo.abpM >= minMap && SimState.hemo.hr >= minHr && SimState.resp.alvRr >= 6;
 
             ctx.stableRecoverySec = stableAwake ? (ctx.stableRecoverySec + dt) : 0;
             if (ctx.stableRecoverySec >= 10) {
-                Score = Math.min(1000, Score + 400);
-                var reqPoints = (CurrentCase && CurrentCase.possiblePoints) ? (CurrentCase.possiblePoints * 0.7) : 700;
-                var careerPassed = (Score >= reqPoints);
-                CurrentState.finalState = 1;
-                GradeStr = careerPassed ? "Pass" : "Fail";
+                SimState.case.score = Math.min(1000, SimState.case.score + 400);
+                var reqPoints = (SimState.case.currentCase && SimState.case.currentCase.possiblePoints) ? (SimState.case.currentCase.possiblePoints * 0.7) : 700;
+                var careerPassed = (SimState.case.score >= reqPoints);
+                SimState.case.currentState.finalState = 1;
+                SimState.case.gradeStr = careerPassed ? "Pass" : "Fail";
                 ctx.outcomeRecorded = true;
                 ctx.savedStats = RecordCareerOutcome(careerPassed, ctx.incidents);
             }
@@ -1615,11 +1614,11 @@ function GenerateCareerCase(opts) {
  * Includes engine-triggered complications alongside scheduled incidents.
  */
 function CareerDebug() {
-    if (!CurrentCase || !CurrentCase.ctx) {
+    if (!SimState.case.currentCase || !SimState.case.currentCase.ctx) {
         console.warn("No active Career Mode case loaded.");
         return;
     }
-    var ctx = CurrentCase.ctx;
+    var ctx = SimState.case.currentCase.ctx;
     var engineComps = (typeof SimState !== "undefined" && SimState && SimState.case && Array.isArray(SimState.case.triggeredComplications))
         ? SimState.case.triggeredComplications.slice()
         : [];
@@ -1630,12 +1629,12 @@ function CareerDebug() {
         template: ctx.template ? ctx.template.id : null,
         surgeonTemperament: ctx.surgeonTemperament,
         surgeonReq: SimState && SimState.case ? SimState.case.surgeonReq : null,
-        timeSec: typeof CaseTimeInSec !== "undefined" ? CaseTimeInSec : null,
-        finalState: CurrentState.finalState,
-        surgeon: typeof UserSurgeonModeStr !== "undefined" ? UserSurgeonModeStr : null,
-        airway: typeof UserAirwayStr !== "undefined" ? UserAirwayStr : null,
-        doa: typeof PddDoa !== "undefined" ? +PddDoa.toFixed(2) : null,
-        nmb: typeof PddNmb !== "undefined" ? +PddNmb.toFixed(2) : null,
+        timeSec: typeof SimState.case.timeInSec !== "undefined" ? SimState.case.timeInSec : null,
+        finalState: SimState.case.currentState.finalState,
+        surgeon: typeof SimState.case.surgeonModeStr !== "undefined" ? SimState.case.surgeonModeStr : null,
+        airway: typeof SimState.airway.airwayStr !== "undefined" ? SimState.airway.airwayStr : null,
+        doa: typeof SimState.drugs.doa !== "undefined" ? +SimState.drugs.doa.toFixed(2) : null,
+        nmb: typeof SimState.drugs.nmb !== "undefined" ? +SimState.drugs.nmb.toFixed(2) : null,
         allergies: ctx.allergies,
         mhSusceptible: ctx.mhSusceptible,
         technique: ctx.technique,
@@ -1645,7 +1644,7 @@ function CareerDebug() {
         fullStomach: ctx.fullStomach,
         difficultAirway: ctx.difficultAirway,
         triggeredComplications: engineComps,
-        whatNextMsg: CurrentState.whatNextMsg
+        whatNextMsg: SimState.case.currentState.whatNextMsg
     });
     console.log(BuildCareerDebrief(ctx, true));
 }

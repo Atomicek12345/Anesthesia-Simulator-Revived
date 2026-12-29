@@ -5,7 +5,7 @@ var MonitorGl = (function () {
     var FULL_W = 470;
     var LOGICAL_H = 426;
     var HEMO_H = 352;
-    var MAX_SEGS = 900;
+    var MAX_SEGS = 1600;
     var MAX_LINE_VERTS = MAX_SEGS * 6;
     var MAX_FILL_VERTS = MAX_SEGS * 6;
     var MAX_GRID_VERTS = 64 * 6;
@@ -397,11 +397,11 @@ var MonitorGl = (function () {
      * Clears underlying Canvas2D fallback canvases when WebGL takes over.
      */
     function ClearFallbackCanvases() {
-        if (typeof HemoContext !== "undefined" && HemoContext) {
-            HemoContext.clearRect(0, 0, 320, 352);
+        if (typeof SimState.canvas.hemoContext !== "undefined" && SimState.canvas.hemoContext) {
+            SimState.canvas.hemoContext.clearRect(0, 0, 320, 352);
         }
-        if (typeof RespContext !== "undefined" && RespContext) {
-            RespContext.clearRect(0, 0, 320, 74);
+        if (typeof SimState.canvas.respContext !== "undefined" && SimState.canvas.respContext) {
+            SimState.canvas.respContext.clearRect(0, 0, 320, 74);
         }
     }
 
@@ -878,7 +878,7 @@ var MonitorGl = (function () {
         state.lastPawPxPerCm = pawPxPerCm;
         state.lastPawTopVal = pawTopVal;
 
-        const p1Mode = (typeof UserMonitorDisplayStr === "string") ? UserMonitorDisplayStr : "nbp";
+        const p1Mode = (typeof SimState.monitor.displayStr === "string") ? SimState.monitor.displayStr : "nbp";
         const spec = ComputeScaleSpec(p1Mode, pawBaseY, pawPxPerCm, pawTopVal);
         UpdateLaneDividers();
         UpdateGridGeometry(spec);

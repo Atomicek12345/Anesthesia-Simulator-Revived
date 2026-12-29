@@ -628,7 +628,7 @@ function PkDeliverBolus(drugIdx, amount) {
     if (!d) return;
     if (d.route === "spinal" || d.route === "epidural") return;
     var prof = GetPkProfile(d);
-    var lbm = Math.max(1, CurrentCase.leanBodyMass || 70);
+    var lbm = Math.max(1, SimState.case.currentCase.leanBodyMass || 70);
     var e100 = (d.bolusE100 && d.bolusE100 > 0) ? d.bolusE100 : 1;
     var doseNorm = amount / (e100 * lbm);
     d.pkC1 = (d.pkC1 || 0) + doseNorm * prof.bolusGain;
@@ -652,10 +652,10 @@ var NEURAXIAL_DRUG_PROFILES = {
     "Spinal Morphine":         { route: "spinal", kind: "opioid", doseRef: 150, opiGain: 0.45, sysGain: 0.16, durSec: 2400 },
     "Spinal Fentanyl":         { route: "spinal", kind: "opioid", doseRef: 20,  opiGain: 0.35, sysGain: 0.14, durSec: 900 },
     "Epidural Test Dose":      { route: "epidural", kind: "test", lidoMg: 45 },
-    "Epidural Bupivacaine":    { route: "epidural", kind: "local", doseRef: 10.0, levelGain: 6.5, onset: 0.045, durSec: 1200, density: 0.88, lidoEquivPerMl: 34, mgPerMl: 2.5 },
-    "Epidural Ropivacaine":    { route: "epidural", kind: "local", doseRef: 10.0, levelGain: 6.5, onset: 0.048, durSec: 1150, density: 0.85, lidoEquivPerMl: 28, mgPerMl: 5.0 },
-    "Epidural Lidocaine":      { route: "epidural", kind: "local", doseRef: 12.0, levelGain: 7.0, onset: 0.075, durSec: 780,  density: 0.90, lidoEquivPerMl: 22, mgPerMl: 20.0 },
-    "Epidural Chloroprocaine": { route: "epidural", kind: "local", doseRef: 12.0, levelGain: 7.0, onset: 0.11,  durSec: 460,  density: 0.90, lidoEquivPerMl: 18, mgPerMl: 30.0 },
+    "Epidural Bupivacaine":    { route: "epidural", kind: "local", doseRef: 10.0, levelGain: 6.5, onset: 0.045, durSec: 1200, density: 0.88, lidoEquivPerMl: 34, infLidoEquivPerMl: 17, mgPerMl: 2.5 },
+    "Epidural Ropivacaine":    { route: "epidural", kind: "local", doseRef: 10.0, levelGain: 6.5, onset: 0.048, durSec: 1150, density: 0.85, lidoEquivPerMl: 28, infLidoEquivPerMl: 11.2, mgPerMl: 5.0 },
+    "Epidural Lidocaine":      { route: "epidural", kind: "local", doseRef: 12.0, levelGain: 7.0, onset: 0.075, durSec: 780,  density: 0.90, lidoEquivPerMl: 22, infLidoEquivPerMl: 22, mgPerMl: 20.0 },
+    "Epidural Chloroprocaine": { route: "epidural", kind: "local", doseRef: 12.0, levelGain: 7.0, onset: 0.11,  durSec: 460,  density: 0.90, lidoEquivPerMl: 18, infLidoEquivPerMl: 18, mgPerMl: 30.0 },
     "Epidural Fentanyl":       { route: "epidural", kind: "opioid", doseRef: 50,  opiGain: 0.38, sysGain: 0.18, durSec: 900 },
     "Epidural Morphine":       { route: "epidural", kind: "opioid", doseRef: 2.5, opiGain: 0.45, sysGain: 0.22, durSec: 2200 },
     "Epidural Hydromorphone":  { route: "epidural", kind: "opioid", doseRef: 0.8, opiGain: 0.42, sysGain: 0.20, durSec: 1800 }
@@ -785,22 +785,10 @@ function PlaceNeuraxialBlock(type, site, ctx) {
     nx.testDoseDone = false;
     nx.testDoseResult = "";
     nx.lastTestDoseAtSec = -999;
-    nx.blockLevel = 0;
-    nx.targetBlockLevel = 0;
-    nx.blockDensity = 0;
     nx.patchy = false;
     nx.unilateral = false;
-    nx.durationLeftSec = 0;
-    nx.totalLocalMg = 0;
-    nx.localLoad = 0;
-    nx.opioidLoad = 0;
     nx.epiduralInfRateMlHr = 0;
     nx.epiduralInfDrug = "";
-    nx.highSpinalActive = false;
-    nx.tinnitusActive = false;
-    nx.epiTestSurgeSec = 0;
-    nx.pendingIntrathecalSec = 0;
-    nx.pendingIntrathecalLevel = 0;
     nx.lastDrugName = "";
     nx.doseCount = 0;
     nx.convertedToGa = keepConverted;
@@ -835,8 +823,6 @@ function RemoveNeuraxialBlock() {
     nx.testDoseResult = "";
     nx.epiduralInfRateMlHr = 0;
     nx.epiduralInfDrug = "";
-    nx.pendingIntrathecalSec = 0;
-    nx.pendingIntrathecalLevel = 0;
 }
 
 /**
@@ -864,7 +850,7 @@ function DeliverNeuraxialBolus(drugIdx, amount) {
         return { ok: false, msg: d.nameStr + " requires " + prof.route + " access (" + nx.type + " is placed)." };
     }
 
-    var lbm = Math.max(10, (CurrentCase && CurrentCase.leanBodyMass) ? CurrentCase.leanBodyMass : 70);
+    var lbm = Math.max(10, (SimState.case.currentCase && SimState.case.currentCase.leanBodyMass) ? SimState.case.currentCase.leanBodyMass : 70);
     var pedsScale = (typeof GetPedsScale === "function") ? Math.max(1, GetPedsScale()) : 1;
     var adultEquiv = amount * pedsScale;
     nx.lastDrugName = d.nameStr;
@@ -872,14 +858,15 @@ function DeliverNeuraxialBolus(drugIdx, amount) {
 
     if (prof.kind === "test") {
         nx.testDoseDone = true;
-        nx.lastTestDoseAtSec = CaseTimeInSec;
+        nx.lastTestDoseAtSec = SimState.case.timeInSec;
         if (nx.placement === "intravascular") {
             nx.testDoseResult = "positive_iv";
             nx.epiTestSurgeSec = 32;
             nx.tinnitusActive = true;
             if (CachedDrugIdx.Lidocaine > 0) {
                 var lidoTest = DrugInfo.Drugs[CachedDrugIdx.Lidocaine];
-                var lidoTestNorm = prof.lidoMg / (Math.max(0.2, lidoTest.bolusE100 || 1) * lbm);
+                var testLidoMg = prof.lidoMg / pedsScale;
+                var lidoTestNorm = testLidoMg / (Math.max(0.2, lidoTest.bolusE100 || 1) * lbm);
                 lidoTest.pkC1 = (lidoTest.pkC1 || 0) + lidoTestNorm * 1.45;
             }
             return { ok: true, msg: d.nameStr + " given. Patient reports metallic taste/tinnitus as HR rises." };
@@ -888,7 +875,7 @@ function DeliverNeuraxialBolus(drugIdx, amount) {
             nx.testDoseResult = "positive_it";
             nx.pendingIntrathecalSec = 26;
             nx.pendingIntrathecalLevel = 14;
-            return { ok: true, msg: d.nameStr + " given. Observe closely for rapid block onset." };
+            return { ok: true, msg: d.nameStr + " given." };
         }
         nx.testDoseResult = "negative";
         if (nx.targetBlockLevel < 3) {
@@ -896,7 +883,7 @@ function DeliverNeuraxialBolus(drugIdx, amount) {
             nx.blockDensity = Math.max(nx.blockDensity, 0.18);
             nx.durationLeftSec = Math.max(nx.durationLeftSec, 180);
         }
-        return { ok: true, msg: d.nameStr + " given. Monitoring for HR surge or rapid motor block." };
+        return { ok: true, msg: d.nameStr + " given." };
     }
 
     if (prof.kind === "opioid") {
@@ -942,10 +929,11 @@ function DeliverNeuraxialBolus(drugIdx, amount) {
     }
 
     var ratio = Math.max(0.25, Math.min(2.0, adultEquiv / prof.doseRef));
+    var effRatio = (ratio <= 1.0) ? ratio : (1.0 + (ratio - 1.0) * 0.55);
     var siteBase = (nx.site === "thoracic") ? 11.5 : (nx.type === "spinal" ? 1.5 : 5.5);
-    var newTarget = siteBase + prof.levelGain * ratio;
+    var newTarget = siteBase + prof.levelGain * effRatio;
     if (nx.type === "epidural" && nx.blockLevel > 2) {
-        newTarget = Math.max(nx.targetBlockLevel, Math.min(18, nx.blockLevel + prof.levelGain * 0.45 * ratio));
+        newTarget = Math.max(nx.targetBlockLevel, Math.min(18, nx.blockLevel + prof.levelGain * 0.45 * effRatio));
     }
     if (newTarget >= 20) {
         nx.highSpinalActive = true;
@@ -1007,20 +995,23 @@ function StepPhysiologyNeuraxial(dt, lbm) {
     }
     if (nx.pendingIntrathecalSec > 0) {
         nx.pendingIntrathecalSec = Math.max(0, nx.pendingIntrathecalSec - dt);
-        if (nx.pendingIntrathecalSec === 0 && nx.placed && nx.type === "epidural" && nx.placement === "intrathecal") {
+        if (nx.pendingIntrathecalSec === 0) {
             nx.targetBlockLevel = Math.max(nx.targetBlockLevel, nx.pendingIntrathecalLevel || 14);
             nx.blockDensity = Math.max(nx.blockDensity, 0.92);
             nx.onsetRate = 0.09;
             nx.durationLeftSec = Math.max(nx.durationLeftSec, 1100);
         }
     }
-    if (nx.epiduralInfRateMlHr > 0 && nx.placed && nx.type === "epidural") {
+    var infPedsScale = (typeof GetPedsScale === "function") ? Math.max(1, GetPedsScale()) : 1;
+    var adultInfRate = nx.epiduralInfRateMlHr * infPedsScale;
+    if (adultInfRate > 0 && nx.placed && nx.type === "epidural") {
         var infProf = NEURAXIAL_DRUG_PROFILES[nx.epiduralInfDrug];
         if (infProf && infProf.kind === "local") {
             if (nx.placement === "intravascular") {
                 if (CachedDrugIdx.Lidocaine > 0) {
                     var lDrug = DrugInfo.Drugs[CachedDrugIdx.Lidocaine];
-                    var lMgSec = (nx.epiduralInfRateMlHr / 3600) * (infProf.lidoEquivPerMl || 20) * dt;
+                    var infLidoRate = infProf.infLidoEquivPerMl || infProf.lidoEquivPerMl || 20;
+                    var lMgSec = (adultInfRate / 3600) * infLidoRate * dt;
                     lDrug.pkC1 = (lDrug.pkC1 || 0) + (lMgSec / (Math.max(0.2, lDrug.bolusE100 || 1) * Math.max(10, lbm))) * 1.4;
                 }
             } else if (nx.placement === "intrathecal") {
@@ -1030,7 +1021,7 @@ function StepPhysiologyNeuraxial(dt, lbm) {
                 nx.durationLeftSec = Math.max(nx.durationLeftSec, 600);
             } else {
                 var infFloor = (nx.site === "thoracic") ? 13 : 10;
-                var infBoost = Math.min(4, nx.epiduralInfRateMlHr * 0.25);
+                var infBoost = Math.min(4, adultInfRate * 0.25);
                 if (!nx.patchy) {
                     nx.targetBlockLevel = Math.max(nx.targetBlockLevel, infFloor + infBoost);
                     nx.blockDensity = Math.min(0.95, Math.max(nx.blockDensity, 0.72));
@@ -1038,7 +1029,7 @@ function StepPhysiologyNeuraxial(dt, lbm) {
                 nx.durationLeftSec = Math.max(nx.durationLeftSec, 480);
             }
         } else if (infProf && infProf.kind === "opioid") {
-            var opInfRatio = Math.min(1.2, nx.epiduralInfRateMlHr / 35);
+            var opInfRatio = Math.min(1.2, adultInfRate / 35);
             nx.opioidLoad = Math.min(1.5, nx.opioidLoad + 0.004 * opInfRatio * dt);
             nx.opioidSystemicCe = Math.min(0.8, nx.opioidSystemicCe + 0.0018 * opInfRatio * dt);
         }
@@ -1052,8 +1043,8 @@ function StepPhysiologyNeuraxial(dt, lbm) {
         nx.blockLevel = Math.max(0, nx.blockLevel - 0.025 * dt);
         nx.blockDensity = Math.max(0, nx.blockDensity - 0.004 * dt);
         nx.localLoad = Math.max(0, nx.localLoad - 0.004 * dt);
-        if (nx.blockLevel < 18) nx.highSpinalActive = false;
     }
+    if (nx.blockLevel < 18 && nx.targetBlockLevel < 18) nx.highSpinalActive = false;
     if (nx.opioidLoad > 0) nx.opioidLoad = Math.max(0, nx.opioidLoad - 0.00045 * dt);
     if (nx.opioidSystemicCe > 0) nx.opioidSystemicCe = Math.max(0, nx.opioidSystemicCe - 0.00035 * dt);
     if (nx.tinnitusActive && GetDrugCe(CachedDrugIdx.Lidocaine) < 1.2 && nx.epiTestSurgeSec <= 0) {
@@ -1076,7 +1067,7 @@ function HillResponse(ce, ec50, gamma, emax) {
 
 function StepPkCompartments(dt, lbm, circScale) {
     var subSteps = 2;
-    var pkSpeed = (CurrentCase && CurrentCase.pkTimeScale != null) ? CurrentCase.pkTimeScale : PkTimeScale;
+    var pkSpeed = (SimState.case.currentCase && SimState.case.currentCase.pkTimeScale != null) ? SimState.case.currentCase.pkTimeScale : PkTimeScale;
     var h = (dt * pkSpeed) / subSteps;
 
     for (var i = 1; i < DrugInfo.Drugs.length; i++) {
@@ -1131,22 +1122,22 @@ function EvaluateCaseModifiers() {
     var anaphSeverity = 0;
 
     // 1. MH susceptibility (triggered by Succinylcholine or volatile agents until Dantrolene given)
-    if (CurrentCase.mhSusceptible) {
+    if (SimState.case.currentCase.mhSusceptible) {
         var succCe = GetDrugCe(CachedDrugIdx.Succinylcholine);
-        var volAlv = (PrpAlvDes || 0) + (PrpAlvIso || 0) + (PrpAlvSev || 0) + (PrpAlvEnf || 0) + (PrpAlvHal || 0);
+        var volAlv = (SimState.gas.alvDes || 0) + (SimState.gas.alvIso || 0) + (SimState.gas.alvSev || 0) + (SimState.gas.alvEnf || 0) + (SimState.gas.alvHal || 0);
         if (succCe > 0.08 || volAlv > 0.15) {
-            if (!CurrentState.hiCo2ProdFlag) {
-                CurrentState.hiCo2ProdFlag = true;
+            if (!SimState.case.currentState.hiCo2ProdFlag) {
+                SimState.case.currentState.hiCo2ProdFlag = true;
                 RecordComplication("Malignant Hyperthermia");
-                if (typeof CaseLogStr2 === "string") {
-                    CaseLogStr2 += MakeTimeStrSafe() + "  [EVENT] Clinical change detected.\n";
+                if (typeof SimState.ui.caseLogStr2 === "string") {
+                    SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  [EVENT] Clinical change detected.\n";
                 }
             }
         }
     }
 
     // 2. Allergen exposure tracking + anaphylactic physiology
-    var allergies = Array.isArray(CurrentCase.allergies) ? CurrentCase.allergies : [];
+    var allergies = Array.isArray(SimState.case.currentCase.allergies) ? SimState.case.currentCase.allergies : [];
     if (allergies.length > 0 && SimState.case) {
         for (var a = 0; a < allergies.length; a++) {
             var allergenName = String(allergies[a] || "").trim();
@@ -1158,13 +1149,13 @@ function EvaluateCaseModifiers() {
                 if (exposed && SimState.case.exposedAllergens.indexOf(dObj.nameStr) === -1) {
                     SimState.case.exposedAllergens.push(dObj.nameStr);
                     RecordComplication("Anaphylaxis (" + dObj.nameStr + ")");
-                    if (typeof CaseLogStr2 === "string") {
-                        CaseLogStr2 += MakeTimeStrSafe() + "  [EVENT] Clinical change detected.\n";
+                    if (typeof SimState.ui.caseLogStr2 === "string") {
+                        SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  [EVENT] Clinical change detected.\n";
                     }
                 }
             }
         }
-        if (SimState.case.exposedAllergens.length > 0 && CurrentCase.autoAnaphylaxis !== false) {
+        if (SimState.case.exposedAllergens.length > 0 && SimState.case.currentCase.autoAnaphylaxis !== false) {
             var epiTreat = Math.min(1.0, GetDrugCe(CachedDrugIdx.Epinephrine) * 0.8 + GetDrugInfRate(CachedDrugIdx.Epinephrine) / 0.05);
             var adjTreat = Math.min(0.4, GetDrugCe(CachedDrugIdx.Hydrocortisone) * 0.25 + GetDrugCe(CachedDrugIdx.Diphenhydramine) * 0.25);
             anaphSeverity = Math.max(0, 1.0 - epiTreat - adjTreat);
@@ -1175,7 +1166,7 @@ function EvaluateCaseModifiers() {
 }
 
 function GetPatientAgeCategory(lbm) {
-    var cat = (CurrentCase && CurrentCase.patientCategory) ? String(CurrentCase.patientCategory).toLowerCase() : "";
+    var cat = (SimState.case.currentCase && SimState.case.currentCase.patientCategory) ? String(SimState.case.currentCase.patientCategory).toLowerCase() : "";
     if (cat === "neonatal" || cat === "pediatric" || cat === "adult") return cat;
     if (cat === "elderly") return "adult";
     if (lbm < 12) return "neonatal";
@@ -1187,11 +1178,11 @@ function GetPatientAgeCategory(lbm) {
  * Advances arrhythmia triggers, cardioversion/defibrillation, and ECG artifact sources.
  */
 function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaBlockLoad, ccbLoad, acidPh, tempC, lidoCe, hypoGlu, adeCe, antiMuscCe, awakeStim, spo2Now) {
-    if (!CurrentCase || !CurrentState) return;
+    if (!SimState.case.currentCase || !SimState.case.currentState) return;
     if (SimState.hemo && SimState.hemo.dead) return;
-    if (CurrentState.finalState !== 0 && !DynamicArrhythmia.active && !DynamicArrhythmia.svtActive && !DynamicArrhythmia.aivrActive) return;
+    if (SimState.case.currentState.finalState !== 0 && !DynamicArrhythmia.active && !DynamicArrhythmia.svtActive && !DynamicArrhythmia.aivrActive) return;
 
-    var r = CurrentState.rhythm || "Sinus1";
+    var r = SimState.case.currentState.rhythm || "Sinus1";
     var hemo = SimState.hemo;
     var arr = DynamicArrhythmia;
     var ageCat = GetPatientAgeCategory(lbm);
@@ -1215,7 +1206,7 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
     if (hemo.postRoscGraceSec > 0) {
         hemo.postRoscGraceSec = Math.max(0, hemo.postRoscGraceSec - dt);
     }
-    var inActiveCode = Boolean(UserDoingCprFlag || hemo.peaActive || hemo.pulselessVtach || r === "Asystole1" || r === "Vfib2");
+    var inActiveCode = Boolean(SimState.hemo.doingCprFlag || hemo.peaActive || hemo.pulselessVtach || r === "Asystole1" || r === "Vfib2");
     var cprRescueMode = Boolean(inActiveCode || ((r === "Vtach3" || hemo.postRoscGraceSec > 0) && catechoLoad < 55));
     var catThresh = inActiveCode ? 999.0 : (cprRescueMode ? 48.0 : 2.8);
     var catDrive = (effCatecho > catThresh) ? Math.min(2.8, (effCatecho - catThresh) * 0.65) : 0;
@@ -1230,19 +1221,19 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
     var netDrive = (kDrive + catDrive + ischDrive + hypoxDrive + acidDrive + lastDrive + hypoTempDrive + hypoGluDrive) - antiArrLoad * 0.80;
 
     // 1. Handle Defibrillation / Cardioversion Shock
-    if (typeof HemoZapCount === "number" && HemoZapCount > 0) {
+    if (typeof SimState.monitor.hemoZapCount === "number" && SimState.monitor.hemoZapCount > 0) {
         if (!arr.zapHandled) {
             arr.zapHandled = true;
-            var energy = (typeof UserDefibedEnergy === "number") ? UserDefibedEnergy : 0;
+            var energy = (typeof SimState.hemo.defibedEnergy === "number") ? SimState.hemo.defibedEnergy : 0;
             var minUnsyncJ = (lbm < 40) ? (2 * lbm) : 150;
             var minCardioJ = (lbm < 40) ? (1 * lbm) : 50;
 
             var coldLock = (typeof tempC === "number" && tempC < 30.5);
             if (r === "Vfib2") {
-                if (UserSyncedFlag) {
-                    if (typeof CaseLogStr2 === "string") CaseLogStr2 += "Synchronized shock failed: no QRS detected in VFib.\n";
+                if (SimState.hemo.syncedFlag) {
+                    if (typeof SimState.ui.caseLogStr2 === "string") SimState.ui.caseLogStr2 += "Synchronized shock failed: no QRS detected in VFib.\n";
                 } else if (energy < minUnsyncJ) {
-                    if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no rhythm conversion.\n";
+                    if (typeof SimState.ui.caseLogStr2 === "string") SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no rhythm conversion.\n";
                 } else {
                     var vfConvertOk = !coldLock && ((netDrive < 1.35) || (antiArrLoad >= 0.45 && netDrive < 2.35));
                     if (vfConvertOk) {
@@ -1258,21 +1249,21 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
                             arr.aivrActive = true;
                             arr.aivrSec = 15 + Math.round(Math.random() * 7);
                             arr.aivrRate = 76 + Math.round(Math.random() * 18);
-                            CurrentState.rhythm = "AIVR";
-                            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): rhythm changed.\n";
+                            SimState.case.currentState.rhythm = "AIVR";
+                            if (typeof SimState.ui.caseLogStr2 === "string") SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): rhythm changed.\n";
                         } else {
-                            CurrentState.rhythm = arr.origRhythm || "Sinus1";
-                            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): rhythm restored.\n";
+                            SimState.case.currentState.rhythm = arr.origRhythm || "Sinus1";
+                            if (typeof SimState.ui.caseLogStr2 === "string") SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): rhythm restored.\n";
                         }
                         if (typeof RecordEvent === "function") RecordEvent("ROSC", "milestone");
-                    } else if (typeof CaseLogStr2 === "string") {
-                        CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no rhythm conversion.\n";
+                    } else if (typeof SimState.ui.caseLogStr2 === "string") {
+                        SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no rhythm conversion.\n";
                     }
                 }
             } else if (r === "Vtach3") {
-                var reqJ = UserSyncedFlag ? minCardioJ : minUnsyncJ;
+                var reqJ = SimState.hemo.syncedFlag ? minCardioJ : minUnsyncJ;
                 if (energy < reqJ) {
-                    if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no rhythm conversion.\n";
+                    if (typeof SimState.ui.caseLogStr2 === "string") SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no rhythm conversion.\n";
                 } else {
                     var vtConvertOk = !coldLock && ((netDrive < 1.55) || (antiArrLoad >= 0.35 && netDrive < 2.55));
                     if (vtConvertOk) {
@@ -1289,32 +1280,32 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
                             arr.aivrActive = true;
                             arr.aivrSec = 14 + Math.round(Math.random() * 6);
                             arr.aivrRate = 74 + Math.round(Math.random() * 16);
-                            CurrentState.rhythm = "AIVR";
-                            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): rhythm changed.\n";
+                            SimState.case.currentState.rhythm = "AIVR";
+                            if (typeof SimState.ui.caseLogStr2 === "string") SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): rhythm changed.\n";
                         } else {
-                            CurrentState.rhythm = arr.origRhythm || "Sinus1";
-                            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): rhythm restored.\n";
+                            SimState.case.currentState.rhythm = arr.origRhythm || "Sinus1";
+                            if (typeof SimState.ui.caseLogStr2 === "string") SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): rhythm restored.\n";
                         }
                         if (wasPulselessVt && typeof RecordEvent === "function") RecordEvent("ROSC", "milestone");
-                    } else if (typeof CaseLogStr2 === "string") {
-                        CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no rhythm conversion.\n";
+                    } else if (typeof SimState.ui.caseLogStr2 === "string") {
+                        SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no rhythm conversion.\n";
                     }
                 }
             } else if (r === "Asystole1" || (hemo.peaActive && r !== "SVT")) {
-                if (typeof CaseLogStr2 === "string") {
-                    CaseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no change.\n";
+                if (typeof SimState.ui.caseLogStr2 === "string") {
+                    SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Shock delivered (" + energy + " J): no change.\n";
                 }
             } else if (r === "SVT") {
-                var reqSvtJ = UserSyncedFlag ? minCardioJ : minUnsyncJ;
+                var reqSvtJ = SimState.hemo.syncedFlag ? minCardioJ : minUnsyncJ;
                 if (energy >= reqSvtJ) {
-                    CurrentState.rhythm = arr.origRhythm || "Sinus1";
+                    SimState.case.currentState.rhythm = arr.origRhythm || "Sinus1";
                     arr.svtActive = false;
                     arr.svtScore = 0;
                     arr.svtTimer = 0;
                     arr.svtCooldown = 60;
                     arr.shockCooldown = 12;
-                    if (typeof CaseLogStr2 === "string") {
-                        CaseLogStr2 += MakeTimeStrSafe() + "  " + (UserSyncedFlag ? "Synchronized cardioversion" : "Cardioversion") + " (" + energy + " J): SVT converted to sinus rhythm.\n";
+                    if (typeof SimState.ui.caseLogStr2 === "string") {
+                        SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  " + (SimState.hemo.syncedFlag ? "Synchronized cardioversion" : "Cardioversion") + " (" + energy + " J): SVT converted to sinus rhythm.\n";
                     }
                 }
             }
@@ -1323,10 +1314,10 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
         arr.zapHandled = false;
     }
 
-    r = CurrentState.rhythm || "Sinus1";
+    r = SimState.case.currentState.rhythm || "Sinus1";
 
     // 2. ARTF (ECG Artifact from shivering, light movement, CPR compressions, or surgical electrocautery)
-    var isArrestElectrical = (r === "Asystole1" || r === "Vfib2" || (typeof PddHr === "number" && PddHr < 11));
+    var isArrestElectrical = (r === "Asystole1" || r === "Vfib2" || (typeof SimState.hemo.hr === "number" && SimState.hemo.hr < 11));
     var artfReason = "";
     var artfIntensity = 0;
     if (arr.cauteryManualSec > 0) {
@@ -1335,17 +1326,17 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
             artfReason = "Electrocautery";
             artfIntensity = 0.95;
         }
-    } else if (UserDoingCprFlag) {
+    } else if (SimState.hemo.doingCprFlag) {
         artfReason = "CPR Compressions";
         artfIntensity = 0.85;
     } else if (!isArrestElectrical) {
-        if (typeof tempC === "number" && tempC < 35.6 && PddNmb < 0.30) {
+        if (typeof tempC === "number" && tempC < 35.6 && SimState.drugs.nmb < 0.30) {
             artfReason = "Hypothermic Shivering";
             artfIntensity = Math.min(1.0, 0.40 + (35.6 - tempC) * 0.45);
-        } else if (PddDoa < 0.45 && PddNmb < 0.35 && (awakeStim > 0.12 || PrpLaryngospasm > 0.25)) {
+        } else if (SimState.drugs.doa < 0.45 && SimState.drugs.nmb < 0.35 && (awakeStim > 0.12 || PrpLaryngospasm > 0.25)) {
             artfReason = "Patient Movement";
             artfIntensity = Math.min(1.0, 0.45 + awakeStim * 0.45);
-        } else if (UserSurgeonModeStr === "operating") {
+        } else if (SimState.case.surgeonModeStr === "operating") {
             if (!arr.cauteryGapSec || arr.cauteryGapSec <= 0) {
                 arr.cauteryGapSec = 12 + Math.random() * 26;
                 arr.cauteryBurstSec = 1.4 + Math.random() * 3.4;
@@ -1376,27 +1367,27 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
 
     // 3. SVT Paroxysmal Reentry Trigger + Termination
     if (r === "SVT" || arr.svtActive) {
-        if (r !== "SVT") CurrentState.rhythm = "SVT";
+        if (r !== "SVT") SimState.case.currentState.rhythm = "SVT";
         arr.svtTimer = (arr.svtTimer || 0) + dt;
         var adConverted = (adeCe >= 0.70 && hemo.adenosinePauseSec >= 1.4);
         var rateCtrlConverted = (bbCcbLoad >= 0.65 || amioCe >= 0.65);
-        var vagalSpontResolved = (arr.svtTimer > 22 && PddDoa >= 1.35 && effCatecho < 0.25 && stMax < 0.5 && awakeStim <= 0);
+        var vagalSpontResolved = (arr.svtTimer > 22 && SimState.drugs.doa >= 1.35 && effCatecho < 0.25 && stMax < 0.5 && awakeStim <= 0);
         if (adConverted || rateCtrlConverted || vagalSpontResolved) {
-            CurrentState.rhythm = arr.origRhythm || "Sinus1";
+            SimState.case.currentState.rhythm = arr.origRhythm || "Sinus1";
             arr.svtActive = false;
             arr.svtScore = 0;
             arr.svtTimer = 0;
             arr.svtCooldown = 55;
-            if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += MakeTimeStrSafe() + "  Rhythm returned to baseline.\n";
+            if (typeof SimState.ui.caseLogStr2 === "string") {
+                SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Rhythm returned to baseline.\n";
             }
         }
     } else if ((r === "Sinus1" || r === "St1" || r === "St2") && !arr.active && !arr.aivrActive && !hemo.peaActive && arr.svtCooldown <= 0 && adeCe < 0.25 && bbCcbLoad < 0.55) {
         var svtDrive = 0;
         if (effCatecho > 1.75) svtDrive += (effCatecho - 1.75) * 0.55;
         if (catechoLoad > 0.70 && antiMuscCe > 0.35) svtDrive += 0.75;
-        if (awakeStim > 0.45 && PddDoa < 0.75 && (effCatecho > 0.65 || antiMuscCe > 0.25)) svtDrive += 0.65;
-        if (ageCat === "pediatric" && effCatecho > 1.25 && PddDoa < 0.85) svtDrive += (effCatecho - 1.25) * 0.50;
+        if (awakeStim > 0.45 && SimState.drugs.doa < 0.75 && (effCatecho > 0.65 || antiMuscCe > 0.25)) svtDrive += 0.65;
+        if (ageCat === "pediatric" && effCatecho > 1.25 && SimState.drugs.doa < 0.85) svtDrive += (effCatecho - 1.25) * 0.50;
         if (svtDrive > 0.35) {
             arr.svtScore += svtDrive * 0.22 * dt;
             if (arr.svtScore >= 1.0) {
@@ -1406,10 +1397,10 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
                 arr.svtRate = (ageCat === "adult")
                     ? (178 + Math.round(Math.random() * 28))
                     : ((ageCat === "pediatric") ? (204 + Math.round(Math.random() * 24)) : (220 + Math.round(Math.random() * 20)));
-                CurrentState.rhythm = "SVT";
+                SimState.case.currentState.rhythm = "SVT";
                 RecordComplication("Supraventricular Tachycardia (SVT)");
-                if (typeof CaseLogStr2 === "string") {
-                    CaseLogStr2 += MakeTimeStrSafe() + "  Rhythm change detected.\n";
+                if (typeof SimState.ui.caseLogStr2 === "string") {
+                    SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Rhythm change detected.\n";
                 }
             }
         } else {
@@ -1417,36 +1408,36 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
         }
     }
 
-    r = CurrentState.rhythm || "Sinus1";
+    r = SimState.case.currentState.rhythm || "Sinus1";
 
     // 4. AIVR (Post-ROSC Reperfusion or Ventricular Escape)
     if (r === "AIVR" || arr.aivrActive) {
-        if (r !== "AIVR") CurrentState.rhythm = "AIVR";
+        if (r !== "AIVR") SimState.case.currentState.rhythm = "AIVR";
         arr.aivrSec = Math.max(0, (arr.aivrSec || 0) - dt);
-        var sinusOverdrive = (antiMuscCe >= 0.35) || ((PddBaseHr + PddDeltaHr) >= 104 && arr.aivrSec <= 8);
+        var sinusOverdrive = (antiMuscCe >= 0.35) || ((SimState.hemo.baseHr + SimState.hemo.deltaHr) >= 104 && arr.aivrSec <= 8);
         if ((arr.aivrSec <= 0 && !hemo.peaActive) || sinusOverdrive) {
             arr.aivrActive = false;
             arr.aivrSec = 0;
-            CurrentState.rhythm = arr.origRhythm || "Sinus1";
-            if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += MakeTimeStrSafe() + "  Rhythm returned to baseline.\n";
+            SimState.case.currentState.rhythm = arr.origRhythm || "Sinus1";
+            if (typeof SimState.ui.caseLogStr2 === "string") {
+                SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Rhythm returned to baseline.\n";
             }
         }
     } else if ((r === "Sinus1" || r === "St1") && !arr.active && !arr.svtActive && !hemo.peaActive) {
-        var intrinsicSinus = (PddBaseHr || 75) + (PddDeltaHr || 0);
+        var intrinsicSinus = (SimState.hemo.baseHr || 75) + (SimState.hemo.deltaHr || 0);
         if (intrinsicSinus >= 18 && intrinsicSinus < 50 && PddEctopyRisk >= 0.16 && (bbCcbLoad > 0.55 || acidPh < 7.22 || spo2Now < 82) && antiMuscCe < 0.25) {
             arr.aivrActive = true;
             arr.aivrSec = 12;
             arr.aivrRate = 64 + Math.round(Math.random() * 20);
             arr.origRhythm = r;
-            CurrentState.rhythm = "AIVR";
-            if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += MakeTimeStrSafe() + "  Rhythm change detected.\n";
+            SimState.case.currentState.rhythm = "AIVR";
+            if (typeof SimState.ui.caseLogStr2 === "string") {
+                SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Rhythm change detected.\n";
             }
         }
     }
 
-    r = CurrentState.rhythm || "Sinus1";
+    r = SimState.case.currentState.rhythm || "Sinus1";
 
     // 5. Ectopy Bursts (RUN = 3+ PVCs, CPT = 2 PVCs) + Degeneration to VTach / VFib
     if (r !== "Vtach3" && r !== "Vfib2" && r !== "Asystole1" && r !== "SVT" && r !== "AIVR") {
@@ -1464,17 +1455,17 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
                 if (!arr.active) arr.origRhythm = r;
                 arr.active = true;
                 arr.vtTimer = 0;
-                CurrentState.rhythm = (kDrive > 1.2 || lastDrive > 1.2 || netDrive > 1.8) ? "Vfib2" : "Vtach3";
+                SimState.case.currentState.rhythm = (kDrive > 1.2 || lastDrive > 1.2 || netDrive > 1.8) ? "Vfib2" : "Vtach3";
                 hemo.peaActive = false;
-                if (CurrentState.rhythm !== "Vtach3") hemo.pulselessVtach = false;
+                if (SimState.case.currentState.rhythm !== "Vtach3") hemo.pulselessVtach = false;
                 hemo.arrestCause = (lastDrive > 1.0) ? "LAST (Local Anesthetic Toxicity)"
                     : (kDrive > 1.0 ? "Hyperkalemic Arrhythmia"
                     : (catDrive > 1.0 ? "Catecholamine / Pressor Toxicity"
                     : (hypoGluDrive > 0.8 ? "Severe Hypoglycemia"
                     : (ischDrive > 0.9 ? "Myocardial Ischemia" : "Hypoxic / Acidotic Arrhythmia"))));
-                RecordComplication(CurrentState.rhythm === "Vfib2" ? "Ventricular Fibrillation" : "Ventricular Tachycardia");
-                if (typeof CaseLogStr2 === "string") {
-                    CaseLogStr2 += MakeTimeStrSafe() + "  Acute rhythm deterioration detected.\n";
+                RecordComplication(SimState.case.currentState.rhythm === "Vfib2" ? "Ventricular Fibrillation" : "Ventricular Tachycardia");
+                if (typeof SimState.ui.caseLogStr2 === "string") {
+                    SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Acute rhythm deterioration detected.\n";
                 }
             }
         } else {
@@ -1483,26 +1474,26 @@ function ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaB
     } else if (r === "Vtach3") {
         arr.vtTimer += dt;
         if (arr.active && antiArrLoad >= 0.65 && netDrive < 0.7) {
-            CurrentState.rhythm = arr.origRhythm || "Sinus1";
+            SimState.case.currentState.rhythm = arr.origRhythm || "Sinus1";
             arr.active = false;
             arr.vtTimer = 0;
             arr.triggerScore = 0;
             arr.shockCooldown = 12;
             hemo.pulselessVtach = false;
-            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Rhythm returned to baseline.\n";
+            if (typeof SimState.ui.caseLogStr2 === "string") SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Rhythm returned to baseline.\n";
         } else if (arr.active && netDrive > 0.75 && arr.vtTimer > 14) {
-            CurrentState.rhythm = "Vfib2";
+            SimState.case.currentState.rhythm = "Vfib2";
             hemo.peaActive = false;
             hemo.pulselessVtach = false;
             RecordComplication("Ventricular Fibrillation");
-            if (typeof CaseLogStr2 === "string") CaseLogStr2 += MakeTimeStrSafe() + "  Acute rhythm deterioration detected.\n";
+            if (typeof SimState.ui.caseLogStr2 === "string") SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Acute rhythm deterioration detected.\n";
         }
     }
 }
 
 function MakeTimeStrSafe() {
     if (typeof MakeTimeStr === "function") return MakeTimeStr();
-    var sec = Math.max(0, Math.floor(CaseTimeInSec || 0));
+    var sec = Math.max(0, Math.floor(SimState.case.timeInSec || 0));
     var hh = Math.floor(sec / 3600), mm = Math.floor((sec % 3600) / 60), ss = sec % 60;
     return (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss;
 }
@@ -1514,33 +1505,33 @@ function TriggerPermanentDeath(reason) {
     hemo.deathReason = reason || "Irreversible hypoxic-ischemic cardiac arrest";
     hemo.peaActive = false;
     hemo.pulselessVtach = false;
-    CurrentState.rhythm = "Asystole1";
-    CurrentState.spSignal = 0;
-    PddHr = 0;
-    PddSpRate = 0;
-    PddAbpS = 0;
-    PddAbpD = 0;
-    PddAbpM = 0;
-    PddCo = 0;
-    UserDoingCprFlag = false;
-    HemoCprCount = 0;
+    SimState.case.currentState.rhythm = "Asystole1";
+    SimState.case.currentState.spSignal = 0;
+    SimState.hemo.hr = 0;
+    SimState.hemo.spRate = 0;
+    SimState.hemo.abpS = 0;
+    SimState.hemo.abpD = 0;
+    SimState.hemo.abpM = 0;
+    SimState.hemo.co = 0;
+    SimState.hemo.doingCprFlag = false;
+    SimState.monitor.hemoCprCount = 0;
 
-    CurrentState.finalState = -1;
-    GradeStr = "Fail";
+    SimState.case.currentState.finalState = -1;
+    SimState.case.gradeStr = "Fail";
     RecordComplication("Mortality: " + hemo.deathReason);
 
-    if (typeof CaseLogStr2 === "string") {
-        CaseLogStr2 += MakeTimeStrSafe() + "  PATIENT EXPIRED: " + hemo.deathReason + " (irreversible organ injury).\n";
+    if (typeof SimState.ui.caseLogStr2 === "string") {
+        SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  PATIENT EXPIRED: " + hemo.deathReason + " (irreversible organ injury).\n";
     }
     if (typeof RecordEvent === "function") {
         RecordEvent("EXPIRED", "milestone");
     }
 
-    if (CurrentCase && CurrentCase.ctx && !CurrentCase.ctx.outcomeRecorded) {
-        CurrentCase.ctx.failReason = hemo.deathReason;
-        CurrentCase.ctx.outcomeRecorded = true;
+    if (SimState.case.currentCase && SimState.case.currentCase.ctx && !SimState.case.currentCase.ctx.outcomeRecorded) {
+        SimState.case.currentCase.ctx.failReason = hemo.deathReason;
+        SimState.case.currentCase.ctx.outcomeRecorded = true;
         if (typeof RecordCareerOutcome === "function") {
-            CurrentCase.ctx.savedStats = RecordCareerOutcome(false, CurrentCase.ctx.incidents);
+            SimState.case.currentCase.ctx.savedStats = RecordCareerOutcome(false, SimState.case.currentCase.ctx.incidents);
         }
     }
 
@@ -1550,7 +1541,7 @@ function TriggerPermanentDeath(reason) {
 }
 
 function StepPhysiologyDrugs(dt) {
-    if (!CurrentCase || !CurrentState) return;
+    if (!SimState.case.currentCase || !SimState.case.currentState) return;
     dt = (typeof dt === "number" && isFinite(dt) && dt > 0) ? dt : 1.0;
     EnsurePhysState();
     EnsureDrugIndexCache();
@@ -1558,43 +1549,43 @@ function StepPhysiologyDrugs(dt) {
     var hemo = SimState.hemo;
 
     // Guard finite baselines
-    if (!isFinite(PrpMac)) PrpMac = 0;
-    if (!isFinite(PddMic)) PddMic = 0;
-    if (!isFinite(PddDoa)) PddDoa = 0;
-    if (!isFinite(PddNmb)) PddNmb = 0;
-    if (!isFinite(PddDeltaHr)) PddDeltaHr = 0;
-    if (!isFinite(PddDeltaBp)) PddDeltaBp = 0;
-    if (!isFinite(PddVolHr)) PddVolHr = 0;
-    if (!isFinite(PddVolBp)) PddVolBp = 0;
-    if (!isFinite(PddVolCvp)) PddVolCvp = 0;
-    if (!isFinite(PddPhysPhase)) PddPhysPhase = 0;
-    if (!isFinite(PddHrNoise)) PddHrNoise = 0;
-    if (!isFinite(PddBpNoise)) PddBpNoise = 0;
-    if (!isFinite(PddHr)) PddHr = CurrentState.baseHr || 75;
-    if (!isFinite(PddCo)) PddCo = CurrentState.cardiacOutput || 5.0;
-    if (!isFinite(PddBaseHr)) PddBaseHr = CurrentState.baseHr || 75;
-    if (!isFinite(PddBaseSpRate)) PddBaseSpRate = CurrentState.spRate || PddBaseHr;
-    if (!isFinite(PddBaseAbpS)) PddBaseAbpS = CurrentState.baseAbpS || 120;
-    if (!isFinite(PddBaseAbpD)) PddBaseAbpD = CurrentState.baseAbpD || 80;
-    if (!isFinite(PddBaseAbpM)) PddBaseAbpM = CurrentState.baseAbpM || 93;
-    if (!isFinite(PddBaseCo)) PddBaseCo = CurrentState.cardiacOutput || 5.0;
+    if (!isFinite(SimState.gas.mac)) SimState.gas.mac = 0;
+    if (!isFinite(SimState.drugs.mic)) SimState.drugs.mic = 0;
+    if (!isFinite(SimState.drugs.doa)) SimState.drugs.doa = 0;
+    if (!isFinite(SimState.drugs.nmb)) SimState.drugs.nmb = 0;
+    if (!isFinite(SimState.hemo.deltaHr)) SimState.hemo.deltaHr = 0;
+    if (!isFinite(SimState.hemo.deltaBp)) SimState.hemo.deltaBp = 0;
+    if (!isFinite(SimState.hemo.volHr)) SimState.hemo.volHr = 0;
+    if (!isFinite(SimState.hemo.volBp)) SimState.hemo.volBp = 0;
+    if (!isFinite(SimState.hemo.volCvp)) SimState.hemo.volCvp = 0;
+    if (!isFinite(SimState.hemo.physPhase)) SimState.hemo.physPhase = 0;
+    if (!isFinite(SimState.hemo.hrNoise)) SimState.hemo.hrNoise = 0;
+    if (!isFinite(SimState.hemo.bpNoise)) SimState.hemo.bpNoise = 0;
+    if (!isFinite(SimState.hemo.hr)) SimState.hemo.hr = SimState.case.currentState.baseHr || 75;
+    if (!isFinite(SimState.hemo.co)) SimState.hemo.co = SimState.case.currentState.cardiacOutput || 5.0;
+    if (!isFinite(SimState.hemo.baseHr)) SimState.hemo.baseHr = SimState.case.currentState.baseHr || 75;
+    if (!isFinite(SimState.hemo.baseSpRate)) SimState.hemo.baseSpRate = SimState.case.currentState.spRate || SimState.hemo.baseHr;
+    if (!isFinite(SimState.hemo.baseAbpS)) SimState.hemo.baseAbpS = SimState.case.currentState.baseAbpS || 120;
+    if (!isFinite(SimState.hemo.baseAbpD)) SimState.hemo.baseAbpD = SimState.case.currentState.baseAbpD || 80;
+    if (!isFinite(SimState.hemo.baseAbpM)) SimState.hemo.baseAbpM = SimState.case.currentState.baseAbpM || 93;
+    if (!isFinite(SimState.hemo.baseCo)) SimState.hemo.baseCo = SimState.case.currentState.cardiacOutput || 5.0;
 
     if (hemo.dead) {
-        CurrentState.rhythm = "Asystole1";
-        CurrentState.spSignal = 0;
-        PddHr = 0; PddSpRate = 0;
-        PddAbpS = 0; PddAbpD = 0; PddAbpM = 0; PddCo = 0;
-        UserDoingCprFlag = false;
+        SimState.case.currentState.rhythm = "Asystole1";
+        SimState.case.currentState.spSignal = 0;
+        SimState.hemo.hr = 0; SimState.hemo.spRate = 0;
+        SimState.hemo.abpS = 0; SimState.hemo.abpD = 0; SimState.hemo.abpM = 0; SimState.hemo.co = 0;
+        SimState.hemo.doingCprFlag = false;
         StepPhysiologyNeuro(dt, true);
         return;
     }
 
-    var lbm = Math.max(1, CurrentCase.leanBodyMass || 70);
+    var lbm = Math.max(1, SimState.case.currentCase.leanBodyMass || 70);
     var ageCat = GetPatientAgeCategory(lbm);
-    var isStateArrest = (CurrentState.rhythm == "Asystole1" || CurrentState.rhythm == "Vfib2" || CurrentState.baseHr == 0 || hemo.peaActive || (CurrentState.rhythm == "Vtach3" && hemo.pulselessVtach));
-    var circScale = (isStateArrest || PddHr < 11)
-        ? (UserDoingCprFlag ? 0.38 : 0.03)
-        : Math.max(0.10, Math.min(1.4, PddCo / Math.max(0.5, PddBaseCo)));
+    var isStateArrest = (SimState.case.currentState.rhythm == "Asystole1" || SimState.case.currentState.rhythm == "Vfib2" || SimState.case.currentState.baseHr == 0 || hemo.peaActive || (SimState.case.currentState.rhythm == "Vtach3" && hemo.pulselessVtach));
+    var circScale = (isStateArrest || SimState.hemo.hr < 11)
+        ? (SimState.hemo.doingCprFlag ? 0.38 : 0.03)
+        : Math.max(0.10, Math.min(1.4, SimState.hemo.co / Math.max(0.5, SimState.hemo.baseCo)));
 
     // 1. Advance 3-compartment PK + effect-site
     StepPkCompartments(dt, lbm, circScale);
@@ -1669,17 +1660,19 @@ function StepPhysiologyDrugs(dt) {
         }
     }
 
-    if (opioidMic > 0.05 && hypnoticMic > 0.05) {
-        targetMic += Math.min(0.45, 0.30 * Math.sqrt(opioidMic * hypnoticMic));
-    }
-
     StepPhysiologyNeuraxial(dt, lbm);
     var nx = SimState.neuraxial || {};
     var nxLevel = isFinite(nx.blockLevel) ? Math.max(0, nx.blockLevel) : 0;
     var nxDens = isFinite(nx.blockDensity) ? Math.max(0, Math.min(1, nx.blockDensity)) : 0;
     var nxSymp = Math.min(1.0, (nxLevel / 16.0) * nxDens);
-    if (nx.opioidSystemicCe > 0.02) {
-        targetMic += Math.min(0.28, nx.opioidSystemicCe * 0.45);
+    var nxOpiEff = GetUnifiedOpioidLoad(nalCe).neuraxialEff;
+    if (nxOpiEff > 0.02) {
+        var nxOpiMic = Math.min(0.28, nxOpiEff * 0.45);
+        targetMic += nxOpiMic;
+        opioidMic += nxOpiMic;
+    }
+    if (opioidMic > 0.05 && hypnoticMic > 0.05) {
+        targetMic += Math.min(0.45, 0.30 * Math.sqrt(opioidMic * hypnoticMic));
     }
     if (nx.highSpinalActive && nxLevel >= 19.5) {
         targetMic += Math.min(1.15, (nxLevel - 19.0) * 0.42 * nxDens);
@@ -1712,8 +1705,8 @@ function StepPhysiologyDrugs(dt) {
     var diphCe  = GetDrugCe(CachedDrugIdx.Diphenhydramine);
     PrpCalciumLoad = GetDrugCe(CachedDrugIdx.Calcium);
     if (SimState && SimState.abg) {
-        var lbmAbg = Math.max(1, (CurrentCase && CurrentCase.leanBodyMass) ? CurrentCase.leanBodyMass : 70);
-        var prbcPerKg = (Number(PddTprbc) || 0) / lbmAbg;
+        var lbmAbg = Math.max(1, (SimState.case.currentCase && SimState.case.currentCase.leanBodyMass) ? SimState.case.currentCase.leanBodyMass : 70);
+        var prbcPerKg = (Number(SimState.fluids.totalPrbc) || 0) / lbmAbg;
         var targetIca = 1.20 - Math.min(0.55, prbcPerKg * 0.015) + Math.min(0.50, (PrpCalciumLoad || 0) * 0.42);
         if (!isFinite(targetIca)) targetIca = 1.20;
         targetIca = Math.max(0.45, Math.min(2.0, targetIca));
@@ -1731,45 +1724,45 @@ function StepPhysiologyDrugs(dt) {
     // 5. Smooth state-to-state baseline transitions
     var baseAlpha = isStateArrest ? DtAlpha(dt, 1.44) : DtAlpha(dt, 13.8);
     var slowAlpha = DtAlpha(dt, 12.0);
-    if (isFinite(CurrentState.baseHr))        PddBaseHr     += baseAlpha * (CurrentState.baseHr - PddBaseHr);
-    if (isFinite(CurrentState.spRate))        PddBaseSpRate += baseAlpha * (CurrentState.spRate - PddBaseSpRate);
-    if (isFinite(CurrentState.baseAbpS))      PddBaseAbpS   += baseAlpha * (CurrentState.baseAbpS - PddBaseAbpS);
-    if (isFinite(CurrentState.baseAbpD))      PddBaseAbpD   += baseAlpha * (CurrentState.baseAbpD - PddBaseAbpD);
-    if (isFinite(CurrentState.baseAbpM))      PddBaseAbpM   += baseAlpha * (CurrentState.baseAbpM - PddBaseAbpM);
-    if (isFinite(CurrentState.cvp))           PddBaseCvp    += slowAlpha * (CurrentState.cvp - PddBaseCvp);
-    if (isFinite(CurrentState.papS))          PddBasePapS   += slowAlpha * (CurrentState.papS - PddBasePapS);
-    if (isFinite(CurrentState.papD))          PddBasePapD   += slowAlpha * (CurrentState.papD - PddBasePapD);
-    if (isFinite(CurrentState.papM))          PddBasePapM   += slowAlpha * (CurrentState.papM - PddBasePapM);
-    if (isFinite(CurrentState.papW))          PddBasePapW   += slowAlpha * (CurrentState.papW - PddBasePapW);
-    if (isFinite(CurrentState.cardiacOutput)) PddBaseCo     += slowAlpha * (CurrentState.cardiacOutput - PddBaseCo);
+    if (isFinite(SimState.case.currentState.baseHr))        SimState.hemo.baseHr     += baseAlpha * (SimState.case.currentState.baseHr - SimState.hemo.baseHr);
+    if (isFinite(SimState.case.currentState.spRate))        SimState.hemo.baseSpRate += baseAlpha * (SimState.case.currentState.spRate - SimState.hemo.baseSpRate);
+    if (isFinite(SimState.case.currentState.baseAbpS))      SimState.hemo.baseAbpS   += baseAlpha * (SimState.case.currentState.baseAbpS - SimState.hemo.baseAbpS);
+    if (isFinite(SimState.case.currentState.baseAbpD))      SimState.hemo.baseAbpD   += baseAlpha * (SimState.case.currentState.baseAbpD - SimState.hemo.baseAbpD);
+    if (isFinite(SimState.case.currentState.baseAbpM))      SimState.hemo.baseAbpM   += baseAlpha * (SimState.case.currentState.baseAbpM - SimState.hemo.baseAbpM);
+    if (isFinite(SimState.case.currentState.cvp))           SimState.hemo.baseCvp    += slowAlpha * (SimState.case.currentState.cvp - SimState.hemo.baseCvp);
+    if (isFinite(SimState.case.currentState.papS))          SimState.hemo.basePapS   += slowAlpha * (SimState.case.currentState.papS - SimState.hemo.basePapS);
+    if (isFinite(SimState.case.currentState.papD))          SimState.hemo.basePapD   += slowAlpha * (SimState.case.currentState.papD - SimState.hemo.basePapD);
+    if (isFinite(SimState.case.currentState.papM))          SimState.hemo.basePapM   += slowAlpha * (SimState.case.currentState.papM - SimState.hemo.basePapM);
+    if (isFinite(SimState.case.currentState.papW))          SimState.hemo.basePapW   += slowAlpha * (SimState.case.currentState.papW - SimState.hemo.basePapW);
+    if (isFinite(SimState.case.currentState.cardiacOutput)) SimState.hemo.baseCo     += slowAlpha * (SimState.case.currentState.cardiacOutput - SimState.hemo.baseCo);
 
     // 6. Intravascular volume balance
-    var netIntravascMl = 0.25 * (PddTlr + PddTns + PddTpl) + (PddTalb + PddTprbc) - PddTebl;
+    var netIntravascMl = 0.25 * (SimState.fluids.totalLr + SimState.fluids.totalNs + SimState.fluids.totalPl) + (SimState.fluids.totalAlb + SimState.fluids.totalPrbc) - SimState.fluids.totalEbl;
     var volRatio = Math.max(-1.6, Math.min(1.5, netIntravascMl / (lbm * 15)));
     var volScale = isStateArrest ? 0 : 1;
     var volAlpha = DtAlpha(dt, 19.5);
-    PddVolHr  += volAlpha * ((volRatio < 0 ? -volRatio * 20 : (PddBaseHr > 90 ? -volRatio * 8 : 0)) - PddVolHr);
-    PddVolCvp += volAlpha * ((volRatio * 4.5) - PddVolCvp);
+    SimState.hemo.volHr  += volAlpha * ((volRatio < 0 ? -volRatio * 20 : (SimState.hemo.baseHr > 90 ? -volRatio * 8 : 0)) - SimState.hemo.volHr);
+    SimState.hemo.volCvp += volAlpha * ((volRatio * 4.5) - SimState.hemo.volCvp);
 
     var effPeep = (SimState && SimState.resp && typeof SimState.resp.effectivePeep === "number")
         ? SimState.resp.effectivePeep
-        : ((typeof UserPeep === "number") ? UserPeep : 0);
+        : ((typeof SimState.vent.peep === "number") ? SimState.vent.peep : 0);
     var peepLoad = (effPeep > 5) ? (effPeep - 5) : 0;
 
     // 7. Two-Phase Autonomic Baroreceptor Reserve
-    var prevMap = isFinite(PddAbpM) ? PddAbpM : PddBaseAbpM;
-    var baseMapRef = Math.max(30, PddBaseAbpM || 70);
+    var prevMap = isFinite(SimState.hemo.abpM) ? SimState.hemo.abpM : SimState.hemo.baseAbpM;
+    var baseMapRef = Math.max(30, SimState.hemo.baseAbpM || 70);
     var mapDeficitRatio = Math.max(-0.85, (baseMapRef - prevMap) / baseMapRef);
-    var reflexGain = Math.max(0.06, 1.0 - 0.35 * Math.min(1.8, PddDoa) - 0.60 * Math.min(1.5, totalBbCcb) - 0.35 * Math.min(1.0, dexCe));
+    var reflexGain = Math.max(0.06, 1.0 - 0.35 * Math.min(1.8, SimState.drugs.doa) - 0.60 * Math.min(1.5, totalBbCcb) - 0.35 * Math.min(1.0, dexCe));
     var targetBaro = (mapDeficitRatio > 0.04)
         ? Math.min(1.8, mapDeficitRatio * 2.5 * reflexGain)
         : (mapDeficitRatio < -0.10 ? Math.max(-1.0, mapDeficitRatio * 1.4 * reflexGain) : 0);
     hemo.baroDrive += DtAlpha(dt, 3.2) * (targetBaro - hemo.baroDrive);
 
-    var spo2Now = (typeof PrpSpO2 === "number" && isFinite(PrpSpO2)) ? PrpSpO2 : 98;
-    var acidPh = (typeof PrpArtPh === "number" && isFinite(PrpArtPh) && PrpArtPh > 5) ? PrpArtPh : 7.40;
-    var gluNow = (typeof PrpGlucose === "number" && isFinite(PrpGlucose)) ? PrpGlucose : 100;
-    var tempNow = (typeof PrpTemperature === "number" && isFinite(PrpTemperature)) ? PrpTemperature : 36.9;
+    var spo2Now = (typeof SimState.gas.spo2 === "number" && isFinite(SimState.gas.spo2)) ? SimState.gas.spo2 : 98;
+    var acidPh = (typeof SimState.abg.artPh === "number" && isFinite(SimState.abg.artPh) && SimState.abg.artPh > 5) ? SimState.abg.artPh : 7.40;
+    var gluNow = (typeof SimState.abg.glucose === "number" && isFinite(SimState.abg.glucose)) ? SimState.abg.glucose : 100;
+    var tempNow = (typeof SimState.hemo.temperature === "number" && isFinite(SimState.hemo.temperature)) ? SimState.hemo.temperature : 36.9;
 
     // Deplete sympathetic reserve under sustained severe shock, extreme tachycardia, or hypoxemia
     var stressDrain = 0;
@@ -1792,18 +1785,18 @@ function StepPhysiologyDrugs(dt) {
     targetPreload -= Math.min(0.84, 0.24 * ntgCe + 0.09 * Math.max(0, ntgCe - 1.5));
     targetPreload -= Math.min(0.55, 0.14 * propCe);
     targetPreload -= Math.min(0.45, 0.16 * milCe);
-    targetPreload -= Math.min(0.30, 0.06 * PrpMac);
+    targetPreload -= Math.min(0.30, 0.06 * SimState.gas.mac);
     targetPreload -= Math.min(0.30, 0.08 * morphCe);
     if (caseMods.anaphSeverity > 0) targetPreload -= 0.40 * caseMods.anaphSeverity;
     if (peepLoad > 0) targetPreload -= peepLoad * 0.024 * (volRatio < 0 ? 1.6 : 1.0);
     if (PrpPneumothorax) targetPreload *= 0.42;
-    if (UserPositionStr === "trend") targetPreload += 0.08;
-    else if (UserPositionStr === "lithotomy") targetPreload += 0.06;
-    else if (UserPositionStr === "prone") targetPreload -= 0.04;
-    else if (UserPositionStr === "reverseTrend" || UserPositionStr === "sitting" || UserPositionStr === "beachChair") targetPreload -= 0.08;
+    if (SimState.ui.positionStr === "trend") targetPreload += 0.08;
+    else if (SimState.ui.positionStr === "lithotomy") targetPreload += 0.06;
+    else if (SimState.ui.positionStr === "prone") targetPreload -= 0.04;
+    else if (SimState.ui.positionStr === "reverseTrend" || SimState.ui.positionStr === "sitting" || SimState.ui.positionStr === "beachChair") targetPreload -= 0.08;
     if (sympComp > 0) targetPreload += 0.12 * Math.min(1.0, sympComp);
     if (nxSymp > 0.05) {
-        var pregMult = (CurrentCase && CurrentCase.ctx && CurrentCase.ctx.isPregnant && UserPositionStr !== "leftUterine") ? 1.35 : 1.0;
+        var pregMult = (SimState.case.currentCase && SimState.case.currentCase.ctx && SimState.case.currentCase.ctx.isPregnant && SimState.ui.positionStr !== "leftUterine") ? 1.35 : 1.0;
         targetPreload -= Math.min(0.46, 0.24 * nxSymp * pregMult);
     }
     targetPreload = Math.max(0.06, Math.min(1.40, targetPreload));
@@ -1815,7 +1808,7 @@ function StepPhysiologyDrugs(dt) {
         Math.min(0.85, 0.34 * nicCe) +
         Math.min(0.65, 0.14 * Math.max(0, ntgCe - 0.25)) +
         Math.min(0.65, 0.16 * propCe) +
-        Math.min(0.50, 0.13 * PrpMac) +
+        Math.min(0.50, 0.13 * SimState.gas.mac) +
         Math.min(0.50, 0.20 * milCe) +
         Math.min(0.45, 0.16 * labCe) +
         Math.min(0.28, 0.08 * magCe) +
@@ -1850,7 +1843,7 @@ function StepPhysiologyDrugs(dt) {
     var targetInotropy = 1.0;
     targetInotropy -= Math.min(0.88, 0.22 * Math.max(0, totalBbCcb - 0.25));
     targetInotropy -= Math.min(0.75, 0.16 * Math.max(0, propCe - 0.8));
-    targetInotropy -= Math.min(0.55, 0.13 * PrpMac);
+    targetInotropy -= Math.min(0.55, 0.13 * SimState.gas.mac);
     targetInotropy -= Math.min(0.45, 0.08 * etomCe);
     if (lidoCe > 2.0) targetInotropy -= Math.min(0.75, (lidoCe - 2.0) * 0.26);
     if (acidPh < 7.18) targetInotropy -= Math.min(0.55, (7.18 - acidPh) * 1.15);
@@ -1889,8 +1882,8 @@ function StepPhysiologyDrugs(dt) {
     }
     if (lidoCe > 0.01) {
         var lidoCap = Math.min(2.0, lidoCe);
-        if (PddBaseHr > 85) targetDeltaHr -= lidoCap * Math.min(12, (PddBaseHr - 85) * 0.35);
-        if (PrpMac + hypnoticMic > 0.4) targetMic += Math.min(0.18, lidoCap * 0.12);
+        if (SimState.hemo.baseHr > 85) targetDeltaHr -= lidoCap * Math.min(12, (SimState.hemo.baseHr - 85) * 0.35);
+        if (SimState.gas.mac + hypnoticMic > 0.4) targetMic += Math.min(0.18, lidoCap * 0.12);
         if (lidoCe > 2.4) targetDeltaHr -= Math.min(60, (lidoCe - 2.4) * 18.0);
     }
     if (diphCe > 0.2) targetMic += Math.min(0.18, diphCe * 0.10);
@@ -1931,19 +1924,19 @@ function StepPhysiologyDrugs(dt) {
     if (tempNow < 33.5) terminalBrady += (33.5 - tempNow) * 14;
 
     targetDeltaHr = Math.max(-140, Math.min(targetDeltaHr + baroHr - terminalBrady, 130));
-    PddDeltaHr += DtAlpha(dt, 3.6) * (targetDeltaHr - PddDeltaHr);
+    SimState.hemo.deltaHr += DtAlpha(dt, 3.6) * (targetDeltaHr - SimState.hemo.deltaHr);
 
     targetMic = Math.max(0, Math.min(targetMic, 8));
-    PddMic += DtAlpha(dt, 6.15) * (targetMic - PddMic);
-    PddDoa = PrpMac + PddMic;
+    SimState.drugs.mic += DtAlpha(dt, 6.15) * (targetMic - SimState.drugs.mic);
+    SimState.drugs.doa = SimState.gas.mac + SimState.drugs.mic;
 
     targetNmb = Math.max(0, Math.min(targetNmb, 5));
-    PddNmb += DtAlpha(dt, 5.04) * (targetNmb - PddNmb);
+    SimState.drugs.nmb += DtAlpha(dt, 5.04) * (targetNmb - SimState.drugs.nmb);
 
     // 10. Ectopy + Dynamic Arrhythmia Engine
-    var potVal = (typeof PrpPotassium === "number" && PrpPotassium > 0) ? PrpPotassium : 4.2;
+    var potVal = (typeof SimState.abg.potassium === "number" && SimState.abg.potassium > 0) ? SimState.abg.potassium : 4.2;
     var unopposedK = Math.max(0, potVal - 5.5 - PrpCalciumLoad * 1.2);
-    var stMax = Math.max(Math.abs(CurrentState.stSegII || 0), Math.abs(CurrentState.stSegV5 || 0));
+    var stMax = Math.max(Math.abs(SimState.case.currentState.stSegII || 0), Math.abs(SimState.case.currentState.stSegV5 || 0));
 
     var targetEctopy = 0;
     if (spo2Now > 0 && spo2Now < 86) targetEctopy += (86 - spo2Now) * 0.028;
@@ -1960,32 +1953,32 @@ function StepPhysiologyDrugs(dt) {
     ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaBlockLoad, ccbLoad, acidPh, tempNow, lidoCe, gluNow, adeCe, antiMuscCe, awakeStim, spo2Now);
 
     // 11. Physiological Variability
-    PddPhysPhase += dt;
+    SimState.hemo.physPhase += dt;
     var noiseDecay = Math.pow(0.7, dt);
-    PddHrNoise = noiseDecay * PddHrNoise + (Math.random() - 0.5) * 1.4 * Math.sqrt(dt);
-    PddBpNoise = noiseDecay * PddBpNoise + (Math.random() - 0.5) * 2.2 * Math.sqrt(dt);
+    SimState.hemo.hrNoise = noiseDecay * SimState.hemo.hrNoise + (Math.random() - 0.5) * 1.4 * Math.sqrt(dt);
+    SimState.hemo.bpNoise = noiseDecay * SimState.hemo.bpNoise + (Math.random() - 0.5) * 2.2 * Math.sqrt(dt);
 
     var hrVar = 0, bpVar = 0;
-    if (!isStateArrest && PddBaseHr >= 15) {
-        var rsaAmp = Math.max(0.4, 1.5 - 0.4 * PddDoa);
-        hrVar = rsaAmp * Math.sin(PddPhysPhase * 1.25) + 1.0 * Math.sin(PddPhysPhase * 0.628) + 0.8 * Math.sin(PddPhysPhase * 0.105) + PddHrNoise;
-        bpVar = 1.6 * Math.sin(PddPhysPhase * 0.628 + 0.8) + 1.2 * Math.sin(PddPhysPhase * 0.09) + PddBpNoise;
+    if (!isStateArrest && SimState.hemo.baseHr >= 15) {
+        var rsaAmp = Math.max(0.4, 1.5 - 0.4 * SimState.drugs.doa);
+        hrVar = rsaAmp * Math.sin(SimState.hemo.physPhase * 1.25) + 1.0 * Math.sin(SimState.hemo.physPhase * 0.628) + 0.8 * Math.sin(SimState.hemo.physPhase * 0.105) + SimState.hemo.hrNoise;
+        bpVar = 1.6 * Math.sin(SimState.hemo.physPhase * 0.628 + 0.8) + 1.2 * Math.sin(SimState.hemo.physPhase * 0.09) + SimState.hemo.bpNoise;
     }
 
     // 12. Effective HR + Adenosine Sinus Pause + SVT / AIVR Rate Coupling
-    PddHr = Math.max(0, PddBaseHr + PddDeltaHr + PddVolHr * volScale + hrVar);
-    PddSpRate = Math.max(0, PddBaseSpRate + PddDeltaHr + PddVolHr * volScale + hrVar);
-    if (CurrentState.rhythm === "SVT" && DynamicArrhythmia.svtRate > 0) {
-        PddHr = DynamicArrhythmia.svtRate + (hrVar * 0.2);
-        PddSpRate = PddHr;
-    } else if (CurrentState.rhythm === "AIVR" && DynamicArrhythmia.aivrRate > 0) {
-        PddHr = DynamicArrhythmia.aivrRate + (hrVar * 0.35);
-        PddSpRate = PddHr;
+    SimState.hemo.hr = Math.max(0, SimState.hemo.baseHr + SimState.hemo.deltaHr + SimState.hemo.volHr * volScale + hrVar);
+    SimState.hemo.spRate = Math.max(0, SimState.hemo.baseSpRate + SimState.hemo.deltaHr + SimState.hemo.volHr * volScale + hrVar);
+    if (SimState.case.currentState.rhythm === "SVT" && DynamicArrhythmia.svtRate > 0) {
+        SimState.hemo.hr = DynamicArrhythmia.svtRate + (hrVar * 0.2);
+        SimState.hemo.spRate = SimState.hemo.hr;
+    } else if (SimState.case.currentState.rhythm === "AIVR" && DynamicArrhythmia.aivrRate > 0) {
+        SimState.hemo.hr = DynamicArrhythmia.aivrRate + (hrVar * 0.35);
+        SimState.hemo.spRate = SimState.hemo.hr;
     }
 
     if (adeCe >= 0.70) {
-        PddHr = 0;
-        PddSpRate = 0;
+        SimState.hemo.hr = 0;
+        SimState.hemo.spRate = 0;
         hemo.adenosinePauseSec += dt;
         DynamicArrhythmia.pauseActive = (hemo.adenosinePauseSec >= 1.0 && hemo.adenosinePauseSec < 4.5);
         DynamicArrhythmia.pauseSec = hemo.adenosinePauseSec;
@@ -1994,25 +1987,25 @@ function StepPhysiologyDrugs(dt) {
         DynamicArrhythmia.pauseActive = false;
         DynamicArrhythmia.pauseSec = 0;
         if (adeCe > 0.15) {
-            PddHr = Math.max(0, PddHr - adeCe * 28);
-            PddSpRate = Math.max(0, PddSpRate - adeCe * 28);
+            SimState.hemo.hr = Math.max(0, SimState.hemo.hr - adeCe * 28);
+            SimState.hemo.spRate = Math.max(0, SimState.hemo.spRate - adeCe * 28);
         }
     }
 
-    if (CurrentState.rhythm == "Vtach3") {
-        PddHr = Math.max(155, PddHr);
-        PddSpRate = PddHr;
-    } else if (CurrentState.rhythm == "Vfib2" || CurrentState.rhythm == "Asystole1") {
-        PddHr = 0;
-        PddSpRate = 0;
+    if (SimState.case.currentState.rhythm == "Vtach3") {
+        SimState.hemo.hr = Math.max(155, SimState.hemo.hr);
+        SimState.hemo.spRate = SimState.hemo.hr;
+    } else if (SimState.case.currentState.rhythm == "Vfib2" || SimState.case.currentState.rhythm == "Asystole1") {
+        SimState.hemo.hr = 0;
+        SimState.hemo.spRate = 0;
     }
 
     // Severe refractory bradycardia (< 14 bpm when NOT transient adenosine pause) triggers Asystole arrest
-    if (PddHr < 14 && CurrentState.rhythm !== "Vfib2" && CurrentState.rhythm !== "Asystole1") {
+    if (SimState.hemo.hr < 14 && SimState.case.currentState.rhythm !== "Vfib2" && SimState.case.currentState.rhythm !== "Asystole1") {
         if (adeCe < 0.70 || hemo.adenosinePauseSec >= 4.5) {
-            PddHr = 0;
-            PddSpRate = 0;
-            CurrentState.rhythm = "Asystole1";
+            SimState.hemo.hr = 0;
+            SimState.hemo.spRate = 0;
+            SimState.case.currentState.rhythm = "Asystole1";
             hemo.peaActive = false;
             hemo.pulselessVtach = false;
             hemo.arrestCause = (adeCe >= 0.70) ? "Adenosine AV Blockade"
@@ -2020,87 +2013,87 @@ function StepPhysiologyDrugs(dt) {
                 : (unopposedMusc > 0.5 ? "Cholinergic / Vagal Asystole"
                 : (spo2Now < 75 ? "Hypoxic Bradycardic Arrest" : "Severe Bradycardic Asystole")));
             RecordComplication("Asystole Arrest");
-            if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += MakeTimeStrSafe() + "  Loss of cardiac activity detected.\n";
+            if (typeof SimState.ui.caseLogStr2 === "string") {
+                SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Loss of cardiac activity detected.\n";
             }
         }
     }
 
     // Transient Adenosine AV blockade self-terminates once plasma adenosine washes out
-    if (CurrentState.rhythm === "Asystole1" && hemo.arrestCause === "Adenosine AV Blockade" && adeCe < 0.45 && !hemo.dead) {
-        CurrentState.rhythm = (DynamicArrhythmia && DynamicArrhythmia.origRhythm) ? DynamicArrhythmia.origRhythm : "Sinus1";
+    if (SimState.case.currentState.rhythm === "Asystole1" && hemo.arrestCause === "Adenosine AV Blockade" && adeCe < 0.45 && !hemo.dead) {
+        SimState.case.currentState.rhythm = (DynamicArrhythmia && DynamicArrhythmia.origRhythm) ? DynamicArrhythmia.origRhythm : "Sinus1";
         hemo.arrestCause = "";
         hemo.arrestSec = 0;
         hemo.roscSec = 0;
         hemo.adenosinePauseSec = 0;
         DynamicArrhythmia.pauseActive = false;
         DynamicArrhythmia.pauseSec = 0;
-        if (typeof CaseLogStr2 === "string") {
-            CaseLogStr2 += MakeTimeStrSafe() + "  Sinus rhythm resumed after adenosine washout.\n";
+        if (typeof SimState.ui.caseLogStr2 === "string") {
+            SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Sinus rhythm resumed after adenosine washout.\n";
         }
     }
 
     // 13. Coupled CO, MAP, SBP/DBP, CVP, + PAP
     var hrMaxFill = (ageCat === "adult") ? 155 : 190;
-    var fillPenalty = (PddHr > hrMaxFill) ? Math.max(0.45, 1.0 - (PddHr - hrMaxFill) * 0.006) : 1.0;
+    var fillPenalty = (SimState.hemo.hr > hrMaxFill) ? Math.max(0.45, 1.0 - (SimState.hemo.hr - hrMaxFill) * 0.006) : 1.0;
     var afterloadPenalty = (hemo.svrFactor > 1.8) ? Math.max(0.45, 1.0 - (hemo.svrFactor - 1.8) * 0.22) : 1.0;
     var svRatio = hemo.preloadFactor * hemo.inotropyFactor * fillPenalty * afterloadPenalty;
-    var hrRatio = (PddBaseHr > 10) ? (PddHr / PddBaseHr) : 0;
+    var hrRatio = (SimState.hemo.baseHr > 10) ? (SimState.hemo.hr / SimState.hemo.baseHr) : 0;
     var effCoRatio = svRatio * Math.pow(Math.max(0.05, hrRatio), 0.75);
 
-    if (CurrentState.rhythm == "Vtach3") {
+    if (SimState.case.currentState.rhythm == "Vtach3") {
         effCoRatio *= 0.36;
-    } else if (CurrentState.rhythm == "SVT") {
-        effCoRatio *= (PddHr > 205 ? 0.58 : 0.70);
-    } else if (CurrentState.rhythm == "AIVR") {
+    } else if (SimState.case.currentState.rhythm == "SVT") {
+        effCoRatio *= (SimState.hemo.hr > 205 ? 0.58 : 0.70);
+    } else if (SimState.case.currentState.rhythm == "AIVR") {
         effCoRatio *= 0.80;
     }
 
-    PddCvp  = Math.max(0, PddBaseCvp + PddVolCvp * volScale);
-    PddPapS = Math.max(4, PddBasePapS + PddVolCvp * volScale);
-    PddPapD = Math.max(2, PddBasePapD + PddVolCvp * volScale);
-    PddPapM = Math.max(3, PddBasePapM + PddVolCvp * volScale);
-    PddPapW = Math.max(1, PddBasePapW + PddVolCvp * volScale);
+    SimState.hemo.cvp  = Math.max(0, SimState.hemo.baseCvp + SimState.hemo.volCvp * volScale);
+    SimState.hemo.papS = Math.max(4, SimState.hemo.basePapS + SimState.hemo.volCvp * volScale);
+    SimState.hemo.papD = Math.max(2, SimState.hemo.basePapD + SimState.hemo.volCvp * volScale);
+    SimState.hemo.papM = Math.max(3, SimState.hemo.basePapM + SimState.hemo.volCvp * volScale);
+    SimState.hemo.papW = Math.max(1, SimState.hemo.basePapW + SimState.hemo.volCvp * volScale);
 
-    if (peepLoad > 0) PddCvp += peepLoad * 0.35;
-    if (PrpPneumothorax) { PddCvp += 10; PddPapS += 8; PddPapD += 6; PddPapM += 7; }
-    PddCvp = Math.max(0, PddCvp - Math.min(4.5, ntgCe * 2.0 + furCe * 1.5));
+    if (peepLoad > 0) SimState.hemo.cvp += peepLoad * 0.35;
+    if (PrpPneumothorax) { SimState.hemo.cvp += 10; SimState.hemo.papS += 8; SimState.hemo.papD += 6; SimState.hemo.papM += 7; }
+    SimState.hemo.cvp = Math.max(0, SimState.hemo.cvp - Math.min(4.5, ntgCe * 2.0 + furCe * 1.5));
     var afterloadCongest = (hemo.svrFactor > 2.0) ? Math.min(14, (hemo.svrFactor - 2.0) * 9.0) : 0;
     var papDelta = Math.min(12, proCe * 6.5) + afterloadCongest - Math.min(6, ntgCe * 2.5 + milCe * 3.5);
-    PddPapS = Math.max(4, PddPapS + papDelta);
-    PddPapD = Math.max(2, PddPapD + papDelta * 0.65);
-    PddPapM = Math.max(3, PddPapM + papDelta * 0.8);
-    PddPapW = Math.max(1, PddPapW + afterloadCongest * 0.7);
-    if (UserPositionStr == "trend") { PddCvp += 2; PddPapS += 3; PddPapD += 2; PddPapM += 2; PddPapW += 2; }
-    if (UserPositionStr == "lithotomy") { PddCvp += 1; PddPapS += 1; PddPapD += 1; PddPapM += 1; PddPapW += 1; }
-    if (UserPositionStr == "prone") { PddCvp += 2; PddPapS += 2; PddPapD += 1; PddPapM += 2; PddPapW += 1; }
-    if (UserPositionStr == "reverseTrend" || UserPositionStr == "sitting" || UserPositionStr == "beachChair") {
-        PddCvp = Math.max(0, PddCvp - 2);
-        PddPapS = Math.max(4, PddPapS - 3); PddPapD = Math.max(2, PddPapD - 2); PddPapM = Math.max(3, PddPapM - 2); PddPapW = Math.max(1, PddPapW - 2);
+    SimState.hemo.papS = Math.max(4, SimState.hemo.papS + papDelta);
+    SimState.hemo.papD = Math.max(2, SimState.hemo.papD + papDelta * 0.65);
+    SimState.hemo.papM = Math.max(3, SimState.hemo.papM + papDelta * 0.8);
+    SimState.hemo.papW = Math.max(1, SimState.hemo.papW + afterloadCongest * 0.7);
+    if (SimState.ui.positionStr == "trend") { SimState.hemo.cvp += 2; SimState.hemo.papS += 3; SimState.hemo.papD += 2; SimState.hemo.papM += 2; SimState.hemo.papW += 2; }
+    if (SimState.ui.positionStr == "lithotomy") { SimState.hemo.cvp += 1; SimState.hemo.papS += 1; SimState.hemo.papD += 1; SimState.hemo.papM += 1; SimState.hemo.papW += 1; }
+    if (SimState.ui.positionStr == "prone") { SimState.hemo.cvp += 2; SimState.hemo.papS += 2; SimState.hemo.papD += 1; SimState.hemo.papM += 2; SimState.hemo.papW += 1; }
+    if (SimState.ui.positionStr == "reverseTrend" || SimState.ui.positionStr == "sitting" || SimState.ui.positionStr == "beachChair") {
+        SimState.hemo.cvp = Math.max(0, SimState.hemo.cvp - 2);
+        SimState.hemo.papS = Math.max(4, SimState.hemo.papS - 3); SimState.hemo.papD = Math.max(2, SimState.hemo.papD - 2); SimState.hemo.papM = Math.max(3, SimState.hemo.papM - 2); SimState.hemo.papW = Math.max(1, SimState.hemo.papW - 2);
     }
 
     // Compute un-clamped perfusing pressure before PEA check
-    var calcCo = Math.max(0.05, PddBaseCo * effCoRatio);
-    var baseCvpRef = Math.min(PddBaseAbpM * 0.3, PddBaseCvp || 6);
-    var perfDrive = Math.max(0, (PddBaseAbpM - baseCvpRef)) * effCoRatio * hemo.svrFactor;
-    var calcMap = Math.max(4, PddCvp * 0.6 + perfDrive + bpVar * 0.5);
-    var basePulseP = Math.max(18, PddBaseAbpS - PddBaseAbpD);
+    var calcCo = Math.max(0.05, SimState.hemo.baseCo * effCoRatio);
+    var baseCvpRef = Math.min(SimState.hemo.baseAbpM * 0.3, SimState.hemo.baseCvp || 6);
+    var perfDrive = Math.max(0, (SimState.hemo.baseAbpM - baseCvpRef)) * effCoRatio * hemo.svrFactor;
+    var calcMap = Math.max(4, SimState.hemo.cvp * 0.6 + perfDrive + bpVar * 0.5);
+    var basePulseP = Math.max(18, SimState.hemo.baseAbpS - SimState.hemo.baseAbpD);
     var calcPulseP = Math.max(0, basePulseP * svRatio * (0.75 + 0.25 * Math.min(2.2, hemo.svrFactor)));
     var calcSbp = Math.max(5, calcMap + 0.67 * calcPulseP);
     var calcDbp = Math.max(3, calcMap - 0.33 * calcPulseP);
-    if (CurrentState.rhythm == "Vtach3") {
+    if (SimState.case.currentState.rhythm == "Vtach3") {
         calcSbp *= 0.62; calcDbp *= 0.62; calcMap = (calcSbp + 2 * calcDbp) / 3;
     }
 
-    if (CurrentState.rhythm == "SVT") {
+    if (SimState.case.currentState.rhythm == "SVT") {
         calcSbp *= 0.82; calcDbp *= 0.88; calcMap = (calcSbp + 2 * calcDbp) / 3;
-    } else if (CurrentState.rhythm == "AIVR") {
+    } else if (SimState.case.currentState.rhythm == "AIVR") {
         calcSbp *= 0.88; calcDbp *= 0.90; calcMap = (calcSbp + 2 * calcDbp) / 3;
     }
 
     // 14. PEA / Pulseless VTach Detection, Progression to Asystole, + ACLS/PALS ROSC Gate
-    var isVtach = (CurrentState.rhythm == "Vtach3");
-    var physArrestRhythm = (CurrentState.rhythm == "Asystole1" || CurrentState.rhythm == "Vfib2" || CurrentState.baseHr == 0 || PddHr < 11);
+    var isVtach = (SimState.case.currentState.rhythm == "Vtach3");
+    var physArrestRhythm = (SimState.case.currentState.rhythm == "Asystole1" || SimState.case.currentState.rhythm == "Vfib2" || SimState.case.currentState.baseHr == 0 || SimState.hemo.hr < 11);
     var minPerfMap = (ageCat === "neonatal") ? 17 : ((ageCat === "pediatric") ? 19 : 22);
     var isPulselessVt = Boolean(isVtach && (calcMap < minPerfMap || effCoRatio < 0.18 || calcPulseP < 4.5));
     hemo.pulselessVtach = isPulselessVt;
@@ -2115,44 +2108,44 @@ function StepPhysiologyDrugs(dt) {
         hemo.arrestCause = PrpPneumothorax ? "Tension Pneumothorax PEA"
             : (volRatio < -0.7 ? "Hemorrhagic / Hypovolemic PEA"
             : (ntgCe > 1.2 || nicCe > 1.2 || milCe > 1.2 ? "Vasodilator / Preload Collapse (PEA)"
-            : (propCe > 2.2 || PrpMac > 2.4 ? "Anesthetic Overdose PEA"
+            : (propCe > 2.2 || SimState.gas.mac > 2.4 ? "Anesthetic Overdose PEA"
             : (spo2Now < 72 ? "Hypoxic PEA Arrest"
             : (gluNow < 30 ? "Hypoglycemic PEA Arrest" : "Profound Shock PEA Arrest")))));
         RecordComplication("PEA Cardiac Arrest");
-        if (typeof CaseLogStr2 === "string") {
-            CaseLogStr2 += MakeTimeStrSafe() + "  CODE BLUE: Loss of pulsatile circulation.\n";
+        if (typeof SimState.ui.caseLogStr2 === "string") {
+            SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  CODE BLUE: Loss of pulsatile circulation.\n";
         }
     }
 
     var inArrest = (physArrestRhythm || hemo.peaActive || isPulselessVt);
     // Transient Adenosine AV pause (< 4.5s) classifies as PAUSE before escalating to ASY
-    var isTransientAdenosine = (adeCe >= 0.70 && hemo.adenosinePauseSec < 4.5 && !hemo.peaActive && !isPulselessVt && CurrentState.rhythm !== "Vfib2" && CurrentState.rhythm !== "Asystole1");
+    var isTransientAdenosine = (adeCe >= 0.70 && hemo.adenosinePauseSec < 4.5 && !hemo.peaActive && !isPulselessVt && SimState.case.currentState.rhythm !== "Vfib2" && SimState.case.currentState.rhythm !== "Asystole1");
     if (isTransientAdenosine) inArrest = false;
 
     if (inArrest) {
         hemo.arrestSec += dt;
         // Unresuscitated PEA or prolonged Fine VFib degenerates into Asystole
-        if (hemo.peaActive && !UserDoingCprFlag && (hemo.arrestSec > 75 || hemo.organDebt > 55)) {
+        if (hemo.peaActive && !SimState.hemo.doingCprFlag && (hemo.arrestSec > 75 || hemo.organDebt > 55)) {
             hemo.peaActive = false;
-            CurrentState.rhythm = "Asystole1";
+            SimState.case.currentState.rhythm = "Asystole1";
             RecordComplication("Asystole Arrest");
-            if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += MakeTimeStrSafe() + "  Arrest rhythm deterioration detected.\n";
+            if (typeof SimState.ui.caseLogStr2 === "string") {
+                SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Arrest rhythm deterioration detected.\n";
             }
-        } else if (CurrentState.rhythm === "Vfib2" && !UserDoingCprFlag && (hemo.arrestSec > 95 || hemo.organDebt > 78)) {
+        } else if (SimState.case.currentState.rhythm === "Vfib2" && !SimState.hemo.doingCprFlag && (hemo.arrestSec > 95 || hemo.organDebt > 78)) {
             hemo.peaActive = false;
             hemo.pulselessVtach = false;
-            CurrentState.rhythm = "Asystole1";
+            SimState.case.currentState.rhythm = "Asystole1";
             DynamicArrhythmia.active = false;
             RecordComplication("Asystole Arrest");
-            if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += MakeTimeStrSafe() + "  Arrest rhythm deterioration detected.\n";
+            if (typeof SimState.ui.caseLogStr2 === "string") {
+                SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Arrest rhythm deterioration detected.\n";
             }
         }
 
         // Check ACLS/PALS ROSC eligibility for dynamically triggered PEA or Asystole
         // (Scripted C58_vfib / C59_asystole also manage their own onTick; DynamicArrhythmia handles VFib/VTach shocks)
-        var hasResusEffort = (UserDoingCprFlag || epiCe >= 0.25 || vasoCe >= 0.25);
+        var hasResusEffort = (SimState.hemo.doingCprFlag || epiCe >= 0.25 || vasoCe >= 0.25);
         var perfRestored = (calcMap >= minPerfMap + 8 && effCoRatio >= 0.24 && calcPulseP >= 6.5);
         var metabolicSafe = spo2Now >= 65 && acidPh >= 6.90 && tempNow >= 30.5 && !PrpPneumothorax && gluNow >= 32 && unopposedK < 1.8 && lidoCe < 2.8 && totalBbCcb < 2.2;
 
@@ -2170,16 +2163,16 @@ function StepPhysiologyDrugs(dt) {
                     DynamicArrhythmia.aivrActive = true;
                     DynamicArrhythmia.aivrSec = 14 + Math.round(Math.random() * 6);
                     DynamicArrhythmia.aivrRate = 72 + Math.round(Math.random() * 18);
-                    DynamicArrhythmia.origRhythm = CurrentState.rhythm || "Sinus1";
-                    CurrentState.rhythm = "AIVR";
+                    DynamicArrhythmia.origRhythm = SimState.case.currentState.rhythm || "Sinus1";
+                    SimState.case.currentState.rhythm = "AIVR";
                 }
-                if (typeof CaseLogStr2 === "string") {
-                    CaseLogStr2 += MakeTimeStrSafe() + "  Return of spontaneous circulation.\n";
+                if (typeof SimState.ui.caseLogStr2 === "string") {
+                    SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Return of spontaneous circulation.\n";
                 }
                 if (typeof RecordEvent === "function") RecordEvent("ROSC", "milestone");
             }
-        } else if (CurrentState.rhythm === "Asystole1" && !DynamicArrhythmia.active && !isTransientAdenosine) {
-            var c59Active = (CurrentCase && CurrentCase.ctx && CurrentCase.ctx.activeById && CurrentCase.ctx.activeById["C59_asystole"] && CurrentCase.ctx.activeById["C59_asystole"].status === "active");
+        } else if (SimState.case.currentState.rhythm === "Asystole1" && !DynamicArrhythmia.active && !isTransientAdenosine) {
+            var c59Active = (SimState.case.currentCase && SimState.case.currentCase.ctx && SimState.case.currentCase.ctx.activeById && SimState.case.currentCase.ctx.activeById["C59_asystole"] && SimState.case.currentCase.ctx.activeById["C59_asystole"].status === "active");
             var asyReserveOk = (hemo.preloadFactor >= 0.25 && hemo.svrFactor >= 0.25 && hemo.inotropyFactor >= 0.25);
             if (!c59Active && hasResusEffort && (epiCe >= 0.30 || antiMuscCe >= 0.35 || PrpCalciumLoad >= 0.30) && metabolicSafe && asyReserveOk) {
                 hemo.roscSec += dt;
@@ -2195,12 +2188,12 @@ function StepPhysiologyDrugs(dt) {
                         DynamicArrhythmia.aivrSec = 16 + Math.round(Math.random() * 6);
                         DynamicArrhythmia.aivrRate = 70 + Math.round(Math.random() * 18);
                         DynamicArrhythmia.origRhythm = "Sinus1";
-                        CurrentState.rhythm = "AIVR";
+                        SimState.case.currentState.rhythm = "AIVR";
                     } else {
-                        CurrentState.rhythm = "Sinus1";
+                        SimState.case.currentState.rhythm = "Sinus1";
                     }
-                    if (typeof CaseLogStr2 === "string") {
-                        CaseLogStr2 += MakeTimeStrSafe() + "  Return of spontaneous circulation.\n";
+                    if (typeof SimState.ui.caseLogStr2 === "string") {
+                        SimState.ui.caseLogStr2 += MakeTimeStrSafe() + "  Return of spontaneous circulation.\n";
                     }
                     if (typeof RecordEvent === "function") RecordEvent("ROSC", "milestone");
                 }
@@ -2215,83 +2208,83 @@ function StepPhysiologyDrugs(dt) {
         hemo.roscSec = 0;
     }
 
-    var arrestOrNoPulse = (CurrentState.rhythm == "Asystole1" || CurrentState.rhythm == "Vfib2" || PddHr < 11 || hemo.peaActive || hemo.pulselessVtach);
+    var arrestOrNoPulse = (SimState.case.currentState.rhythm == "Asystole1" || SimState.case.currentState.rhythm == "Vfib2" || SimState.hemo.hr < 11 || hemo.peaActive || hemo.pulselessVtach);
     if (arrestOrNoPulse) {
-        if (UserDoingCprFlag) {
+        if (SimState.hemo.doingCprFlag) {
             var cprPressor = Math.min(18, epiCe * 0.45 + vasoCe * 3.0 + norCe * 0.6 + phenCe * 0.3);
             var cprS = ((ageCat === "neonatal") ? 46 : ((ageCat === "pediatric") ? 52 : 58)) + cprPressor * 1.1;
             var cprD = ((ageCat === "neonatal") ? 18 : ((ageCat === "pediatric") ? 20 : 24)) + cprPressor * 0.75;
-            PddAbpS = Math.round(cprS);
-            PddAbpD = Math.round(cprD);
-            PddAbpM = Math.round((cprS + 2 * cprD) / 3);
-            PddCo = Math.max(0.25, PddBaseCo * (0.36 + cprPressor * 0.008));
+            SimState.hemo.abpS = Math.round(cprS);
+            SimState.hemo.abpD = Math.round(cprD);
+            SimState.hemo.abpM = Math.round((cprS + 2 * cprD) / 3);
+            SimState.hemo.co = Math.max(0.25, SimState.hemo.baseCo * (0.36 + cprPressor * 0.008));
         } else {
-            PddAbpS = Math.round(Math.min(18, Math.max(8, PddCvp + 6)));
-            PddAbpD = Math.round(Math.min(16, Math.max(8, PddCvp + 5)));
-            PddAbpM = Math.round((PddAbpS + 2 * PddAbpD) / 3);
-            PddCo = 0;
+            SimState.hemo.abpS = Math.round(Math.min(18, Math.max(8, SimState.hemo.cvp + 6)));
+            SimState.hemo.abpD = Math.round(Math.min(16, Math.max(8, SimState.hemo.cvp + 5)));
+            SimState.hemo.abpM = Math.round((SimState.hemo.abpS + 2 * SimState.hemo.abpD) / 3);
+            SimState.hemo.co = 0;
         }
     } else {
-        PddAbpS = calcSbp;
-        PddAbpD = calcDbp;
-        PddAbpM = Math.round((calcSbp + 2 * calcDbp) / 3);
-        PddCo = calcCo;
-        PddDeltaBp = PddAbpM - PddBaseAbpM;
+        SimState.hemo.abpS = calcSbp;
+        SimState.hemo.abpD = calcDbp;
+        SimState.hemo.abpM = Math.round((calcSbp + 2 * calcDbp) / 3);
+        SimState.hemo.co = calcCo;
+        SimState.hemo.deltaBp = SimState.hemo.abpM - SimState.hemo.baseAbpM;
     }
 
     // 15. Coronary Perfusion Pressure + Dynamic Myocardial Ischemia (ST Shifts)
-    hemo.coronaryPerf = PddAbpD - PddCvp;
+    hemo.coronaryPerf = SimState.hemo.abpD - SimState.hemo.cvp;
     var cppCrit = (ageCat === "neonatal") ? 22 : ((ageCat === "pediatric") ? 26 : 38);
     var cppDeficit = (hemo.coronaryPerf < cppCrit) ? ((cppCrit - hemo.coronaryPerf) / cppCrit) : 0;
-    var ratePressure = PddHr * PddAbpS;
+    var ratePressure = SimState.hemo.hr * SimState.hemo.abpS;
     var demandOverload = (ratePressure > (ageCat === "adult" ? 22000 : 21000)) ? Math.min(1.2, (ratePressure - 21000) / 10000) : 0;
     var hypoxIsch = (spo2Now < 84) ? ((84 - spo2Now) / 28) : 0;
     var targetIsch = Math.min(3.0, cppDeficit * 2.5 + demandOverload + hypoxIsch);
     hemo.ischemiaLoad += DtAlpha(dt, 7.5) * (targetIsch - hemo.ischemiaLoad);
 
-    if (hemo.baseStII === undefined || CurrentState.stSegII !== hemo.lastWrittenStII) {
-        hemo.baseStII = CurrentState.stSegII || 0;
+    if (hemo.baseStII === undefined || SimState.case.currentState.stSegII !== hemo.lastWrittenStII) {
+        hemo.baseStII = SimState.case.currentState.stSegII || 0;
     }
-    if (hemo.baseStV5 === undefined || CurrentState.stSegV5 !== hemo.lastWrittenStV5) {
-        hemo.baseStV5 = CurrentState.stSegV5 || 0;
+    if (hemo.baseStV5 === undefined || SimState.case.currentState.stSegV5 !== hemo.lastWrittenStV5) {
+        hemo.baseStV5 = SimState.case.currentState.stSegV5 || 0;
     }
     var targetDynStII = (hemo.ischemiaLoad > 0.25) ? -Math.min(2.2, (hemo.ischemiaLoad - 0.25) * 0.85) : 0;
     var targetDynStV5 = (hemo.ischemiaLoad > 0.25) ? -Math.min(3.5, (hemo.ischemiaLoad - 0.25) * 1.35) : 0;
     hemo.dynStII += DtAlpha(dt, 6.0) * (targetDynStII - hemo.dynStII);
     hemo.dynStV5 += DtAlpha(dt, 6.0) * (targetDynStV5 - hemo.dynStV5);
-    var stTime = (typeof CaseTimeInSec === "number" && isFinite(CaseTimeInSec)) ? CaseTimeInSec : 0;
+    var stTime = (typeof SimState.case.timeInSec === "number" && isFinite(SimState.case.timeInSec)) ? SimState.case.timeInSec : 0;
     var stWanderII = 0.08 * Math.sin(stTime * 0.17) + 0.03 * Math.sin(stTime * 0.43 + 1.1);
     var stWanderV5 = 0.08 * Math.sin(stTime * 0.13 + 2.3) + 0.03 * Math.sin(stTime * 0.37 + 0.5);
-    CurrentState.stSegII = +(hemo.baseStII + hemo.dynStII + stWanderII).toFixed(2);
-    CurrentState.stSegV5 = +(hemo.baseStV5 + hemo.dynStV5 + stWanderV5).toFixed(2);
-    hemo.lastWrittenStII = CurrentState.stSegII;
-    hemo.lastWrittenStV5 = CurrentState.stSegV5;
+    SimState.case.currentState.stSegII = +(hemo.baseStII + hemo.dynStII + stWanderII).toFixed(2);
+    SimState.case.currentState.stSegV5 = +(hemo.baseStV5 + hemo.dynStV5 + stWanderV5).toFixed(2);
+    hemo.lastWrittenStII = SimState.case.currentState.stSegII;
+    hemo.lastWrittenStV5 = SimState.case.currentState.stSegV5;
 
     // 16. Dynamic SpO2 Perfusion Signal (spSignal 0..3)
-    var pulseP = Math.max(0, PddAbpS - PddAbpD);
-    var coRatioNow = PddCo / Math.max(0.4, PddBaseCo);
+    var pulseP = Math.max(0, SimState.hemo.abpS - SimState.hemo.abpD);
+    var coRatioNow = SimState.hemo.co / Math.max(0.4, SimState.hemo.baseCo);
     var spAgeCat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory() : "adult";
-    var spPat = (typeof CurrentCase !== "undefined" && CurrentCase && CurrentCase.patient) ? CurrentCase.patient : null;
+    var spPat = (typeof SimState.case.currentCase !== "undefined" && SimState.case.currentCase && SimState.case.currentCase.patient) ? SimState.case.currentCase.patient : null;
     var refSbp = (spPat && isFinite(spPat.baseAbpS) && spPat.baseAbpS > 30)
         ? spPat.baseAbpS
         : (spAgeCat === "neonatal" ? 65 : (spAgeCat === "pediatric" ? 88 : 115));
     var refPulseP = (spPat && isFinite(spPat.baseAbpS) && isFinite(spPat.baseAbpD) && (spPat.baseAbpS - spPat.baseAbpD) > 10)
         ? (spPat.baseAbpS - spPat.baseAbpD)
         : (spAgeCat === "neonatal" ? 24 : (spAgeCat === "pediatric" ? 30 : 40));
-    var sbpRatioNow = PddAbpS / Math.max(40, refSbp);
+    var sbpRatioNow = SimState.hemo.abpS / Math.max(40, refSbp);
     var ppRatioNow = pulseP / Math.max(15, refPulseP);
-    if (arrestOrNoPulse && !UserDoingCprFlag) {
-        CurrentState.spSignal = 0;
-    } else if (UserDoingCprFlag && arrestOrNoPulse) {
-        CurrentState.spSignal = 1;
+    if (arrestOrNoPulse && !SimState.hemo.doingCprFlag) {
+        SimState.case.currentState.spSignal = 0;
+    } else if (SimState.hemo.doingCprFlag && arrestOrNoPulse) {
+        SimState.case.currentState.spSignal = 1;
     } else if (sbpRatioNow < 0.30 || ppRatioNow < 0.18 || coRatioNow < 0.24) {
-        CurrentState.spSignal = 0;
+        SimState.case.currentState.spSignal = 0;
     } else if (sbpRatioNow < 0.49 || ppRatioNow < 0.38 || coRatioNow < 0.48 || hemo.svrFactor > 2.35) {
-        CurrentState.spSignal = 1;
+        SimState.case.currentState.spSignal = 1;
     } else if (sbpRatioNow < 0.66 || coRatioNow < 0.72 || hemo.svrFactor > 1.75) {
-        CurrentState.spSignal = 2;
+        SimState.case.currentState.spSignal = 2;
     } else {
-        CurrentState.spSignal = 3;
+        SimState.case.currentState.spSignal = 3;
     }
 
     // 17. Weight-normalized Insulin, Dextrose50, Albuterol, Succinylcholine, Steroids
@@ -2301,15 +2294,15 @@ function StepPhysiologyDrugs(dt) {
     var dexCe = GetDrugCe(CachedDrugIdx.Dexamethasone);
     var succCe = GetDrugCe(CachedDrugIdx.Succinylcholine);
 
-    var gluFactor = Math.max(0.25, PrpGlucose / 200);
-    PddDeltaGlucose -= (insCe * 0.65) * gluFactor * dt;
-    PddDeltaGlucose += (d50Ce * 9.8 + dexCe * 0.08 + hydCe * 0.05) * dt;
+    var gluFactor = Math.max(0.25, SimState.abg.glucose / 200);
+    SimState.abg.deltaGlucose -= (insCe * 0.65) * gluFactor * dt;
+    SimState.abg.deltaGlucose += (d50Ce * 9.8 + dexCe * 0.08 + hydCe * 0.05) * dt;
     if (insCe < 0.002 && d50Ce < 0.002) {
-        PddDeltaGlucose *= Math.pow(0.999, dt);
+        SimState.abg.deltaGlucose *= Math.pow(0.999, dt);
     }
-    var nextGlu = Math.max(4, Math.min(1200, CurrentState.glucose + PddDeltaGlucose));
-    PddDeltaGlucose = nextGlu - CurrentState.glucose;
-    PrpGlucose = nextGlu;
+    var nextGlu = Math.max(4, Math.min(1200, SimState.case.currentState.glucose + SimState.abg.deltaGlucose));
+    SimState.abg.deltaGlucose = nextGlu - SimState.case.currentState.glucose;
+    SimState.abg.glucose = nextGlu;
 
     var targetPotShift = -Math.min(1.8, insCe * 5.6 + albCe * 0.28)
         + Math.min(0.85, succCe * 0.55);
@@ -2319,48 +2312,48 @@ function StepPhysiologyDrugs(dt) {
     // 18. Fluids, Diuretics, EBL (TXA + Heparin/Protamine), Hct, Lactate, Temp
     for (var fIdx = 0; fIdx <= 1; fIdx++) {
         var ivLine = IvAdmin.Iv[fIdx];
-        if (ivLine.fluidStr == IvFluidStr[1])      PddTlr  += (ivLine.infusionRate / 3600) * dt;
-        else if (ivLine.fluidStr == IvFluidStr[2]) PddTns  += (ivLine.infusionRate / 3600) * dt;
-        else if (ivLine.fluidStr == IvFluidStr[3]) PddTpl  += (ivLine.infusionRate / 3600) * dt;
-        else if (ivLine.fluidStr == IvFluidStr[4]) PddTalb += (ivLine.infusionRate / 3600) * dt;
-        else if (ivLine.fluidStr == IvFluidStr[5]) PddTprbc += (ivLine.infusionRate / 3600) * dt;
+        if (ivLine.fluidStr == IvFluidStr[1])      SimState.fluids.totalLr  += (ivLine.infusionRate / 3600) * dt;
+        else if (ivLine.fluidStr == IvFluidStr[2]) SimState.fluids.totalNs  += (ivLine.infusionRate / 3600) * dt;
+        else if (ivLine.fluidStr == IvFluidStr[3]) SimState.fluids.totalPl  += (ivLine.infusionRate / 3600) * dt;
+        else if (ivLine.fluidStr == IvFluidStr[4]) SimState.fluids.totalAlb += (ivLine.infusionRate / 3600) * dt;
+        else if (ivLine.fluidStr == IvFluidStr[5]) SimState.fluids.totalPrbc += (ivLine.infusionRate / 3600) * dt;
         ivLine.bolusAmount = 0;
     }
-    PddTfluid = PddTlr + PddTns + PddTpl + PddTalb + PddTprbc;
+    SimState.fluids.totalFluid = SimState.fluids.totalLr + SimState.fluids.totalNs + SimState.fluids.totalPl + SimState.fluids.totalAlb + SimState.fluids.totalPrbc;
 
     var manCe = GetDrugCe(CachedDrugIdx.Mannitol);
     var diureticBoost = 1.0 + Math.min(4.0, furCe * 10.5) + Math.min(3.0, manCe * 8.4);
-    PddTuo += ((CurrentState.rateUo * diureticBoost) / 60.0) * dt;
+    SimState.fluids.totalUo += ((SimState.case.currentState.rateUo * diureticBoost) / 60.0) * dt;
 
     var hepCe = GetDrugCe(CachedDrugIdx.Heparin);
     var unrevHep = Math.max(0, hepCe - proCe * 1.2);
     var txaCe = GetDrugCe(CachedDrugIdx.TranexamicAcid);
     var eblScale = (txaCe > 0.25 ? Math.max(0.50, 1.0 - Math.min(0.50, txaCe * 0.45)) : 1.0)
         * (1.0 + Math.min(0.75, unrevHep * 0.45));
-    if (UserSurgeonModeStr == "operating" || (SimState.case && SimState.case.surgicalPhase === "operating")) {
-        PddTebl += ((CurrentState.rateEbl * eblScale) / 60.0) * dt;
+    if (SimState.case.surgeonModeStr == "operating" || (SimState.case && SimState.case.surgicalPhase === "operating")) {
+        SimState.fluids.totalEbl += ((SimState.case.currentState.rateEbl * eblScale) / 60.0) * dt;
     }
 
-    var rawAgeCat = (CurrentCase && CurrentCase.patientCategory) ? String(CurrentCase.patientCategory).toLowerCase() : "";
+    var rawAgeCat = (SimState.case.currentCase && SimState.case.currentCase.patientCategory) ? String(SimState.case.currentCase.patientCategory).toLowerCase() : "";
     var bvPerKg = (rawAgeCat === "neonatal" || lbm < 12) ? 88
         : ((rawAgeCat === "pediatric" || lbm < 40) ? 78
             : (rawAgeCat === "elderly" ? 62 : 70));
     var estBloodVol = bvPerKg * lbm;
-    var rbcVol = estBloodVol * (CurrentState.hct / 100.0) - PddTebl * (CurrentState.hct / 100.0) + PddTprbc * 0.60;
-    var plasmaVol = estBloodVol * (1.0 - CurrentState.hct / 100.0) + 0.25 * (PddTlr + PddTns + PddTpl) + PddTalb + PddTprbc * 0.40 - PddTebl * (1.0 - CurrentState.hct / 100.0);
+    var rbcVol = estBloodVol * (SimState.case.currentState.hct / 100.0) - SimState.fluids.totalEbl * (SimState.case.currentState.hct / 100.0) + SimState.fluids.totalPrbc * 0.60;
+    var plasmaVol = estBloodVol * (1.0 - SimState.case.currentState.hct / 100.0) + 0.25 * (SimState.fluids.totalLr + SimState.fluids.totalNs + SimState.fluids.totalPl) + SimState.fluids.totalAlb + SimState.fluids.totalPrbc * 0.40 - SimState.fluids.totalEbl * (1.0 - SimState.case.currentState.hct / 100.0);
     var minBvFloor = Math.max(50, estBloodVol * 0.25);
-    PrpHct = Math.max(8, Math.min(65, 100.0 * rbcVol / Math.max(minBvFloor, rbcVol + plasmaVol)));
+    SimState.abg.hct = Math.max(8, Math.min(65, 100.0 * rbcVol / Math.max(minBvFloor, rbcVol + plasmaVol)));
 
     var minNormalCo = (rawAgeCat === "neonatal" || lbm < 12) ? 0.25
         : ((rawAgeCat === "pediatric" || lbm < 40) ? 0.5 : 0.8);
-    var normalCo = Math.max(minNormalCo, PddBaseCo || CurrentState.cardiacOutput || 5.0);
-    var coDeficit = Math.max(0, (0.65 * normalCo - PddCo) / (0.65 * normalCo));
-    var mapDeficit = Math.max(0, (55 - PddAbpM) / 35);
-    var hypoxDeficit = (typeof PrpSpO2 === "number" && PrpSpO2 > 0 && PrpSpO2 < 85) ? ((85 - PrpSpO2) / 30) : 0;
+    var normalCo = Math.max(minNormalCo, SimState.hemo.baseCo || SimState.case.currentState.cardiacOutput || 5.0);
+    var coDeficit = Math.max(0, (0.65 * normalCo - SimState.hemo.co) / (0.65 * normalCo));
+    var mapDeficit = Math.max(0, (55 - SimState.hemo.abpM) / 35);
+    var hypoxDeficit = (typeof SimState.gas.spo2 === "number" && SimState.gas.spo2 > 0 && SimState.gas.spo2 < 85) ? ((85 - SimState.gas.spo2) / 30) : 0;
 
     var lactProd = 0;
     if (arrestOrNoPulse) {
-        lactProd = UserDoingCprFlag ? 0.015 : 0.032;
+        lactProd = SimState.hemo.doingCprFlag ? 0.015 : 0.032;
     } else {
         lactProd = Math.min(0.028, 0.018 * Math.max(coDeficit, mapDeficit) + 0.012 * hypoxDeficit);
     }
@@ -2371,19 +2364,19 @@ function StepPhysiologyDrugs(dt) {
         PrpLactate += DtAlpha(dt, 900) * (1.0 - PrpLactate);
     }
 
-    var mhActive = CurrentState.hiCo2ProdFlag && (danCe < 0.35);
+    var mhActive = SimState.case.currentState.hiCo2ProdFlag && (danCe < 0.35);
     var tempRate = 0;
-    if (PddDoa > 0.5) tempRate -= 0.00025;
+    if (SimState.drugs.doa > 0.5) tempRate -= 0.00025;
     if (mhActive) tempRate += 0.0014;
-    if (UserDoingWarmBlanketFlag) tempRate += 0.00045;
-    if (UserDoingWarmIvFlag && (PddTfluid > 0)) tempRate += 0.00025;
-    if (UserDoingIcePackFlag) tempRate -= 0.00055;
-    if (UserDoingIcedIvFlag) tempRate -= 0.00045;
-    if (UserDoingIcedLavageFlag) tempRate -= 0.0013;
-    PddDeltaTemp = Math.max(-6.0, Math.min(5.5, PddDeltaTemp + tempRate * dt));
-    PrpTemperature = Math.max(30.0, Math.min(42.5, CurrentState.temperature + PddDeltaTemp));
+    if (SimState.ui.doingWarmBlanketFlag) tempRate += 0.00045;
+    if (SimState.ui.doingWarmIvFlag && (SimState.fluids.totalFluid > 0)) tempRate += 0.00025;
+    if (SimState.ui.doingIcePackFlag) tempRate -= 0.00055;
+    if (SimState.ui.doingIcedIvFlag) tempRate -= 0.00045;
+    if (SimState.ui.doingIcedLavageFlag) tempRate -= 0.0013;
+    SimState.hemo.deltaTemp = Math.max(-6.0, Math.min(5.5, SimState.hemo.deltaTemp + tempRate * dt));
+    SimState.hemo.temperature = Math.max(30.0, Math.min(42.5, SimState.case.currentState.temperature + SimState.hemo.deltaTemp));
 
-    PddTransientEtco2 *= Math.pow(0.97, dt);
+    SimState.gas.transientEtco2 *= Math.pow(0.97, dt);
 
     // 19. Universal Organ-Viability Debt + Permanent Death Check
     var pedDebtMult = (ageCat === "neonatal") ? 1.25 : ((ageCat === "pediatric") ? 1.15 : 1.0);
@@ -2391,11 +2384,11 @@ function StepPhysiologyDrugs(dt) {
     var activeCause = hemo.arrestCause || "";
 
     if (arrestOrNoPulse && !isTransientAdenosine) {
-        debtRate = (UserDoingCprFlag ? 0.17 : 0.56) * pedDebtMult;
-        if (spo2Now < 70 && !UserDoingCprFlag) debtRate += 0.18;
+        debtRate = (SimState.hemo.doingCprFlag ? 0.17 : 0.56) * pedDebtMult;
+        if (spo2Now < 70 && !SimState.hemo.doingCprFlag) debtRate += 0.18;
         if (!activeCause) {
-            activeCause = (CurrentState.rhythm === "Vfib2") ? "Refractory Ventricular Fibrillation"
-                : (CurrentState.rhythm === "Asystole1" ? "Asystole Cardiac Arrest"
+            activeCause = (SimState.case.currentState.rhythm === "Vfib2") ? "Refractory Ventricular Fibrillation"
+                : (SimState.case.currentState.rhythm === "Asystole1" ? "Asystole Cardiac Arrest"
                 : (hemo.pulselessVtach ? "Pulseless Ventricular Tachycardia" : "Pulseless Electrical Activity"));
         }
     } else {
@@ -2403,23 +2396,23 @@ function StepPhysiologyDrugs(dt) {
             debtRate += (65 - spo2Now) * 0.032 * pedDebtMult;
             if (!activeCause) activeCause = "Prolonged Lethal Hypoxemia (SpO2 < 65%)";
         }
-        if (PddAbpM < 35) {
-            debtRate += (35 - PddAbpM) * 0.025 * pedDebtMult;
+        if (SimState.hemo.abpM < 35) {
+            debtRate += (35 - SimState.hemo.abpM) * 0.025 * pedDebtMult;
             if (!activeCause) activeCause = "Prolonged Refractory Shock (MAP < 35 mmHg)";
         }
-        if (PrpGlucose < 25) {
-            debtRate += (25 - PrpGlucose) * 0.022;
+        if (SimState.abg.glucose < 25) {
+            debtRate += (25 - SimState.abg.glucose) * 0.022;
             if (!activeCause) activeCause = "Severe Neuroglycopenic Hypoglycemia";
         }
     }
 
     if (debtRate > 0) {
         hemo.organDebt = Math.min(100, hemo.organDebt + debtRate * dt);
-    } else if (!arrestOrNoPulse && PddAbpM >= 48 && spo2Now >= 88 && PrpGlucose >= 45) {
+    } else if (!arrestOrNoPulse && SimState.hemo.abpM >= 48 && spo2Now >= 88 && SimState.abg.glucose >= 45) {
         hemo.organDebt = Math.max(0, hemo.organDebt - 0.12 * dt);
     }
 
-    if (hemo.organDebt >= 100 && CurrentState.finalState === 0) {
+    if (hemo.organDebt >= 100 && SimState.case.currentState.finalState === 0) {
         TriggerPermanentDeath(activeCause || "Irreversible hypoxic-ischemic cardiac arrest");
     }
 
@@ -2434,7 +2427,7 @@ function StepPhysiologyDrugs(dt) {
 function SampleDrugPkRing() {
     if (!SimState || !SimState.drugs || !SimState.drugs.pkRing) return;
     var dr = SimState.drugs;
-    var nowSec = Math.floor(typeof CaseTimeInSec === "number" && isFinite(CaseTimeInSec) ? CaseTimeInSec : 0);
+    var nowSec = Math.floor(typeof SimState.case.timeInSec === "number" && isFinite(SimState.case.timeInSec) ? SimState.case.timeInSec : 0);
     if (nowSec === dr.pkLastSampleSec) return;
     dr.pkLastSampleSec = nowSec;
     var idx = dr.pkRingIdx % 60;
@@ -2455,21 +2448,21 @@ function SampleDrugPkRing() {
 }
 
 function StepPhysiologyNeuro(dt, hemoDead) {
-    if (!SimState || !SimState.neuro || !CurrentState) return;
+    if (!SimState || !SimState.neuro || !SimState.case.currentState) return;
     var neuro = SimState.neuro;
     var hemo = SimState.hemo || {};
-    var spo2Now = (typeof PrpSpO2 === "number" && isFinite(PrpSpO2)) ? PrpSpO2 : 98;
-    var tempNow = (typeof PrpTemperature === "number" && isFinite(PrpTemperature)) ? PrpTemperature : 36.9;
-    var gluNow = (typeof PrpGlucose === "number" && isFinite(PrpGlucose)) ? PrpGlucose : 100;
-    var mapNow = (typeof PddAbpM === "number" && isFinite(PddAbpM)) ? PddAbpM : 80;
-    var isArrest = Boolean(hemoDead || hemo.peaActive || hemo.pulselessVtach || CurrentState.rhythm === "Asystole1" || CurrentState.rhythm === "Vfib2" || PddHr < 11);
+    var spo2Now = (typeof SimState.gas.spo2 === "number" && isFinite(SimState.gas.spo2)) ? SimState.gas.spo2 : 98;
+    var tempNow = (typeof SimState.hemo.temperature === "number" && isFinite(SimState.hemo.temperature)) ? SimState.hemo.temperature : 36.9;
+    var gluNow = (typeof SimState.abg.glucose === "number" && isFinite(SimState.abg.glucose)) ? SimState.abg.glucose : 100;
+    var mapNow = (typeof SimState.hemo.abpM === "number" && isFinite(SimState.hemo.abpM)) ? SimState.hemo.abpM : 80;
+    var isArrest = Boolean(hemoDead || hemo.peaActive || hemo.pulselessVtach || SimState.case.currentState.rhythm === "Asystole1" || SimState.case.currentState.rhythm === "Vfib2" || SimState.hemo.hr < 11);
 
     // Volatile MAC sparing for N2O (N2O deepens clinical anesthesia more than it drops frontal EEG index)
     var gs = (typeof GasState !== "undefined" && GasState) ? GasState : {};
     var n2oAlv = gs.alvN2O || 0;
     var n2oVrg = (gs.vrg && gs.vrg.N2O) ? gs.vrg.N2O : 0;
     var brainN2OMac = (0.4 * n2oAlv + 0.6 * n2oVrg) / 105.0;
-    var volMac = Math.max(0, (typeof PrpMac === "number" && isFinite(PrpMac)) ? PrpMac : 0);
+    var volMac = Math.max(0, (typeof SimState.gas.mac === "number" && isFinite(SimState.gas.mac)) ? SimState.gas.mac : 0);
     var volatileEegMac = Math.max(0, volMac - brainN2OMac * 0.72);
 
     var propCe = GetDrugCe(CachedDrugIdx.Propofol);
@@ -2514,7 +2507,7 @@ function StepPhysiologyNeuro(dt, hemoDead) {
         baseCort -= Math.min(24.0, (38 - gluNow) * 0.9);
     }
     if (isArrest) {
-        baseCort = UserDoingCprFlag ? Math.min(baseCort, 22.0) : Math.max(0, 6.0 - Math.min(6.0, (hemo.arrestSec || 0) * 0.25));
+        baseCort = SimState.hemo.doingCprFlag ? Math.min(baseCort, 22.0) : Math.max(0, 6.0 - Math.min(6.0, (hemo.arrestSec || 0) * 0.25));
     }
     baseCort = Math.max(0, Math.min(98, baseCort));
 
@@ -2524,9 +2517,9 @@ function StepPhysiologyNeuro(dt, hemoDead) {
 
     // 2. Frontalis EMG contamination when NMB is incomplete + nociception/light plane
     var emgTarget = 0;
-    if (!isArrest && PddNmb < 0.48 && baseCort > 20) {
-        var nmbProtection = Math.max(0, 1.0 - PddNmb / 0.48);
-        var awakeOrNocicept = (UserSurgeonModeStr === "operating" ? 0.55 : 0.12) +
+    if (!isArrest && SimState.drugs.nmb < 0.48 && baseCort > 20) {
+        var nmbProtection = Math.max(0, 1.0 - SimState.drugs.nmb / 0.48);
+        var awakeOrNocicept = (SimState.case.surgeonModeStr === "operating" ? 0.55 : 0.12) +
                               (PrpLaryngospasm > 0.15 ? 0.45 : 0) +
                               ((SimState.airway && SimState.airway.awakeStimSec > 0) ? 0.50 : 0);
         if (baseCort > 70) awakeOrNocicept = Math.max(awakeOrNocicept, 0.35);
@@ -2546,7 +2539,7 @@ function StepPhysiologyNeuro(dt, hemoDead) {
     if (hemoDead) {
         srTarget = 100;
     } else if (isArrest) {
-        srTarget = UserDoingCprFlag ? 52 : Math.min(100, 45 + (hemo.arrestSec || 0) * 2.2);
+        srTarget = SimState.hemo.doingCprFlag ? 52 : Math.min(100, 45 + (hemo.arrestSec || 0) * 2.2);
     } else {
         if (hypLoad > 1.55) srTarget += Math.min(82, (hypLoad - 1.55) * 44);
         if (tempNow < 33.8) srTarget += Math.min(40, (33.8 - tempNow) * 14);
@@ -2613,50 +2606,50 @@ function InvertSeveringhausPo2(targetSat, ph, tempC) {
  * @param {number} dt Elapsed simulation time step in seconds.
  */
 function StepPhysiologyResp(dt) {
-    if (!CurrentCase || !CurrentState) return;
+    if (!SimState.case.currentCase || !SimState.case.currentState) return;
     dt = (typeof dt === "number" && isFinite(dt) && dt > 0) ? dt : 1.0;
     EnsurePhysState();
     EnsureDrugIndexCache();
 
-    var lbm = Math.max(1, CurrentCase.leanBodyMass || 70);
-    var gasSpeed = (CurrentCase && CurrentCase.gasTimeScale != null) ? CurrentCase.gasTimeScale : GasTimeScale;
-    var airwayReact = Math.max(0.2, Number(CurrentCase.airwayReactivity) || 1.0);
-    var vo2Factor = Math.max(0.25, Number(CurrentCase.vo2Factor) || 1.0);
-    var macFactor = Number(CurrentCase.macFactor);
+    var lbm = Math.max(1, SimState.case.currentCase.leanBodyMass || 70);
+    var gasSpeed = (SimState.case.currentCase && SimState.case.currentCase.gasTimeScale != null) ? SimState.case.currentCase.gasTimeScale : GasTimeScale;
+    var airwayReact = Math.max(0.2, Number(SimState.case.currentCase.airwayReactivity) || 1.0);
+    var vo2Factor = Math.max(0.25, Number(SimState.case.currentCase.vo2Factor) || 1.0);
+    var macFactor = Number(SimState.case.currentCase.macFactor);
     if (!isFinite(macFactor) || macFactor <= 0) macFactor = 1.0;
-    if (macFactor === 1.0 && typeof CurrentCase.patientAge === "number" && CurrentCase.patientAge > 0) {
-        macFactor = Math.pow(10, -0.00269 * (CurrentCase.patientAge - 40));
+    if (macFactor === 1.0 && typeof SimState.case.currentCase.patientAge === "number" && SimState.case.currentCase.patientAge > 0) {
+        macFactor = Math.pow(10, -0.00269 * (SimState.case.currentCase.patientAge - 40));
     }
 
     // 1. Airway patency & tube status (cricothyroidotomy is subglottic + bypasses cords)
-    if (UserConnectedFlag == false) { UserBreathModeStr = "spontaneous"; }
-    if (UserBreathModeStr == "ventilator" && UserAirwayStr != "lma" && UserAirwayStr != "tube") {
-        UserBreathModeStr = "spontaneous";
+    if (SimState.monitor.connectedFlag == false) { SimState.vent.breathModeStr = "spontaneous"; }
+    if (SimState.vent.breathModeStr == "ventilator" && SimState.airway.airwayStr != "lma" && SimState.airway.airwayStr != "tube") {
+        SimState.vent.breathModeStr = "spontaneous";
     }
-    var isCrico = (UserAirwayStr == "crico");
-    if (UserAirwayStr == "none" || UserAirwayStr == "mask" || UserAirwayStr == "lma" || isCrico) {
-        PrpTubeStatusStr = "noTube";
-    } else if (UserDepthTubeCurrent < CurrentCase.depthCords) {
-        PrpTubeStatusStr = "tubeAboveCords";
-    } else if ((PrpTubeStatusStr == "tubeInEsophagus" || PrpTubeStatusStr == "tubeAboveCords") && UserDepthTubeCurrent >= CurrentCase.depthCords) {
-        PrpTubeStatusStr = "tubeInEsophagus";
-    } else if ((PrpTubeStatusStr == "tubeInTrachea" || PrpTubeStatusStr == "tubeInRightMainstem") && UserDepthTubeCurrent > CurrentCase.depthCarina) {
-        PrpTubeStatusStr = "tubeInRightMainstem";
+    var isCrico = (SimState.airway.airwayStr == "crico");
+    if (SimState.airway.airwayStr == "none" || SimState.airway.airwayStr == "mask" || SimState.airway.airwayStr == "lma" || isCrico) {
+        SimState.airway.tubeStatusStr = "noTube";
+    } else if (SimState.airway.depthTubeCurrent < SimState.case.currentCase.depthCords) {
+        SimState.airway.tubeStatusStr = "tubeAboveCords";
+    } else if ((SimState.airway.tubeStatusStr == "tubeInEsophagus" || SimState.airway.tubeStatusStr == "tubeAboveCords") && SimState.airway.depthTubeCurrent >= SimState.case.currentCase.depthCords) {
+        SimState.airway.tubeStatusStr = "tubeInEsophagus";
+    } else if ((SimState.airway.tubeStatusStr == "tubeInTrachea" || SimState.airway.tubeStatusStr == "tubeInRightMainstem") && SimState.airway.depthTubeCurrent > SimState.case.currentCase.depthCarina) {
+        SimState.airway.tubeStatusStr = "tubeInRightMainstem";
     } else {
-        PrpTubeStatusStr = "tubeInTrachea";
+        SimState.airway.tubeStatusStr = "tubeInTrachea";
     }
 
     var fSpontRr = 1;
     var fSpontTv = 1;
-    if (PddNmb > 0.8) {
+    if (SimState.drugs.nmb > 0.8) {
         fSpontRr = 0; fSpontTv = 0;
-    } else if (PddNmb > 0.5) {
+    } else if (SimState.drugs.nmb > 0.5) {
         fSpontRr = 1.3; fSpontTv = 0.6;
     }
 
     var ketMic = GetDrugCe(CachedDrugIdx.Ketamine);
     var dexMic = GetDrugCe(CachedDrugIdx.Dexmedetomidine);
-    var volMac = Math.max(0, isFinite(PrpMac) ? PrpMac : 0);
+    var volMac = Math.max(0, isFinite(SimState.gas.mac) ? SimState.gas.mac : 0);
     var nalCe = GetDrugCe(CachedDrugIdx.Naloxone);
     var opiEff = GetUnifiedOpioidLoad(nalCe).eff;
     var nxResp = (SimState && SimState.neuraxial) ? SimState.neuraxial : {};
@@ -2668,11 +2661,11 @@ function StepPhysiologyResp(dt) {
     } else if (nxRespLvl >= 16 && nxRespDens > 0.4) {
         nxRespDep = Math.min(0.24, (nxRespLvl - 15) * 0.06 * nxRespDens);
     }
-    var ivMicBase = Math.max(0, isFinite(PddMic) ? PddMic : 0);
+    var ivMicBase = Math.max(0, isFinite(SimState.drugs.mic) ? SimState.drugs.mic : 0);
     var nonOpiIvDep = Math.max(0, ivMicBase - 0.6 * ketMic - 0.55 * dexMic - 0.45 * opiEff);
     var ageCatResp = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory() : "adult";
     var ageRespSens = (ageCatResp === "neonatal") ? 1.15 : ((ageCatResp === "elderly") ? 1.12 : ((ageCatResp === "pediatric") ? 1.04 : 1.0));
-    var co2Now = (isFinite(PrpArtPco2) && PrpArtPco2 > 0) ? PrpArtPco2 : 40;
+    var co2Now = (isFinite(SimState.abg.artPco2) && SimState.abg.artPco2 > 0) ? SimState.abg.artPco2 : 40;
     var co2DriveBoost = Math.max(0, (co2Now - 42.0) * 0.025);
     var volRespDep = volMac * 0.52;
     var opiRespDep = opiEff * 0.72 * ageRespSens;
@@ -2700,9 +2693,9 @@ function StepPhysiologyResp(dt) {
     }
 
     var centerDrive = (effRespDep >= 0.92) ? 0 : Math.min(1.0, (0.92 - effRespDep) / 0.62);
-    var nmbDrive = (PddNmb >= 0.72) ? 0 : Math.min(1.0, (0.72 - PddNmb) / 0.57);
+    var nmbDrive = (SimState.drugs.nmb >= 0.72) ? 0 : Math.min(1.0, (0.72 - SimState.drugs.nmb) / 0.57);
     var hemoDeadOrPea = Boolean(SimState && SimState.hemo && (SimState.hemo.peaActive || SimState.hemo.pulselessVtach || SimState.hemo.dead));
-    var arrestNow = (CurrentState.rhythm == "Asystole1" || CurrentState.rhythm == "Vfib2" || PddHr < 11 || hemoDeadOrPea);
+    var arrestNow = (SimState.case.currentState.rhythm == "Asystole1" || SimState.case.currentState.rhythm == "Vfib2" || SimState.hemo.hr < 11 || hemoDeadOrPea);
     if (arrestNow) {
         fSpontRr = 0;
         fSpontTv = 0;
@@ -2710,7 +2703,7 @@ function StepPhysiologyResp(dt) {
     PrpSpontEffort = arrestNow ? 0 : (centerDrive * nmbDrive);
 
     var fSetTv = 1;
-    if (CurrentState.airwayStr == "obstructed" && !isCrico && PrpTubeStatusStr != "tubeInTrachea" && PrpTubeStatusStr != "tubeInRightMainstem") {
+    if (SimState.case.currentState.airwayStr == "obstructed" && !isCrico && SimState.airway.tubeStatusStr != "tubeInTrachea" && SimState.airway.tubeStatusStr != "tubeInRightMainstem") {
         fSetTv = 0.3;
     }
 
@@ -2723,15 +2716,15 @@ function StepPhysiologyResp(dt) {
     );
 
     var anaphExtraPip = 0;
-    if (SimState.case && SimState.case.exposedAllergens && SimState.case.exposedAllergens.length > 0 && CurrentCase.autoAnaphylaxis !== false) {
+    if (SimState.case && SimState.case.exposedAllergens && SimState.case.exposedAllergens.length > 0 && SimState.case.currentCase.autoAnaphylaxis !== false) {
         var epiTreat = Math.min(1.0, GetDrugCe(CachedDrugIdx.Epinephrine) * 0.8 + GetDrugInfRate(CachedDrugIdx.Epinephrine) / 0.05);
         anaphExtraPip = Math.max(0, 1.0 - epiTreat) * 14;
     }
 
-    var effectiveContPip = CurrentState.contPip + anaphExtraPip;
-    if (bronchoLvl > 0.05 && (CurrentState.airwayStr == "restricted" || effectiveContPip > 30)) {
+    var effectiveContPip = SimState.case.currentState.contPip + anaphExtraPip;
+    if (bronchoLvl > 0.05 && (SimState.case.currentState.airwayStr == "restricted" || effectiveContPip > 30)) {
         effectiveContPip = effectiveContPip - bronchoLvl * Math.max(0, effectiveContPip - 26) * 0.65;
-        if (CurrentState.airwayStr == "obstructed") {
+        if (SimState.case.currentState.airwayStr == "obstructed") {
             fSetTv = Math.min(0.8, fSetTv + bronchoLvl * 0.35);
         }
     }
@@ -2743,47 +2736,47 @@ function StepPhysiologyResp(dt) {
     var lidoAirwayReady = (lidoCe >= 0.35 || lidoC1 >= 0.60);
 
     if (SimState.airway.prevAirwayStr === undefined) {
-        SimState.airway.prevAirwayStr = UserAirwayStr;
+        SimState.airway.prevAirwayStr = SimState.airway.airwayStr;
     }
-    if (!arrestNow && UserAirwayStr === "tube" && SimState.airway.prevAirwayStr !== "tube") {
-        if (PddDoa < 0.50 && PddNmb < 0.50 && !lidoAirwayReady) {
-            UserAirwayStr = "none";
-            PrpTubeStatusStr = "noTube";
-            UserDepthTubeCurrent = 0;
+    if (!arrestNow && SimState.airway.airwayStr === "tube" && SimState.airway.prevAirwayStr !== "tube") {
+        if (SimState.drugs.doa < 0.50 && SimState.drugs.nmb < 0.50 && !lidoAirwayReady) {
+            SimState.airway.airwayStr = "none";
+            SimState.airway.tubeStatusStr = "noTube";
+            SimState.airway.depthTubeCurrent = 0;
             PrpLaryngospasm = 1.0;
             SimState.airway.awakeStimSec = 18;
             RecordComplication("Laryngospasm");
-            if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += "CRISIS: Unmedicated awake intubation triggered severe laryngospasm!\n";
+            if (typeof SimState.ui.caseLogStr2 === "string") {
+                SimState.ui.caseLogStr2 += "CRISIS: Unmedicated awake intubation triggered severe laryngospasm!\n";
             }
         }
-    } else if (!arrestNow && UserAirwayStr === "lma" && SimState.airway.prevAirwayStr !== "lma") {
-        if (PddDoa < 0.60 && PddNmb < 0.50 && !lidoAirwayReady) {
-            UserAirwayStr = "none";
-            PrpTubeStatusStr = "noTube";
+    } else if (!arrestNow && SimState.airway.airwayStr === "lma" && SimState.airway.prevAirwayStr !== "lma") {
+        if (SimState.drugs.doa < 0.60 && SimState.drugs.nmb < 0.50 && !lidoAirwayReady) {
+            SimState.airway.airwayStr = "none";
+            SimState.airway.tubeStatusStr = "noTube";
             PrpLaryngospasm = 0.95;
             SimState.airway.awakeStimSec = 14;
             RecordComplication("Laryngospasm");
-            if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += "CRISIS: Unmedicated awake LMA triggered laryngospasm!\n";
+            if (typeof SimState.ui.caseLogStr2 === "string") {
+                SimState.ui.caseLogStr2 += "CRISIS: Unmedicated awake LMA triggered laryngospasm!\n";
             }
         }
     }
-    SimState.airway.prevAirwayStr = UserAirwayStr;
+    SimState.airway.prevAirwayStr = SimState.airway.airwayStr;
 
     // Emergence gagging if an oral airway is left in as anesthesia wears off
-    if (!arrestNow && UserInsertedOralFlag && UserAirwayStr !== "tube" && UserAirwayStr !== "lma" && !isCrico && PddDoa < 0.38 && PddNmb < 0.5 && !lidoAirwayReady) {
-        UserInsertedOralFlag = false;
+    if (!arrestNow && SimState.airway.insertedOralFlag && SimState.airway.airwayStr !== "tube" && SimState.airway.airwayStr !== "lma" && !isCrico && SimState.drugs.doa < 0.38 && SimState.drugs.nmb < 0.5 && !lidoAirwayReady) {
+        SimState.airway.insertedOralFlag = false;
         PrpLaryngospasm = Math.max(PrpLaryngospasm, Math.min(1.0, 0.75 * Math.min(1.35, airwayReact)));
         RecordComplication("Laryngospasm");
-        if (typeof CaseLogStr2 === "string") {
-            CaseLogStr2 += "Patient gagged on oral airway as anesthesia lightened - airway expelled / laryngospasm!\n";
+        if (typeof SimState.ui.caseLogStr2 === "string") {
+            SimState.ui.caseLogStr2 += "Patient gagged on oral airway as anesthesia lightened - airway expelled / laryngospasm!\n";
         }
     }
 
     if (PrpLaryngospasm > 0) {
         var lidoCalm = Math.min(0.08, lidoCe * 0.06);
-        var baseSpasmDecay = ((PddNmb > 0.65 || PddDoa > 1.1) ? 0.18 : 0.0175) + lidoCalm;
+        var baseSpasmDecay = ((SimState.drugs.nmb > 0.65 || SimState.drugs.doa > 1.1) ? 0.18 : 0.0175) + lidoCalm;
         PrpLaryngospasm = Math.max(0, PrpLaryngospasm - (baseSpasmDecay / airwayReact) * dt);
     }
     if (PrpRegurgCooldown > 0) {
@@ -2792,180 +2785,180 @@ function StepPhysiologyResp(dt) {
 
     // Soft-tissue upper airway obstruction + procedural adjunct ladder (Head Tilt -> Nasal -> Oral)
     var upperPatency = 1.0;
-    if (UserAirwayStr === "none" || UserAirwayStr === "mask") {
-        var softObstruct = (PddDoa > 0.35) ? Math.min(0.65, (PddDoa - 0.35) * 0.75) : 0;
-        if (UserInsertedOralFlag) softObstruct = 0;
-        else if (UserInsertedNasalFlag) softObstruct *= 0.15;
-        else if (UserAdjustedHeadFlag) softObstruct *= 0.45;
+    if (SimState.airway.airwayStr === "none" || SimState.airway.airwayStr === "mask") {
+        var softObstruct = (SimState.drugs.doa > 0.35) ? Math.min(0.65, (SimState.drugs.doa - 0.35) * 0.75) : 0;
+        if (SimState.airway.insertedOralFlag) softObstruct = 0;
+        else if (SimState.airway.insertedNasalFlag) softObstruct *= 0.15;
+        else if (SimState.airway.adjustedHeadFlag) softObstruct *= 0.45;
         upperPatency = 1.0 - softObstruct;
     }
-    var subglotticSecured = (PrpTubeStatusStr === "tubeInTrachea" || PrpTubeStatusStr === "tubeInRightMainstem" || isCrico);
+    var subglotticSecured = (SimState.airway.tubeStatusStr === "tubeInTrachea" || SimState.airway.tubeStatusStr === "tubeInRightMainstem" || isCrico);
     var spasmPatency = subglotticSecured ? 1.0 : (PrpLaryngospasm >= 0.85 ? 0.0 : Math.max(0.05, 1.0 - PrpLaryngospasm * 1.1));
     var airwayPatency = upperPatency * spasmPatency;
 
-    var sputumLvl = Math.max(0, CurrentState.sputumAmount || 0);
-    var rmFactor = (PrpTubeStatusStr == "tubeInRightMainstem") ? 1.5 : 1.0;
+    var sputumLvl = Math.max(0, SimState.case.currentState.sputumAmount || 0);
+    var rmFactor = (SimState.airway.tubeStatusStr == "tubeInRightMainstem") ? 1.5 : 1.0;
     var pneumoExtra = PrpPneumothorax ? 18 : 0;
     var rawPipAt10 = rmFactor * effectiveContPip + pneumoExtra + sputumLvl * 5.5 + PrpLaryngospasm * 20 * Math.min(1.5, airwayReact);
     var ieFactor = (UserVentIe === "1:3") ? 0.92 : (UserVentIe === "1:1.5" ? 1.06 : (UserVentIe === "1:1" ? 1.12 : 1.0));
 
-    if (UserBreathModeStr === "spontaneous") {
-        UserPeep = UserSpontCpap;
-    } else if (UserBreathModeStr === "bagControl") {
-        UserPeep = (UserBagApl >= 40) ? Math.round((UserBagApl - 30) * 0.2) : 0;
+    if (SimState.vent.breathModeStr === "spontaneous") {
+        SimState.vent.peep = UserSpontCpap;
+    } else if (SimState.vent.breathModeStr === "bagControl") {
+        SimState.vent.peep = (UserBagApl >= 40) ? Math.round((UserBagApl - 30) * 0.2) : 0;
     } else {
-        UserPeep = UserVentPeep;
+        SimState.vent.peep = UserVentPeep;
     }
 
-    var upperSupraglotticObstruct = (!subglotticSecured && CurrentState.airwayStr == "obstructed");
+    var upperSupraglotticObstruct = (!subglotticSecured && SimState.case.currentState.airwayStr == "obstructed");
 
     if (UserVentPausedSec > 0) {
         UserVentPausedSec = Math.max(0, UserVentPausedSec - dt);
-        PrpAlvRr = 0; PrpAlvTv = 0; PrpMonRr = 0; PrpMonTv = 0;
-        PrpMonPip = UserPeep; PrpMonPeep = UserPeep;
+        SimState.resp.alvRr = 0; SimState.resp.alvTv = 0; SimState.resp.monRr = 0; SimState.resp.monTv = 0;
+        SimState.resp.monPip = SimState.vent.peep; SimState.resp.monPeep = SimState.vent.peep;
     } else {
-        var lmaSealLimit = CurrentCase.lmaSealPressure || 24;
+        var lmaSealLimit = SimState.case.currentCase.lmaSealPressure || 24;
 
-        switch (UserBreathModeStr) {
+        switch (SimState.vent.breathModeStr) {
             case "spontaneous":
-                if (UserConnectedFlag && PrpTubeStatusStr == "noTube") {
-                    PrpAlvRr = CurrentState.spontRr * fSpontRr;
-                    PrpAlvTv = CurrentState.spontTv * fSpontTv * airwayPatency;
-                    if (upperSupraglotticObstruct) { PrpAlvTv = Math.min(PrpAlvTv, 1.9 * lbm); }
-                    PrpMonRr = PrpAlvRr; PrpMonTv = PrpAlvTv;
-                    PrpMonPip = UserPeep + 2; PrpMonPeep = UserPeep;
-                } else if (UserConnectedFlag && PrpTubeStatusStr == "tubeAboveCords") {
-                    PrpAlvRr = CurrentState.spontRr * fSpontRr;
-                    PrpAlvTv = CurrentState.spontTv * fSpontTv * airwayPatency;
+                if (SimState.monitor.connectedFlag && SimState.airway.tubeStatusStr == "noTube") {
+                    SimState.resp.alvRr = SimState.case.currentState.spontRr * fSpontRr;
+                    SimState.resp.alvTv = SimState.case.currentState.spontTv * fSpontTv * airwayPatency;
+                    if (upperSupraglotticObstruct) { SimState.resp.alvTv = Math.min(SimState.resp.alvTv, 1.9 * lbm); }
+                    SimState.resp.monRr = SimState.resp.alvRr; SimState.resp.monTv = SimState.resp.alvTv;
+                    SimState.resp.monPip = SimState.vent.peep + 2; SimState.resp.monPeep = SimState.vent.peep;
+                } else if (SimState.monitor.connectedFlag && SimState.airway.tubeStatusStr == "tubeAboveCords") {
+                    SimState.resp.alvRr = SimState.case.currentState.spontRr * fSpontRr;
+                    SimState.resp.alvTv = SimState.case.currentState.spontTv * fSpontTv * airwayPatency;
                     if (upperSupraglotticObstruct) {
-                        PrpAlvTv = Math.min(PrpAlvTv, 1.9 * lbm);
+                        SimState.resp.alvTv = Math.min(SimState.resp.alvTv, 1.9 * lbm);
                     }
-                    PrpMonRr = 0; PrpMonTv = 0; PrpMonPip = 0; PrpMonPeep = 0;
-                } else if (UserConnectedFlag && PrpTubeStatusStr == "tubeInEsophagus") {
-                    PrpAlvRr = 0; PrpAlvTv = 0; PrpMonRr = 0; PrpMonTv = 0;
-                    PrpMonPip = UserPeep; PrpMonPeep = UserPeep;
-                } else if (UserConnectedFlag && (PrpTubeStatusStr == "tubeInRightMainstem" || PrpTubeStatusStr == "tubeInTrachea")) {
-                    PrpAlvRr = CurrentState.spontRr * fSpontRr; PrpAlvTv = CurrentState.spontTv * fSpontTv;
-                    PrpMonRr = PrpAlvRr; PrpMonTv = PrpAlvTv;
-                    PrpMonPip = UserPeep + 2; PrpMonPeep = UserPeep;
+                    SimState.resp.monRr = 0; SimState.resp.monTv = 0; SimState.resp.monPip = 0; SimState.resp.monPeep = 0;
+                } else if (SimState.monitor.connectedFlag && SimState.airway.tubeStatusStr == "tubeInEsophagus") {
+                    SimState.resp.alvRr = 0; SimState.resp.alvTv = 0; SimState.resp.monRr = 0; SimState.resp.monTv = 0;
+                    SimState.resp.monPip = SimState.vent.peep; SimState.resp.monPeep = SimState.vent.peep;
+                } else if (SimState.monitor.connectedFlag && (SimState.airway.tubeStatusStr == "tubeInRightMainstem" || SimState.airway.tubeStatusStr == "tubeInTrachea")) {
+                    SimState.resp.alvRr = SimState.case.currentState.spontRr * fSpontRr; SimState.resp.alvTv = SimState.case.currentState.spontTv * fSpontTv;
+                    SimState.resp.monRr = SimState.resp.alvRr; SimState.resp.monTv = SimState.resp.alvTv;
+                    SimState.resp.monPip = SimState.vent.peep + 2; SimState.resp.monPeep = SimState.vent.peep;
                 } else {
-                    if (PrpTubeStatusStr == "tubeInEsophagus") {
-                        PrpAlvRr = 0; PrpAlvTv = 0;
+                    if (SimState.airway.tubeStatusStr == "tubeInEsophagus") {
+                        SimState.resp.alvRr = 0; SimState.resp.alvTv = 0;
                     } else {
-                        PrpAlvRr = CurrentState.spontRr * fSpontRr;
-                        PrpAlvTv = CurrentState.spontTv * fSpontTv * airwayPatency;
+                        SimState.resp.alvRr = SimState.case.currentState.spontRr * fSpontRr;
+                        SimState.resp.alvTv = SimState.case.currentState.spontTv * fSpontTv * airwayPatency;
                         if (upperSupraglotticObstruct) {
-                            PrpAlvTv = Math.min(PrpAlvTv, 1.9 * lbm);
+                            SimState.resp.alvTv = Math.min(SimState.resp.alvTv, 1.9 * lbm);
                         }
                     }
-                    PrpMonRr = 0; PrpMonTv = 0; PrpMonPip = 0; PrpMonPeep = 0;
+                    SimState.resp.monRr = 0; SimState.resp.monTv = 0; SimState.resp.monPip = 0; SimState.resp.monPeep = 0;
                 }
                 break;
 
             case "bagControl":
-                if (PrpTubeStatusStr == "tubeAboveCords") {
-                    PrpAlvRr = 0; PrpAlvTv = 0; PrpMonRr = 0; PrpMonTv = 0; PrpMonPip = 0; PrpMonPeep = 0;
-                } else if (PrpTubeStatusStr == "tubeInEsophagus") {
-                    var esophBagPip = Math.min(UserBagApl, 1.5 * effectiveContPip * UserBagTv / (10.0 * lbm) + UserPeep);
-                    PrpAlvRr = 0; PrpAlvTv = 0; PrpMonRr = UserBagRr; PrpMonTv = UserBagTv;
-                    PrpMonPip = esophBagPip; PrpMonPeep = UserPeep;
+                if (SimState.airway.tubeStatusStr == "tubeAboveCords") {
+                    SimState.resp.alvRr = 0; SimState.resp.alvTv = 0; SimState.resp.monRr = 0; SimState.resp.monTv = 0; SimState.resp.monPip = 0; SimState.resp.monPeep = 0;
+                } else if (SimState.airway.tubeStatusStr == "tubeInEsophagus") {
+                    var esophBagPip = Math.min(UserBagApl, 1.5 * effectiveContPip * SimState.vent.bagTv / (10.0 * lbm) + SimState.vent.peep);
+                    SimState.resp.alvRr = 0; SimState.resp.alvTv = 0; SimState.resp.monRr = SimState.vent.bagRr; SimState.resp.monTv = SimState.vent.bagTv;
+                    SimState.resp.monPip = esophBagPip; SimState.resp.monPeep = SimState.vent.peep;
                 } else {
-                    var uncappedBagPip = rawPipAt10 * (UserBagTv / (10.0 * lbm)) + UserPeep + (1.0 - airwayPatency) * 8;
-                    var bagTvScale = (UserBagApl <= UserPeep)
+                    var uncappedBagPip = rawPipAt10 * (SimState.vent.bagTv / (10.0 * lbm)) + SimState.vent.peep + (1.0 - airwayPatency) * 8;
+                    var bagTvScale = (UserBagApl <= SimState.vent.peep)
                         ? 0
                         : ((uncappedBagPip > UserBagApl)
-                            ? (Math.max(2, UserBagApl - UserPeep) / Math.max(2, uncappedBagPip - UserPeep))
+                            ? (Math.max(2, UserBagApl - SimState.vent.peep) / Math.max(2, uncappedBagPip - SimState.vent.peep))
                             : 1.0);
-                    PrpAlvRr = UserBagRr;
-                    PrpAlvTv = UserBagTv * fSetTv * bagTvScale * airwayPatency;
+                    SimState.resp.alvRr = SimState.vent.bagRr;
+                    SimState.resp.alvTv = SimState.vent.bagTv * fSetTv * bagTvScale * airwayPatency;
                     if (upperSupraglotticObstruct) {
-                        PrpAlvTv = Math.min(PrpAlvTv, 1.9 * lbm);
+                        SimState.resp.alvTv = Math.min(SimState.resp.alvTv, 1.9 * lbm);
                     }
-                    PrpMonPip = Math.min(UserBagApl, uncappedBagPip);
-                    PrpMonPeep = UserPeep;
-                    if (UserAirwayStr === "lma" && PrpMonPip > lmaSealLimit) {
-                        var lmaBagLeak = Math.max(0.25, lmaSealLimit / PrpMonPip);
-                        PrpAlvTv *= lmaBagLeak;
-                        PrpMonPip = lmaSealLimit + (PrpMonPip - lmaSealLimit) * 0.25;
+                    SimState.resp.monPip = Math.min(UserBagApl, uncappedBagPip);
+                    SimState.resp.monPeep = SimState.vent.peep;
+                    if (SimState.airway.airwayStr === "lma" && SimState.resp.monPip > lmaSealLimit) {
+                        var lmaBagLeak = Math.max(0.25, lmaSealLimit / SimState.resp.monPip);
+                        SimState.resp.alvTv *= lmaBagLeak;
+                        SimState.resp.monPip = lmaSealLimit + (SimState.resp.monPip - lmaSealLimit) * 0.25;
                     }
-                    PrpMonRr = PrpAlvRr; PrpMonTv = PrpAlvTv;
+                    SimState.resp.monRr = SimState.resp.alvRr; SimState.resp.monTv = SimState.resp.alvTv;
                 }
                 break;
 
             case "ventilator":
-                if (PrpTubeStatusStr == "tubeAboveCords") {
-                    PrpAlvRr = 0; PrpAlvTv = 0; PrpMonRr = 0; PrpMonTv = 0; PrpMonPip = 0; PrpMonPeep = 0;
-                } else if (PrpTubeStatusStr == "tubeInEsophagus") {
-                    PrpAlvRr = 0; PrpAlvTv = 0;
-                    PrpMonRr = (UserVentSubMode === "PSV") ? (UserApneaBackup ? 10 : 0) : UserVentRr;
-                    PrpMonTv = (UserVentSubMode === "VC-CMV") ? UserVentTv : (6 * lbm);
-                    PrpMonPip = (UserVentSubMode === "VC-CMV")
-                        ? (1.5 * effectiveContPip * UserVentTv / (10.0 * lbm) + UserPeep)
-                        : (UserPeep + (UserVentSubMode === "PC-CMV" ? UserVentPinsp : UserVentPs));
-                    PrpMonPeep = UserPeep;
+                if (SimState.airway.tubeStatusStr == "tubeAboveCords") {
+                    SimState.resp.alvRr = 0; SimState.resp.alvTv = 0; SimState.resp.monRr = 0; SimState.resp.monTv = 0; SimState.resp.monPip = 0; SimState.resp.monPeep = 0;
+                } else if (SimState.airway.tubeStatusStr == "tubeInEsophagus") {
+                    SimState.resp.alvRr = 0; SimState.resp.alvTv = 0;
+                    SimState.resp.monRr = (UserVentSubMode === "PSV") ? (UserApneaBackup ? 10 : 0) : SimState.vent.ventRr;
+                    SimState.resp.monTv = (UserVentSubMode === "VC-CMV") ? SimState.vent.ventTv : (6 * lbm);
+                    SimState.resp.monPip = (UserVentSubMode === "VC-CMV")
+                        ? (1.5 * effectiveContPip * SimState.vent.ventTv / (10.0 * lbm) + SimState.vent.peep)
+                        : (SimState.vent.peep + (UserVentSubMode === "PC-CMV" ? UserVentPinsp : UserVentPs));
+                    SimState.resp.monPeep = SimState.vent.peep;
                 } else if (UserVentSubMode === "PC-CMV") {
                     var pcTv = (UserVentPinsp / Math.max(10, rawPipAt10)) * (10.0 * lbm) * ieFactor;
-                    PrpAlvRr = UserVentRr;
-                    PrpAlvTv = pcTv * fSetTv * airwayPatency;
+                    SimState.resp.alvRr = SimState.vent.ventRr;
+                    SimState.resp.alvTv = pcTv * fSetTv * airwayPatency;
                     if (upperSupraglotticObstruct) {
-                        PrpAlvTv = Math.min(PrpAlvTv, 1.9 * lbm);
+                        SimState.resp.alvTv = Math.min(SimState.resp.alvTv, 1.9 * lbm);
                     }
-                    PrpMonPip = UserPeep + UserVentPinsp;
-                    PrpMonPeep = UserPeep;
-                    if (UserAirwayStr === "lma" && PrpMonPip > lmaSealLimit) {
-                        PrpAlvTv *= Math.max(0.25, lmaSealLimit / PrpMonPip);
-                        PrpMonPip = lmaSealLimit + (PrpMonPip - lmaSealLimit) * 0.25;
+                    SimState.resp.monPip = SimState.vent.peep + UserVentPinsp;
+                    SimState.resp.monPeep = SimState.vent.peep;
+                    if (SimState.airway.airwayStr === "lma" && SimState.resp.monPip > lmaSealLimit) {
+                        SimState.resp.alvTv *= Math.max(0.25, lmaSealLimit / SimState.resp.monPip);
+                        SimState.resp.monPip = lmaSealLimit + (SimState.resp.monPip - lmaSealLimit) * 0.25;
                     }
-                    PrpMonRr = PrpAlvRr; PrpMonTv = PrpAlvTv;
+                    SimState.resp.monRr = SimState.resp.alvRr; SimState.resp.monTv = SimState.resp.alvTv;
                 } else if (UserVentSubMode === "PSV") {
                     if (PrpSpontEffort > 0.08) {
-                        var effRr = Math.max(6, CurrentState.spontRr * (0.5 + 0.5 * PrpSpontEffort));
-                        var baseSpont = CurrentState.spontTv * (0.4 + 0.6 * PrpSpontEffort);
+                        var effRr = Math.max(6, SimState.case.currentState.spontRr * (0.5 + 0.5 * PrpSpontEffort));
+                        var baseSpont = SimState.case.currentState.spontTv * (0.4 + 0.6 * PrpSpontEffort);
                         var psBoost = (UserVentPs / Math.max(10, rawPipAt10)) * (7.5 * lbm);
                         var spontWeight = 1.0 - 0.45 * Math.min(1.0, UserVentPs / 10.0);
-                        PrpAlvRr = effRr;
-                        PrpAlvTv = Math.min(14 * lbm, (baseSpont * spontWeight + psBoost) * fSetTv * airwayPatency);
+                        SimState.resp.alvRr = effRr;
+                        SimState.resp.alvTv = Math.min(14 * lbm, (baseSpont * spontWeight + psBoost) * fSetTv * airwayPatency);
                         if (upperSupraglotticObstruct) {
-                            PrpAlvTv = Math.min(PrpAlvTv, 1.9 * lbm);
+                            SimState.resp.alvTv = Math.min(SimState.resp.alvTv, 1.9 * lbm);
                         }
-                        PrpMonPip = UserPeep + UserVentPs;
-                        PrpMonPeep = UserPeep;
-                        if (UserAirwayStr === "lma" && PrpMonPip > lmaSealLimit) {
-                            PrpAlvTv *= Math.max(0.25, lmaSealLimit / PrpMonPip);
-                            PrpMonPip = lmaSealLimit + (PrpMonPip - lmaSealLimit) * 0.25;
+                        SimState.resp.monPip = SimState.vent.peep + UserVentPs;
+                        SimState.resp.monPeep = SimState.vent.peep;
+                        if (SimState.airway.airwayStr === "lma" && SimState.resp.monPip > lmaSealLimit) {
+                            SimState.resp.alvTv *= Math.max(0.25, lmaSealLimit / SimState.resp.monPip);
+                            SimState.resp.monPip = lmaSealLimit + (SimState.resp.monPip - lmaSealLimit) * 0.25;
                         }
-                        PrpMonRr = PrpAlvRr; PrpMonTv = PrpAlvTv;
+                        SimState.resp.monRr = SimState.resp.alvRr; SimState.resp.monTv = SimState.resp.alvTv;
                     } else if (UserApneaBackup) {
                         var bkTv = (Math.max(12, UserVentPs) / Math.max(10, rawPipAt10)) * (9.0 * lbm);
-                        PrpAlvRr = 10;
-                        PrpAlvTv = bkTv * fSetTv * airwayPatency;
+                        SimState.resp.alvRr = 10;
+                        SimState.resp.alvTv = bkTv * fSetTv * airwayPatency;
                         if (upperSupraglotticObstruct) {
-                            PrpAlvTv = Math.min(PrpAlvTv, 1.9 * lbm);
+                            SimState.resp.alvTv = Math.min(SimState.resp.alvTv, 1.9 * lbm);
                         }
-                        PrpMonPip = UserPeep + Math.max(12, UserVentPs);
-                        PrpMonPeep = UserPeep;
-                        if (UserAirwayStr === "lma" && PrpMonPip > lmaSealLimit) {
-                            PrpAlvTv *= Math.max(0.25, lmaSealLimit / PrpMonPip);
-                            PrpMonPip = lmaSealLimit + (PrpMonPip - lmaSealLimit) * 0.25;
+                        SimState.resp.monPip = SimState.vent.peep + Math.max(12, UserVentPs);
+                        SimState.resp.monPeep = SimState.vent.peep;
+                        if (SimState.airway.airwayStr === "lma" && SimState.resp.monPip > lmaSealLimit) {
+                            SimState.resp.alvTv *= Math.max(0.25, lmaSealLimit / SimState.resp.monPip);
+                            SimState.resp.monPip = lmaSealLimit + (SimState.resp.monPip - lmaSealLimit) * 0.25;
                         }
-                        PrpMonRr = PrpAlvRr; PrpMonTv = PrpAlvTv;
+                        SimState.resp.monRr = SimState.resp.alvRr; SimState.resp.monTv = SimState.resp.alvTv;
                     } else {
-                        PrpAlvRr = 0; PrpAlvTv = 0; PrpMonRr = 0; PrpMonTv = 0;
-                        PrpMonPip = UserPeep; PrpMonPeep = UserPeep;
+                        SimState.resp.alvRr = 0; SimState.resp.alvTv = 0; SimState.resp.monRr = 0; SimState.resp.monTv = 0;
+                        SimState.resp.monPip = SimState.vent.peep; SimState.resp.monPeep = SimState.vent.peep;
                     }
                 } else {
-                    PrpAlvRr = UserVentRr;
-                    PrpAlvTv = UserVentTv * fSetTv * airwayPatency;
+                    SimState.resp.alvRr = SimState.vent.ventRr;
+                    SimState.resp.alvTv = SimState.vent.ventTv * fSetTv * airwayPatency;
                     if (upperSupraglotticObstruct) {
-                        PrpAlvTv = Math.min(PrpAlvTv, 1.9 * lbm);
+                        SimState.resp.alvTv = Math.min(SimState.resp.alvTv, 1.9 * lbm);
                     }
-                    PrpMonPip = rawPipAt10 * (UserVentTv / (10.0 * lbm)) * ieFactor + UserPeep + (1.0 - airwayPatency) * 8;
-                    PrpMonPeep = UserPeep;
-                    if (UserAirwayStr === "lma" && PrpMonPip > lmaSealLimit) {
-                        PrpAlvTv *= Math.max(0.25, lmaSealLimit / PrpMonPip);
-                        PrpMonPip = lmaSealLimit + (PrpMonPip - lmaSealLimit) * 0.25;
+                    SimState.resp.monPip = rawPipAt10 * (SimState.vent.ventTv / (10.0 * lbm)) * ieFactor + SimState.vent.peep + (1.0 - airwayPatency) * 8;
+                    SimState.resp.monPeep = SimState.vent.peep;
+                    if (SimState.airway.airwayStr === "lma" && SimState.resp.monPip > lmaSealLimit) {
+                        SimState.resp.alvTv *= Math.max(0.25, lmaSealLimit / SimState.resp.monPip);
+                        SimState.resp.monPip = lmaSealLimit + (SimState.resp.monPip - lmaSealLimit) * 0.25;
                     }
-                    PrpMonRr = PrpAlvRr; PrpMonTv = PrpAlvTv;
+                    SimState.resp.monRr = SimState.resp.alvRr; SimState.resp.monTv = SimState.resp.alvTv;
                 }
                 break;
         }
@@ -2974,55 +2967,55 @@ function StepPhysiologyResp(dt) {
     var faultDisc = HasCircuitFault("disconnect");
     var faultAbsorb = HasCircuitFault("exhaustedAbsorbent");
     var faultVapEmpty = HasCircuitFault("vaporizerEmpty");
-    if (faultDisc && UserConnectedFlag) {
-        PrpAlvRr = 0; PrpAlvTv = 0; PrpMonRr = 0; PrpMonTv = 0;
-        PrpMonPip = 0; PrpMonPeep = 0;
+    if (faultDisc && SimState.monitor.connectedFlag) {
+        SimState.resp.alvRr = 0; SimState.resp.alvTv = 0; SimState.resp.monRr = 0; SimState.resp.monTv = 0;
+        SimState.resp.monPip = 0; SimState.resp.monPeep = 0;
     }
 
     // Full-stomach passive regurgitation if positive-pressure mask ventilation exceeds 20 cmH2O without Cricoid Pressure
-    var isFullStomach = Boolean(CurrentState.fullStomach || CurrentCase.fullStomach);
-    if (isFullStomach && !UserDoingCricoidFlag && PrpRegurgCooldown <= 0 &&
-        UserConnectedFlag && !faultDisc && UserVentPausedSec <= 0 &&
-        (UserAirwayStr === "none" || UserAirwayStr === "mask" || UserAirwayStr === "lma") &&
-        UserBreathModeStr === "bagControl" && PrpMonPip > 20 && PrpMonRr > 0) {
+    var isFullStomach = Boolean(SimState.case.currentState.fullStomach || SimState.case.currentCase.fullStomach);
+    if (isFullStomach && !SimState.airway.doingCricoidFlag && PrpRegurgCooldown <= 0 &&
+        SimState.monitor.connectedFlag && !faultDisc && UserVentPausedSec <= 0 &&
+        (SimState.airway.airwayStr === "none" || SimState.airway.airwayStr === "mask" || SimState.airway.airwayStr === "lma") &&
+        SimState.vent.breathModeStr === "bagControl" && SimState.resp.monPip > 20 && SimState.resp.monRr > 0) {
         PrpRegurgCooldown = 45;
         PrpAspirated = true;
         RecordComplication("Aspiration");
-        CurrentState.sputumAmount = 2;
-        CurrentState.contPip = Math.max(CurrentState.contPip || 24, 36);
-        CurrentState.sat20 = Math.min(CurrentState.sat20, 82);
-        CurrentState.sat40 = Math.min(CurrentState.sat40, 88);
-        CurrentState.sat100 = Math.min(CurrentState.sat100, 93);
-        CurrentState.breathSoundsMsg = "Coarse rhonchi and crackles (aspiration!).";
-        if (typeof CaseLogStr2 === "string") {
-            CaseLogStr2 += "ASPIRATION ALERT: Gastric regurgitation during unguarded mask ventilation! Apply cricoid pressure, suction airway, and secure ETT.\n";
+        SimState.case.currentState.sputumAmount = 2;
+        SimState.case.currentState.contPip = Math.max(SimState.case.currentState.contPip || 24, 36);
+        SimState.case.currentState.sat20 = Math.min(SimState.case.currentState.sat20, 82);
+        SimState.case.currentState.sat40 = Math.min(SimState.case.currentState.sat40, 88);
+        SimState.case.currentState.sat100 = Math.min(SimState.case.currentState.sat100, 93);
+        SimState.case.currentState.breathSoundsMsg = "Coarse rhonchi and crackles (aspiration!).";
+        if (typeof SimState.ui.caseLogStr2 === "string") {
+            SimState.ui.caseLogStr2 += "ASPIRATION ALERT: Gastric regurgitation during unguarded mask ventilation! Apply cricoid pressure, suction airway, and secure ETT.\n";
         }
     }
 
     var circuitToLungs = Boolean(
-        UserConnectedFlag &&
+        SimState.monitor.connectedFlag &&
         !faultDisc &&
-        PrpTubeStatusStr !== "tubeAboveCords" &&
-        PrpTubeStatusStr !== "tubeInEsophagus"
+        SimState.airway.tubeStatusStr !== "tubeAboveCords" &&
+        SimState.airway.tubeStatusStr !== "tubeInEsophagus"
     );
-    var effPeep = circuitToLungs ? UserPeep : 0;
+    var effPeep = circuitToLungs ? SimState.vent.peep : 0;
     SimState.resp.effectivePeep = effPeep;
 
     // Barotrauma / Volutrauma -> Tension Pneumothorax + Chest Tube Decompression
-    if (PrpPneumothorax && UserInsertedChestTubeFlag) {
+    if (PrpPneumothorax && SimState.airway.insertedChestTubeFlag) {
         PrpPneumothorax = false;
         PrpBaroStrain = 0;
-        if (PrePneumoBreathMsg) { CurrentState.breathSoundsMsg = PrePneumoBreathMsg; }
-        if (typeof CaseLogStr2 === "string") {
-            CaseLogStr2 += "Chest tube decompressed tension pneumothorax - hemodynamics and oxygenation recovering.\n";
+        if (PrePneumoBreathMsg) { SimState.case.currentState.breathSoundsMsg = PrePneumoBreathMsg; }
+        if (typeof SimState.ui.caseLogStr2 === "string") {
+            SimState.ui.caseLogStr2 += "Chest tube decompressed tension pneumothorax - hemodynamics and oxygenation recovering.\n";
         }
     }
 
-    if (circuitToLungs && UserBreathModeStr !== "spontaneous" && UserVentPausedSec <= 0 && !UserInsertedChestTubeFlag && PrpAlvTv > 0) {
-        var tvPerKg = PrpAlvTv / lbm;
-        var pipLimit = CurrentState.pipBaroLimit || CurrentCase.pipBaroLimit || 40;
-        var peepLimit = CurrentState.peepBaroLimit || CurrentCase.peepBaroLimit || 12;
-        var pipExcess = Math.max(0, PrpMonPip - pipLimit);
+    if (circuitToLungs && SimState.vent.breathModeStr !== "spontaneous" && UserVentPausedSec <= 0 && !SimState.airway.insertedChestTubeFlag && SimState.resp.alvTv > 0) {
+        var tvPerKg = SimState.resp.alvTv / lbm;
+        var pipLimit = SimState.case.currentState.pipBaroLimit || SimState.case.currentCase.pipBaroLimit || 40;
+        var peepLimit = SimState.case.currentState.peepBaroLimit || SimState.case.currentCase.peepBaroLimit || 12;
+        var pipExcess = Math.max(0, SimState.resp.monPip - pipLimit);
         var volExcess = Math.max(0, tvPerKg - 12.5);
         var peepExcess = Math.max(0, effPeep - peepLimit);
         var strainRate = pipExcess * 0.004 + volExcess * 0.012 + peepExcess * 0.006;
@@ -3036,17 +3029,17 @@ function StepPhysiologyResp(dt) {
         if (PrpBaroStrain >= 1.0 && !PrpPneumothorax) {
             PrpPneumothorax = true;
             RecordComplication("Tension Pneumothorax");
-            PrePneumoBreathMsg = CurrentState.breathSoundsMsg || "";
-            CurrentState.breathSoundsMsg = "Absent breath sounds on one side with hyperresonance (tension pneumothorax!).";
-            if (typeof CaseLogStr2 === "string") {
-                CaseLogStr2 += "BAROTRAUMA ALERT: High airway pressure/volume caused a Tension Pneumothorax! Lower TV/PEEP and insert a Chest Tube (Surgeon tab).\n";
+            PrePneumoBreathMsg = SimState.case.currentState.breathSoundsMsg || "";
+            SimState.case.currentState.breathSoundsMsg = "Absent breath sounds on one side with hyperresonance (tension pneumothorax!).";
+            if (typeof SimState.ui.caseLogStr2 === "string") {
+                SimState.ui.caseLogStr2 += "BAROTRAUMA ALERT: High airway pressure/volume caused a Tension Pneumothorax! Lower TV/PEEP and insert a Chest Tube (Surgeon tab).\n";
             }
         }
     } else {
         PrpBaroStrain += DtAlpha(dt, 15.0) * (0 - PrpBaroStrain);
     }
 
-    PrpMv += DtAlpha(dt, 19.5) * (PrpAlvRr * PrpAlvTv - PrpMv);
+    SimState.resp.mv += DtAlpha(dt, 19.5) * (SimState.resp.alvRr * SimState.resp.alvTv - SimState.resp.mv);
 
     // 2. Circle System + Eger Multi-Compartment Gas Model
     var gs = GasState;
@@ -3056,43 +3049,43 @@ function StepPhysiologyResp(dt) {
     }
 
     var faultO2Low = HasCircuitFault("o2SupplyLow");
-    var effO2Flow = faultO2Low ? 0 : UserO2Flow;
-    PrpTotalFlow = effO2Flow + UserAirFlow + UserN2OFlow;
-    var fgf = PrpTotalFlow;
-    var fgO2  = (fgf > 0.05) ? (100 * (effO2Flow + 0.21 * UserAirFlow) / fgf) : 21.0;
-    var fgN2O = (fgf > 0.05) ? (100 * UserN2OFlow / fgf) : 0.0;
+    var effO2Flow = faultO2Low ? 0 : SimState.vent.o2Flow;
+    SimState.vent.totalFlow = effO2Flow + SimState.vent.airFlow + SimState.vent.n2oFlow;
+    var fgf = SimState.vent.totalFlow;
+    var fgO2  = (fgf > 0.05) ? (100 * (effO2Flow + 0.21 * SimState.vent.airFlow) / fgf) : 21.0;
+    var fgN2O = (fgf > 0.05) ? (100 * SimState.vent.n2oFlow / fgf) : 0.0;
 
     var vapFlowWt = faultVapEmpty
         ? 0
         : Math.min(1.0, fgf / 0.35);
-    var fgDes = (UserVaporizerStr == "Desflurane")  ? UserVaporizerAmount * vapFlowWt : 0;
-    var fgIso = (UserVaporizerStr == "Isoflurane")  ? UserVaporizerAmount * vapFlowWt : 0;
-    var fgSev = (UserVaporizerStr == "Sevoflurane") ? UserVaporizerAmount * vapFlowWt : 0;
-    var fgEnf = (UserVaporizerStr == "Enflurane")   ? UserVaporizerAmount * vapFlowWt : 0;
-    var fgHal = (UserVaporizerStr == "Halothane")   ? UserVaporizerAmount * vapFlowWt : 0;
+    var fgDes = (SimState.vent.vaporizerStr == "Desflurane")  ? SimState.vent.vaporizerAmount * vapFlowWt : 0;
+    var fgIso = (SimState.vent.vaporizerStr == "Isoflurane")  ? SimState.vent.vaporizerAmount * vapFlowWt : 0;
+    var fgSev = (SimState.vent.vaporizerStr == "Sevoflurane") ? SimState.vent.vaporizerAmount * vapFlowWt : 0;
+    var fgEnf = (SimState.vent.vaporizerStr == "Enflurane")   ? SimState.vent.vaporizerAmount * vapFlowWt : 0;
+    var fgHal = (SimState.vent.vaporizerStr == "Halothane")   ? SimState.vent.vaporizerAmount * vapFlowWt : 0;
 
     var vapCodeMap = { Desflurane: "DSF", Isoflurane: "ISF", Sevoflurane: "SEV", Enflurane: "ENF", Halothane: "HAL" };
-    if (vapCodeMap[UserVaporizerStr]) UserVapStr = vapCodeMap[UserVaporizerStr];
+    if (vapCodeMap[SimState.vent.vaporizerStr]) SimState.vent.vapStr = vapCodeMap[SimState.vent.vaporizerStr];
 
     var baseAnatDsp = (lbm < 45)
         ? (2.2 * lbm)
-        : Math.max((CurrentCase.volAnDsp || 80), 1.8 * lbm);
-    var maskDsp = (UserAirwayStr === "mask") ? Math.max(6, Math.min(30, 0.4 * lbm)) : 0;
+        : Math.max((SimState.case.currentCase.volAnDsp || 80), 1.8 * lbm);
+    var maskDsp = (SimState.airway.airwayStr === "mask") ? Math.max(6, Math.min(30, 0.4 * lbm)) : 0;
     var deadSpace = baseAnatDsp + maskDsp;
-    var vaLmin = (PrpAlvTv > deadSpace && PrpAlvRr > 0)
-        ? Math.max(0, (PrpAlvTv - deadSpace) * PrpAlvRr / 1000.0)
+    var vaLmin = (SimState.resp.alvTv > deadSpace && SimState.resp.alvRr > 0)
+        ? Math.max(0, (SimState.resp.alvTv - deadSpace) * SimState.resp.alvRr / 1000.0)
         : 0;
-    if (PrpTubeStatusStr == "tubeInRightMainstem") { vaLmin *= 0.85; }
+    if (SimState.airway.tubeStatusStr == "tubeInRightMainstem") { vaLmin *= 0.85; }
 
     var vCirc = 5.5;
     var frc = Math.max(0.08, 0.036 * lbm);
     var hemoDead = Boolean(SimState && SimState.hemo && SimState.hemo.dead);
-    var coArrestThresh = Math.min(0.3, 0.25 * Math.max(0.2, PddBaseCo || 5.0));
-    var isArrest = (CurrentState.rhythm == "Asystole1" || CurrentState.rhythm == "Vfib2" || PddHr < 11 || PddCo < coArrestThresh || hemoDeadOrPea);
-    var coLmin = hemoDead ? 0.01 : (isArrest ? (UserDoingCprFlag ? Math.max(0.2, PddCo) : 0.05) : Math.max(0.25, PddCo));
+    var coArrestThresh = Math.min(0.3, 0.25 * Math.max(0.2, SimState.hemo.baseCo || 5.0));
+    var isArrest = (SimState.case.currentState.rhythm == "Asystole1" || SimState.case.currentState.rhythm == "Vfib2" || SimState.hemo.hr < 11 || SimState.hemo.co < coArrestThresh || hemoDeadOrPea);
+    var coLmin = hemoDead ? 0.01 : (isArrest ? (SimState.hemo.doingCprFlag ? Math.max(0.2, SimState.hemo.co) : 0.05) : Math.max(0.25, SimState.hemo.co));
 
     var danCe = GetDrugCe(CachedDrugIdx.Dantrolene);
-    var metScale = (CurrentState.hiCo2ProdFlag && danCe < 0.35) ? 2.5 : 1.0;
+    var metScale = (SimState.case.currentState.hiCo2ProdFlag && danCe < 0.35) ? 2.5 : 1.0;
     var pedMetBoost = (lbm < 45) ? Math.min(2.0, Math.pow(70 / Math.max(2.5, lbm), 0.25)) : 1.0;
     var vo2Lmin = (0.0035 * lbm) * metScale * pedMetBoost * vo2Factor;
     var vco2MlMin = (3.1 * lbm) * metScale * pedMetBoost * vo2Factor;
@@ -3106,14 +3099,14 @@ function StepPhysiologyResp(dt) {
     var secondGasBoost = 1.0 + 0.18 * n2oGradient;
 
     for (var s = 0; s < subSteps; s++) {
-        var isFlushing = (typeof UserO2FlushSec === "number" && UserO2FlushSec > 0);
+        var isFlushing = (typeof SimState.vent.o2FlushSec === "number" && SimState.vent.o2FlushSec > 0);
         var flushSec = isFlushing ? (30.0 / 60.0) : 0;
         var effFgf = (UserVentPausedSec > 0) ? 0 : fgf;
         var rebreatheSec = (circuitToLungs && !(UserVentPausedSec > 0)) ? Math.max(0, (vaLmin - effFgf) / 60.0) : 0;
         var fgSec = effFgf / 60.0;
 
         var ambientLeakSec = (UserVentPausedSec <= 0 && effFgf < 0.25)
-            ? ((UserAirwayStr === "mask" || UserAirwayStr === "none" ? 0.50 : 0.20) / 60.0)
+            ? ((SimState.airway.airwayStr === "mask" || SimState.airway.airwayStr === "none" ? 0.50 : 0.20) / 60.0)
             : 0;
         var dCircO2 = (fgSec * (fgO2 - gs.circO2) + flushSec * (100.0 - gs.circO2) + rebreatheSec * (gs.alvO2 - gs.circO2) + ambientLeakSec * (21.0 - gs.circO2)) / vCirc;
         gs.circO2 = Math.max(4.0, Math.min(100.0, gs.circO2 + dCircO2 * h));
@@ -3121,7 +3114,7 @@ function StepPhysiologyResp(dt) {
         var inspO2 = circuitToLungs ? gs.circO2 : 21.0;
         var vaSec = vaLmin / 60.0;
         var effVaSec = Math.min(vaSec, (0.45 * frc) / Math.max(0.001, h));
-        var apneicO2 = (circuitToLungs && !(UserVentPausedSec > 0) && vaSec == 0 && UserO2Flow >= 4.0)
+        var apneicO2 = (circuitToLungs && !(UserVentPausedSec > 0) && vaSec == 0 && SimState.vent.o2Flow >= 4.0)
             ? (vo2Lmin / 60.0) * 0.45
             : 0;
         var o2ConsumePct = isArrest ? 0 : (((vo2Lmin / 60.0) - apneicO2) * 100.0 / frc);
@@ -3158,31 +3151,31 @@ function StepPhysiologyResp(dt) {
         }
     }
 
-    if (typeof UserO2FlushSec === "number" && UserO2FlushSec > 0) {
-        UserO2FlushSec = Math.max(0, UserO2FlushSec - dt);
+    if (typeof SimState.vent.o2FlushSec === "number" && SimState.vent.o2FlushSec > 0) {
+        SimState.vent.o2FlushSec = Math.max(0, SimState.vent.o2FlushSec - dt);
     }
 
-    PrpAlvO2  = gs.alvO2;
-    PrpAlvN2O = gs.alvN2O;
-    PrpAlvDes = gs.alvDes;
-    PrpAlvIso = gs.alvIso;
-    PrpAlvSev = gs.alvSev;
-    PrpAlvEnf = gs.alvEnf;
-    PrpAlvHal = gs.alvHal;
+    SimState.gas.alvO2  = gs.alvO2;
+    SimState.gas.alvN2O = gs.alvN2O;
+    SimState.gas.alvDes = gs.alvDes;
+    SimState.gas.alvIso = gs.alvIso;
+    SimState.gas.alvSev = gs.alvSev;
+    SimState.gas.alvEnf = gs.alvEnf;
+    SimState.gas.alvHal = gs.alvHal;
 
     var apneaLimitSec = (typeof GetAlarmLimits === "function")
         ? (GetAlarmLimits().apneaSec || 13)
-        : ((CurrentCase.patientCategory === "pediatric" || CurrentCase.patientCategory === "neonatal" || lbm < 40) ? 6 : 13);
+        : ((SimState.case.currentCase.patientCategory === "pediatric" || SimState.case.currentCase.patientCategory === "neonatal" || lbm < 40) ? 6 : 13);
 
     var respState = SimState.resp;
-    if (PrpMonRr > 0 && PrpMonTv > 0) {
-        respState.pendingMonRr = PrpMonRr;
-        respState.pendingMonTv = PrpMonTv;
-        respState.pendingMonPip = PrpMonPip;
-        respState.pendingMonPeep = PrpMonPeep;
+    if (SimState.resp.monRr > 0 && SimState.resp.monTv > 0) {
+        respState.pendingMonRr = SimState.resp.monRr;
+        respState.pendingMonTv = SimState.resp.monTv;
+        respState.pendingMonPip = SimState.resp.monPip;
+        respState.pendingMonPeep = SimState.resp.monPeep;
     }
 
-    var activeBreath = Boolean(circuitToLungs && PrpAlvRr > 0 && PrpAlvTv > 0 && PrpMonRr > 0 && PrpMonTv > 0 && UserVentPausedSec <= 0);
+    var activeBreath = Boolean(circuitToLungs && SimState.resp.alvRr > 0 && SimState.resp.alvTv > 0 && SimState.resp.monRr > 0 && SimState.resp.monTv > 0 && UserVentPausedSec <= 0);
     respState.breathActive = activeBreath;
 
     var vrg = gs.vrg || {};
@@ -3201,63 +3194,63 @@ function StepPhysiologyResp(dt) {
                + brainHal / GasAgents.Hal.mac;
     respState.pendingMac = isFinite(rawMac) ? (rawMac / macFactor) : 0;
 
-    if (UserConnectedFlag && !faultDisc) {
-        PrpFiO2  = gs.circO2;
-        PrpFiN2O = gs.circN2O;
-        PrpFiDes = gs.circDes;
-        PrpFiIso = gs.circIso;
-        PrpFiSev = gs.circSev;
-        PrpFiEnf = gs.circEnf;
-        PrpFiHal = gs.circHal;
-        PrpFiAgt = PrpFiDes + PrpFiIso + PrpFiSev + PrpFiEnf + PrpFiHal;
+    if (SimState.monitor.connectedFlag && !faultDisc) {
+        SimState.gas.fiO2  = gs.circO2;
+        SimState.gas.fiN2O = gs.circN2O;
+        SimState.gas.fiDes = gs.circDes;
+        SimState.gas.fiIso = gs.circIso;
+        SimState.gas.fiSev = gs.circSev;
+        SimState.gas.fiEnf = gs.circEnf;
+        SimState.gas.fiHal = gs.circHal;
+        SimState.gas.fiAgt = SimState.gas.fiDes + SimState.gas.fiIso + SimState.gas.fiSev + SimState.gas.fiEnf + SimState.gas.fiHal;
 
         if (activeBreath) {
             respState.agmNoBreathSec = 0;
             respState.agmExpiredValid = Boolean(respState.agmHasValidBreath);
 
-            respState.pendingFeO2 = PrpAlvO2;
-            respState.pendingFeAgt = PrpAlvDes + PrpAlvIso + PrpAlvSev + PrpAlvEnf + PrpAlvHal;
-            respState.pendingFeN2O = PrpAlvN2O;
-            respState.pendingFeDes = PrpAlvDes;
-            respState.pendingFeIso = PrpAlvIso;
-            respState.pendingFeSev = PrpAlvSev;
-            respState.pendingFeEnf = PrpAlvEnf;
-            respState.pendingFeHal = PrpAlvHal;
+            respState.pendingFeO2 = SimState.gas.alvO2;
+            respState.pendingFeAgt = SimState.gas.alvDes + SimState.gas.alvIso + SimState.gas.alvSev + SimState.gas.alvEnf + SimState.gas.alvHal;
+            respState.pendingFeN2O = SimState.gas.alvN2O;
+            respState.pendingFeDes = SimState.gas.alvDes;
+            respState.pendingFeIso = SimState.gas.alvIso;
+            respState.pendingFeSev = SimState.gas.alvSev;
+            respState.pendingFeEnf = SimState.gas.alvEnf;
+            respState.pendingFeHal = SimState.gas.alvHal;
 
             if (!respState.agmHasValidBreath) {
-                PrpFeO2 = respState.pendingFeO2;
-                PrpFeAgt = respState.pendingFeAgt;
-                PrpFeN2O = respState.pendingFeN2O;
-                PrpFeDes = respState.pendingFeDes;
-                PrpFeIso = respState.pendingFeIso;
-                PrpFeSev = respState.pendingFeSev;
-                PrpFeEnf = respState.pendingFeEnf;
-                PrpFeHal = respState.pendingFeHal;
-                PrpMac = respState.pendingMac;
+                SimState.gas.feO2 = respState.pendingFeO2;
+                SimState.gas.feAgt = respState.pendingFeAgt;
+                SimState.gas.feN2O = respState.pendingFeN2O;
+                SimState.gas.feDes = respState.pendingFeDes;
+                SimState.gas.feIso = respState.pendingFeIso;
+                SimState.gas.feSev = respState.pendingFeSev;
+                SimState.gas.feEnf = respState.pendingFeEnf;
+                SimState.gas.feHal = respState.pendingFeHal;
+                SimState.gas.mac = respState.pendingMac;
             }
         } else if (UserVentPausedSec > 0) {
             respState.agmNoBreathSec = 0;
             respState.agmExpiredValid = false;
-            PrpFeO2 = respState.agmHoldFeO2;
-            PrpFeAgt = respState.agmHoldFeAgt;
-            PrpFeN2O = respState.agmHoldFeN2O || 0;
-            PrpFeDes = respState.agmHoldFeDes || 0;
-            PrpFeIso = respState.agmHoldFeIso || 0;
-            PrpFeSev = respState.agmHoldFeSev || 0;
-            PrpFeEnf = respState.agmHoldFeEnf || 0;
-            PrpFeHal = respState.agmHoldFeHal || 0;
+            SimState.gas.feO2 = respState.agmHoldFeO2;
+            SimState.gas.feAgt = respState.agmHoldFeAgt;
+            SimState.gas.feN2O = respState.agmHoldFeN2O || 0;
+            SimState.gas.feDes = respState.agmHoldFeDes || 0;
+            SimState.gas.feIso = respState.agmHoldFeIso || 0;
+            SimState.gas.feSev = respState.agmHoldFeSev || 0;
+            SimState.gas.feEnf = respState.agmHoldFeEnf || 0;
+            SimState.gas.feHal = respState.agmHoldFeHal || 0;
         } else {
             respState.agmNoBreathSec += dt;
             if (respState.agmHasValidBreath && respState.agmNoBreathSec < apneaLimitSec) {
                 respState.agmExpiredValid = true;
-                PrpFeO2 = respState.agmHoldFeO2;
-                PrpFeAgt = respState.agmHoldFeAgt;
-                PrpFeN2O = respState.agmHoldFeN2O || 0;
-                PrpFeDes = respState.agmHoldFeDes || 0;
-                PrpFeIso = respState.agmHoldFeIso || 0;
-                PrpFeSev = respState.agmHoldFeSev || 0;
-                PrpFeEnf = respState.agmHoldFeEnf || 0;
-                PrpFeHal = respState.agmHoldFeHal || 0;
+                SimState.gas.feO2 = respState.agmHoldFeO2;
+                SimState.gas.feAgt = respState.agmHoldFeAgt;
+                SimState.gas.feN2O = respState.agmHoldFeN2O || 0;
+                SimState.gas.feDes = respState.agmHoldFeDes || 0;
+                SimState.gas.feIso = respState.agmHoldFeIso || 0;
+                SimState.gas.feSev = respState.agmHoldFeSev || 0;
+                SimState.gas.feEnf = respState.agmHoldFeEnf || 0;
+                SimState.gas.feHal = respState.agmHoldFeHal || 0;
             } else {
                 respState.agmExpiredValid = false;
                 respState.agmHasValidBreath = false;
@@ -3267,19 +3260,19 @@ function StepPhysiologyResp(dt) {
                 respState.latchedMonTv = 0;
                 respState.latchedMonPip = effPeep;
                 respState.latchedMonPeep = effPeep;
-                PrpMonRr = 0;
-                PrpMonTv = 0;
-                PrpMonPip = effPeep;
-                PrpMonPeep = effPeep;
-                PrpFeO2 = respState.agmHoldFeO2;
-                PrpFeAgt = respState.agmHoldFeAgt;
-                PrpFeN2O = respState.agmHoldFeN2O || 0;
-                PrpFeDes = respState.agmHoldFeDes || 0;
-                PrpFeIso = respState.agmHoldFeIso || 0;
-                PrpFeSev = respState.agmHoldFeSev || 0;
-                PrpFeEnf = respState.agmHoldFeEnf || 0;
-                PrpFeHal = respState.agmHoldFeHal || 0;
-                PrpMac = respState.pendingMac;
+                SimState.resp.monRr = 0;
+                SimState.resp.monTv = 0;
+                SimState.resp.monPip = effPeep;
+                SimState.resp.monPeep = effPeep;
+                SimState.gas.feO2 = respState.agmHoldFeO2;
+                SimState.gas.feAgt = respState.agmHoldFeAgt;
+                SimState.gas.feN2O = respState.agmHoldFeN2O || 0;
+                SimState.gas.feDes = respState.agmHoldFeDes || 0;
+                SimState.gas.feIso = respState.agmHoldFeIso || 0;
+                SimState.gas.feSev = respState.agmHoldFeSev || 0;
+                SimState.gas.feEnf = respState.agmHoldFeEnf || 0;
+                SimState.gas.feHal = respState.agmHoldFeHal || 0;
+                SimState.gas.mac = respState.pendingMac;
             }
         }
     } else {
@@ -3295,12 +3288,12 @@ function StepPhysiologyResp(dt) {
         respState.pendingFeEnf = 0;
         respState.pendingFeHal = 0;
         respState.pendingEtCO2 = 0;
-        PrpFiO2  = 21; PrpFeO2  = 21;
-        PrpFiN2O = 0;  PrpFeN2O = 0;
-        PrpFiDes = 0;  PrpFiIso = 0; PrpFiSev = 0; PrpFiEnf = 0; PrpFiHal = 0;
-        PrpFeDes = 0;  PrpFeIso = 0; PrpFeSev = 0; PrpFeEnf = 0; PrpFeHal = 0;
-        PrpFiAgt = 0;  PrpFeAgt = 0;
-        PrpMac = respState.pendingMac;
+        SimState.gas.fiO2  = 21; SimState.gas.feO2  = 21;
+        SimState.gas.fiN2O = 0;  SimState.gas.feN2O = 0;
+        SimState.gas.fiDes = 0;  SimState.gas.fiIso = 0; SimState.gas.fiSev = 0; SimState.gas.fiEnf = 0; SimState.gas.fiHal = 0;
+        SimState.gas.feDes = 0;  SimState.gas.feIso = 0; SimState.gas.feSev = 0; SimState.gas.feEnf = 0; SimState.gas.feHal = 0;
+        SimState.gas.fiAgt = 0;  SimState.gas.feAgt = 0;
+        SimState.gas.mac = respState.pendingMac;
     }
 
     // 3. CO2 Mass Balance + ABG
@@ -3308,37 +3301,37 @@ function StepPhysiologyResp(dt) {
     if (vaLmin >= minVaLmin && !isArrest) {
         var targetPco2 = Math.max(18.0, Math.min(85.0, (0.863 * vco2MlMin) / vaLmin));
         var co2Tau = Math.max(45.0, 150.0 / Math.max(1.0, gasSpeed));
-        PrpArtPco2 += DtAlpha(dt, co2Tau) * (targetPco2 - PrpArtPco2);
+        SimState.abg.artPco2 += DtAlpha(dt, co2Tau) * (targetPco2 - SimState.abg.artPco2);
     } else {
-        PrpArtPco2 = Math.min(95.0, PrpArtPco2 + 0.065 * metScale * gasSpeed * dt);
+        SimState.abg.artPco2 = Math.min(95.0, SimState.abg.artPco2 + 0.065 * metScale * gasSpeed * dt);
     }
 
-    if (PrpAlvTv > 0 && PrpAlvRr > 0) {
+    if (SimState.resp.alvTv > 0 && SimState.resp.alvRr > 0) {
         var fullPlateauTv = Math.max(2.2 * deadSpace, 3.5 * lbm);
-        if (CurrentState.airwayStr == "obstructed" || airwayPatency < 0.65 || PrpAlvTv < fullPlateauTv) {
-            PrpRespWaveStr = "hump";
-        } else if (CurrentState.airwayStr == "restricted" && bronchoLvl < 0.65) {
-            PrpRespWaveStr = "slant";
+        if (SimState.case.currentState.airwayStr == "obstructed" || airwayPatency < 0.65 || SimState.resp.alvTv < fullPlateauTv) {
+            SimState.resp.respWaveStr = "hump";
+        } else if (SimState.case.currentState.airwayStr == "restricted" && bronchoLvl < 0.65) {
+            SimState.resp.respWaveStr = "slant";
         } else {
-            PrpRespWaveStr = "nl";
+            SimState.resp.respWaveStr = "nl";
         }
     }
 
-    var coRatioResp = Math.max(0, (PddCo || 0) / Math.max(0.4, PddBaseCo || CurrentState.cardiacOutput || 5.0));
+    var coRatioResp = Math.max(0, (SimState.hemo.co || 0) / Math.max(0.4, SimState.hemo.baseCo || SimState.case.currentState.cardiacOutput || 5.0));
     var targetEtCO2;
-    if (hemoDead || UserConnectedFlag == false || PrpAlvRr == 0 || PrpAlvTv == 0 || PrpMonRr == 0 || PrpMonTv == 0) {
+    if (hemoDead || SimState.monitor.connectedFlag == false || SimState.resp.alvRr == 0 || SimState.resp.alvTv == 0 || SimState.resp.monRr == 0 || SimState.resp.monTv == 0) {
         targetEtCO2 = 0;
     } else if (isArrest) {
-        targetEtCO2 = UserDoingCprFlag ? Math.max(8, Math.min(22, Math.max(0, PrpArtPco2 - 4.0) * 0.42)) : 0;
+        targetEtCO2 = SimState.hemo.doingCprFlag ? Math.max(8, Math.min(22, Math.max(0, SimState.abg.artPco2 - 4.0) * 0.42)) : 0;
     } else if (coRatioResp < 0.16) {
         targetEtCO2 = 0;
     } else {
-        var baseEtCO2 = Math.max(0, PrpArtPco2 - 4.0);
+        var baseEtCO2 = Math.max(0, SimState.abg.artPco2 - 4.0);
         if (coRatioResp < 0.88) {
             baseEtCO2 *= Math.max(0.14, Math.min(1.0, (coRatioResp - 0.08) / 0.80));
         }
-        if (PrpRespWaveStr == "hump") {
-            var effAlvSample = Math.max(0, PrpMonTv - 0.5 * deadSpace);
+        if (SimState.resp.respWaveStr == "hump") {
+            var effAlvSample = Math.max(0, SimState.resp.monTv - 0.5 * deadSpace);
             var fullAlvSample = Math.max(15, fullPlateauTv - 0.5 * deadSpace);
             var alvEmptyRatio = Math.min(0.92, Math.max(0.08, effAlvSample / fullAlvSample));
             targetEtCO2 = baseEtCO2 * alvEmptyRatio;
@@ -3347,13 +3340,13 @@ function StepPhysiologyResp(dt) {
         }
     }
 
-    if (targetEtCO2 > 2 && isFinite(PddTransientEtco2) && Math.abs(PddTransientEtco2) > 0.1) {
-        targetEtCO2 = Math.max(2, targetEtCO2 + PddTransientEtco2);
+    if (targetEtCO2 > 2 && isFinite(SimState.gas.transientEtco2) && Math.abs(SimState.gas.transientEtco2) > 0.1) {
+        targetEtCO2 = Math.max(2, targetEtCO2 + SimState.gas.transientEtco2);
     }
 
     if (hemoDead) {
         respState.pendingEtCO2 = 0;
-        PrpEtCO2 = 0;
+        SimState.gas.etCo2 = 0;
     } else if (activeBreath) {
         if (respState.pendingEtCO2 < 5 && targetEtCO2 > 10) {
             respState.pendingEtCO2 = targetEtCO2;
@@ -3361,28 +3354,28 @@ function StepPhysiologyResp(dt) {
             respState.pendingEtCO2 += DtAlpha(dt, 3.48) * (targetEtCO2 - respState.pendingEtCO2);
         }
         if (!respState.agmHasValidBreath) {
-            PrpEtCO2 = respState.pendingEtCO2;
-            respState.agmHoldEtCO2 = PrpEtCO2;
+            SimState.gas.etCo2 = respState.pendingEtCO2;
+            respState.agmHoldEtCO2 = SimState.gas.etCo2;
         }
-    } else if (UserConnectedFlag && !faultDisc && UserVentPausedSec <= 0 && respState.agmHasValidBreath && respState.agmNoBreathSec < apneaLimitSec) {
-        PrpEtCO2 = respState.agmHoldEtCO2;
+    } else if (SimState.monitor.connectedFlag && !faultDisc && UserVentPausedSec <= 0 && respState.agmHasValidBreath && respState.agmNoBreathSec < apneaLimitSec) {
+        SimState.gas.etCo2 = respState.agmHoldEtCO2;
     } else {
         respState.pendingEtCO2 = 0;
-        PrpEtCO2 = 0;
+        SimState.gas.etCo2 = 0;
     }
 
     if (faultAbsorb && circuitToLungs && !isArrest) {
-        PrpArtPco2 = Math.min(95.0, PrpArtPco2 + 0.14 * gasSpeed * dt);
+        SimState.abg.artPco2 = Math.min(95.0, SimState.abg.artPco2 + 0.14 * gasSpeed * dt);
     }
 
     if (SimState && SimState.gas && SimState.vent) {
-        var isFlushingNow = (typeof UserO2FlushSec === "number" && UserO2FlushSec > 0);
+        var isFlushingNow = (typeof SimState.vent.o2FlushSec === "number" && SimState.vent.o2FlushSec > 0);
         var effFgfStep = (UserVentPausedSec > 0) ? 0 : fgf;
         var rebreathRatio = (circuitToLungs && vaLmin > 0.05 && effFgfStep < vaLmin)
             ? Math.max(0.15, Math.min(1.0, (vaLmin - effFgfStep) / Math.max(1.0, vaLmin)))
             : 0;
         var targetFiCo2 = (faultAbsorb && circuitToLungs && !isArrest && !(UserVentPausedSec > 0) && !isFlushingNow && rebreathRatio > 0)
-            ? Math.min(18.0, Math.max(3.5, (PrpEtCO2 || PrpArtPco2 || 38) * 0.28 * rebreathRatio))
+            ? Math.min(18.0, Math.max(3.5, (SimState.gas.etCo2 || SimState.abg.artPco2 || 38) * 0.28 * rebreathRatio))
             : 0;
         var prevFiCo2 = Number.isFinite(SimState.gas.fiCo2) ? SimState.gas.fiCo2 : 0;
         var fiCo2Tau = (targetFiCo2 > prevFiCo2) ? 6.0 : (isFlushingNow ? 1.5 : 3.5);
@@ -3391,8 +3384,8 @@ function StepPhysiologyResp(dt) {
         var sampleDraw = HasCircuitFault("sampleLineOccluded") ? 0 : 0.18;
         var reqCircuitFlow = Math.max(0.08, vo2Lmin + sampleDraw);
         var curDeficit = Number.isFinite(SimState.vent.freshGasDeficitSec) ? SimState.vent.freshGasDeficitSec : 0;
-        var inPosPress = (UserBreathModeStr === "ventilator" || UserBreathModeStr === "bagControl");
-        if (UserConnectedFlag && !faultDisc && !(UserVentPausedSec > 0) && inPosPress) {
+        var inPosPress = (SimState.vent.breathModeStr === "ventilator" || SimState.vent.breathModeStr === "bagControl");
+        if (SimState.monitor.connectedFlag && !faultDisc && !(UserVentPausedSec > 0) && inPosPress) {
             if (isFlushingNow) {
                 curDeficit = Math.max(0, curDeficit - 15.0 * dt);
             } else if (effFgfStep <= 0.08) {
@@ -3408,23 +3401,23 @@ function StepPhysiologyResp(dt) {
         SimState.vent.freshGasDeficitSec = curDeficit;
     }
 
-    PddAddedBicarb *= Math.pow(0.999, dt);
+    SimState.abg.addedBicarb *= Math.pow(0.999, dt);
     var lactateAcidLoad = Math.max(0, (isFinite(PrpLactate) ? PrpLactate : 1.0) - 1.2);
-    var nsAcidLoad = Math.min(4.0, 0.75 * (PddTns / 1000.0));
-    var plBuffer = (CurrentState.baseBicarb - lactateAcidLoad - nsAcidLoad < 23.0)
-        ? Math.min(2.5, 0.5 * (PddTpl / 1000.0))
+    var nsAcidLoad = Math.min(4.0, 0.75 * (SimState.fluids.totalNs / 1000.0));
+    var plBuffer = (SimState.case.currentState.baseBicarb - lactateAcidLoad - nsAcidLoad < 23.0)
+        ? Math.min(2.5, 0.5 * (SimState.fluids.totalPl / 1000.0))
         : 0;
-    var pco2Shift = (PrpArtPco2 > 40) ? (0.05 * (PrpArtPco2 - 40.0)) : (-0.1 * (40.0 - PrpArtPco2));
-    PrpArtBicarb = Math.max(5.0, CurrentState.baseBicarb + PddAddedBicarb - lactateAcidLoad - nsAcidLoad + plBuffer + pco2Shift);
-    var safePco2 = Math.max(1.0, isFinite(PrpArtPco2) ? PrpArtPco2 : 40.0);
-    var safeHco3 = Math.max(1.0, isFinite(PrpArtBicarb) ? PrpArtBicarb : 24.0);
-    PrpArtPh = 6.1 + Math.log(safeHco3 / (0.03 * safePco2)) / 2.303;
-    PrpBaseExcess = (safeHco3 - 24.4) + 14.8 * (PrpArtPh - 7.40);
+    var pco2Shift = (SimState.abg.artPco2 > 40) ? (0.05 * (SimState.abg.artPco2 - 40.0)) : (-0.1 * (40.0 - SimState.abg.artPco2));
+    SimState.abg.artBicarb = Math.max(5.0, SimState.case.currentState.baseBicarb + SimState.abg.addedBicarb - lactateAcidLoad - nsAcidLoad + plBuffer + pco2Shift);
+    var safePco2 = Math.max(1.0, isFinite(SimState.abg.artPco2) ? SimState.abg.artPco2 : 40.0);
+    var safeHco3 = Math.max(1.0, isFinite(SimState.abg.artBicarb) ? SimState.abg.artBicarb : 24.0);
+    SimState.abg.artPh = 6.1 + Math.log(safeHco3 / (0.03 * safePco2)) / 2.303;
+    PrpBaseExcess = (safeHco3 - 24.4) + 14.8 * (SimState.abg.artPh - 7.40);
 
     // 4. Shunt-Coupled PaO2 + Severinghaus SpO2
-    var pao2Alv = Math.max(20, (PrpAlvO2 / 100.0) * 713.0);
-    var aaDrop = 10.0 + 0.08 * Math.max(0, pao2Alv - 100.0) + Math.max(0, CurrentState.sputumAmount || 0) * 18.0;
-    if (PrpTubeStatusStr == "tubeInRightMainstem") {
+    var pao2Alv = Math.max(20, (SimState.gas.alvO2 / 100.0) * 713.0);
+    var aaDrop = 10.0 + 0.08 * Math.max(0, pao2Alv - 100.0) + Math.max(0, SimState.case.currentState.sputumAmount || 0) * 18.0;
+    if (SimState.airway.tubeStatusStr == "tubeInRightMainstem") {
         aaDrop += pao2Alv * 0.35;
     } else if (effPeep > 0) {
         aaDrop = Math.max(4.0, aaDrop - effPeep * 1.2);
@@ -3435,14 +3428,14 @@ function StepPhysiologyResp(dt) {
 
     var targetPaO2 = Math.max(22, pao2Alv - aaDrop);
 
-    var tmpFi = circuitToLungs ? PrpFiO2 : 21;
+    var tmpFi = circuitToLungs ? SimState.gas.fiO2 : 21;
     var stateCeil;
-    if (tmpFi < 20) stateCeil = 40 + (CurrentState.sat20 - 40) * tmpFi / 20;
-    else if (tmpFi < 40) stateCeil = CurrentState.sat20 + (CurrentState.sat40 - CurrentState.sat20) * (tmpFi - 20) / 20;
-    else stateCeil = CurrentState.sat40 + (CurrentState.sat100 - CurrentState.sat40) * (tmpFi - 40) / 60;
+    if (tmpFi < 20) stateCeil = 40 + (SimState.case.currentState.sat20 - 40) * tmpFi / 20;
+    else if (tmpFi < 40) stateCeil = SimState.case.currentState.sat20 + (SimState.case.currentState.sat40 - SimState.case.currentState.sat20) * (tmpFi - 20) / 20;
+    else stateCeil = SimState.case.currentState.sat40 + (SimState.case.currentState.sat100 - SimState.case.currentState.sat40) * (tmpFi - 40) / 60;
 
-    if (effPeep > 0 && PrpTubeStatusStr != "tubeInRightMainstem" && stateCeil < 99) {
-        var peepGain = CurrentState.peepBenefit || CurrentCase.peepBenefit || 1.0;
+    if (effPeep > 0 && SimState.airway.tubeStatusStr != "tubeInRightMainstem" && stateCeil < 99) {
+        var peepGain = SimState.case.currentState.peepBenefit || SimState.case.currentCase.peepBenefit || 1.0;
         stateCeil = Math.min(99, stateCeil + Math.min(14.0, effPeep * 0.3 * peepGain));
     }
 
@@ -3451,14 +3444,14 @@ function StepPhysiologyResp(dt) {
     }
 
     if (stateCeil < 96) {
-        var shuntPo2Ceil = InvertSeveringhausPo2(stateCeil, PrpArtPh, PrpTemperature);
+        var shuntPo2Ceil = InvertSeveringhausPo2(stateCeil, SimState.abg.artPh, SimState.hemo.temperature);
         targetPaO2 = Math.min(targetPaO2, shuntPo2Ceil);
     }
 
-    if (hemoDead || (isArrest && !UserDoingCprFlag)) {
+    if (hemoDead || (isArrest && !SimState.hemo.doingCprFlag)) {
         targetPaO2 = 16;
-    } else if (isArrest && UserDoingCprFlag) {
-        var cprHasVent = Boolean(circuitToLungs && PrpAlvRr > 0 && PrpAlvTv > 0);
+    } else if (isArrest && SimState.hemo.doingCprFlag) {
+        var cprHasVent = Boolean(circuitToLungs && SimState.resp.alvRr > 0 && SimState.resp.alvTv > 0);
         if (cprHasVent) {
             var cprO2Cap = 42 + 0.25 * Math.max(0, tmpFi - 21);
             targetPaO2 = Math.min(targetPaO2, cprO2Cap);
@@ -3467,32 +3460,32 @@ function StepPhysiologyResp(dt) {
         }
     }
 
-    PrpArtPo2 += DtAlpha(dt, 4.48) * (targetPaO2 - PrpArtPo2);
-    var curveSpO2 = SeveringhausSpO2(PrpArtPo2, PrpArtPh, PrpTemperature);
-    PrpSpO2 = Math.max(0, Math.min(100, PrpSpO2 + DtAlpha(dt, 5.04) * (curveSpO2 - PrpSpO2)));
+    SimState.abg.artPo2 += DtAlpha(dt, 4.48) * (targetPaO2 - SimState.abg.artPo2);
+    var curveSpO2 = SeveringhausSpO2(SimState.abg.artPo2, SimState.abg.artPh, SimState.hemo.temperature);
+    SimState.gas.spo2 = Math.max(0, Math.min(100, SimState.gas.spo2 + DtAlpha(dt, 5.04) * (curveSpO2 - SimState.gas.spo2)));
 
     var drugPotShift = (SimState && SimState.abg && isFinite(SimState.abg.deltaPotDrug)) ? SimState.abg.deltaPotDrug : 0;
-    PrpPotassium = Math.max(1.5, CurrentState.basePot + 0.03 * (PrpArtPco2 - 40.0) + PddDeltaPot + drugPotShift);
+    SimState.abg.potassium = Math.max(1.5, SimState.case.currentState.basePot + 0.03 * (SimState.abg.artPco2 - 40.0) + SimState.abg.deltaPot + drugPotShift);
 
-    if (UserConnectedFlag && !faultDisc && UserVentPausedSec <= 0 &&
+    if (SimState.monitor.connectedFlag && !faultDisc && UserVentPausedSec <= 0 &&
         respState.agmHasValidBreath && respState.agmNoBreathSec < apneaLimitSec) {
-        PrpMonRr = respState.latchedMonRr !== undefined ? respState.latchedMonRr : PrpMonRr;
-        PrpMonTv = respState.latchedMonTv !== undefined ? respState.latchedMonTv : PrpMonTv;
-        PrpMonPip = respState.latchedMonPip !== undefined ? respState.latchedMonPip : PrpMonPip;
-        PrpMonPeep = respState.latchedMonPeep !== undefined ? respState.latchedMonPeep : PrpMonPeep;
+        SimState.resp.monRr = respState.latchedMonRr !== undefined ? respState.latchedMonRr : SimState.resp.monRr;
+        SimState.resp.monTv = respState.latchedMonTv !== undefined ? respState.latchedMonTv : SimState.resp.monTv;
+        SimState.resp.monPip = respState.latchedMonPip !== undefined ? respState.latchedMonPip : SimState.resp.monPip;
+        SimState.resp.monPeep = respState.latchedMonPeep !== undefined ? respState.latchedMonPeep : SimState.resp.monPeep;
     }
 
     // Update Spirometry Loop Mechanics for P-V and F-V synthesis
     if (respState && respState.loops) {
         var lp = respState.loops;
-        var normPipRef = Math.max(12, CurrentState.contPip || 16);
+        var normPipRef = Math.max(12, SimState.case.currentState.contPip || 16);
         var compScale = normPipRef / Math.max(12, effectiveContPip);
         if (PrpPneumothorax) compScale *= 0.48;
-        if (PrpTubeStatusStr === "tubeInRightMainstem") compScale *= 0.62;
+        if (SimState.airway.tubeStatusStr === "tubeInRightMainstem") compScale *= 0.62;
         lp.complianceScale = Math.max(0.22, Math.min(1.35, compScale));
 
         var resFac = 1.0;
-        if (CurrentState.airwayStr === "restricted") resFac += 1.35 * (1.0 - 0.65 * bronchoLvl);
+        if (SimState.case.currentState.airwayStr === "restricted") resFac += 1.35 * (1.0 - 0.65 * bronchoLvl);
         if (anaphExtraPip > 1) resFac += (anaphExtraPip / 14.0) * 1.1;
         resFac += sputumLvl * 0.48;
         resFac += PrpLaryngospasm * 1.45;
@@ -3500,34 +3493,34 @@ function StepPhysiologyResp(dt) {
         lp.resistanceFactor = Math.max(0.85, Math.min(4.2, resFac));
 
         var leak = 0.0;
-        var lmaLim = CurrentCase.lmaSealPressure || 24;
-        if (PrpTubeStatusStr === "tubeAboveCords" || PrpTubeStatusStr === "tubeInEsophagus") {
+        var lmaLim = SimState.case.currentCase.lmaSealPressure || 24;
+        if (SimState.airway.tubeStatusStr === "tubeAboveCords" || SimState.airway.tubeStatusStr === "tubeInEsophagus") {
             leak = 0.65;
-        } else if (UserAirwayStr === "lma") {
-            if (PrpMonPip > lmaLim) {
-                leak = Math.min(0.65, (PrpMonPip - lmaLim) / Math.max(8, PrpMonPip));
-            } else if (PrpMonPip > lmaLim * 0.78) {
+        } else if (SimState.airway.airwayStr === "lma") {
+            if (SimState.resp.monPip > lmaLim) {
+                leak = Math.min(0.65, (SimState.resp.monPip - lmaLim) / Math.max(8, SimState.resp.monPip));
+            } else if (SimState.resp.monPip > lmaLim * 0.78) {
                 leak = 0.08;
             }
-        } else if (UserAirwayStr === "mask" || UserAirwayStr === "none") {
-            leak = (UserBreathModeStr === "spontaneous") ? 0.04 : Math.min(0.45, 0.08 + Math.max(0, PrpMonPip - 14) * 0.018);
+        } else if (SimState.airway.airwayStr === "mask" || SimState.airway.airwayStr === "none") {
+            leak = (SimState.vent.breathModeStr === "spontaneous") ? 0.04 : Math.min(0.45, 0.08 + Math.max(0, SimState.resp.monPip - 14) * 0.018);
         }
         lp.leakFraction = Math.max(0, Math.min(0.70, leak));
         lp.sputumAmount = sputumLvl;
         var bronchospasmAmt = 0;
-        if (CurrentState.airwayStr === "restricted") bronchospasmAmt += 1.0 * (1.0 - 0.65 * bronchoLvl);
+        if (SimState.case.currentState.airwayStr === "restricted") bronchospasmAmt += 1.0 * (1.0 - 0.65 * bronchoLvl);
         if (anaphExtraPip > 1) bronchospasmAmt += Math.min(1.4, anaphExtraPip / 10.0);
         lp.bronchospasmFactor = Math.max(0, Math.min(2.0, bronchospasmAmt));
         var fixedObsAmt = Math.max(0, PrpLaryngospasm * 1.2 + (1.0 - upperPatency) * 1.15 + (upperSupraglotticObstruct ? 0.55 : 0));
         lp.fixedObstructionFactor = Math.max(0, Math.min(1.5, fixedObsAmt));
-        lp.disconnected = Boolean(!UserConnectedFlag || faultDisc);
+        lp.disconnected = Boolean(!SimState.monitor.connectedFlag || faultDisc);
         lp.paused = Boolean(UserVentPausedSec > 0);
-        lp.mode = UserBreathModeStr;
+        lp.mode = SimState.vent.breathModeStr;
         lp.subMode = UserVentSubMode || "VC-CMV";
-        lp.pip = PrpMonPip;
+        lp.pip = SimState.resp.monPip;
         lp.peep = effPeep;
-        lp.tv = PrpMonTv;
-        lp.rr = PrpMonRr;
+        lp.tv = SimState.resp.monTv;
+        lp.rr = SimState.resp.monRr;
         lp.ieFactor = ieFactor;
         lp.spontEffort = PrpSpontEffort;
         lp.lbm = lbm;
@@ -3548,18 +3541,18 @@ function LatchBreathSpiro() {
         tv = Math.max(1, tv * bv.tv);
         rr = Math.max(1, rr * bv.rr);
         pip = Math.max(peep, pip + bv.pipAdd);
-    } else if (UserBreathModeStr == "spontaneous" && rr > 3 && tv > 50) {
-        rr = Math.max(1, rr + Math.sin(PddPhysPhase * 0.21) * 0.6);
-        tv = Math.max(20, tv + Math.sin(PddPhysPhase * 0.37) * 12);
+    } else if (SimState.vent.breathModeStr == "spontaneous" && rr > 3 && tv > 50) {
+        rr = Math.max(1, rr + Math.sin(SimState.hemo.physPhase * 0.21) * 0.6);
+        tv = Math.max(20, tv + Math.sin(SimState.hemo.physPhase * 0.37) * 12);
     }
     r.latchedMonRr = rr;
     r.latchedMonTv = tv;
     r.latchedMonPip = pip;
     r.latchedMonPeep = peep;
-    PrpMonRr = rr;
-    PrpMonTv = tv;
-    PrpMonPip = pip;
-    PrpMonPeep = peep;
+    SimState.resp.monRr = rr;
+    SimState.resp.monTv = tv;
+    SimState.resp.monPip = pip;
+    SimState.resp.monPeep = peep;
 }
 
 function LatchBreathAgm() {
@@ -3569,26 +3562,26 @@ function LatchBreathAgm() {
     r.agmExpiredValid = true;
     r.agmNoBreathSec = 0;
 
-    PrpEtCO2 = r.pendingEtCO2 || 0;
-    PrpFeO2 = r.pendingFeO2 || 21;
-    PrpFeAgt = r.pendingFeAgt || 0;
-    PrpFeN2O = r.pendingFeN2O || 0;
-    PrpFeDes = r.pendingFeDes || 0;
-    PrpFeIso = r.pendingFeIso || 0;
-    PrpFeSev = r.pendingFeSev || 0;
-    PrpFeEnf = r.pendingFeEnf || 0;
-    PrpFeHal = r.pendingFeHal || 0;
-    PrpMac = r.pendingMac || 0;
+    SimState.gas.etCo2 = r.pendingEtCO2 || 0;
+    SimState.gas.feO2 = r.pendingFeO2 || 21;
+    SimState.gas.feAgt = r.pendingFeAgt || 0;
+    SimState.gas.feN2O = r.pendingFeN2O || 0;
+    SimState.gas.feDes = r.pendingFeDes || 0;
+    SimState.gas.feIso = r.pendingFeIso || 0;
+    SimState.gas.feSev = r.pendingFeSev || 0;
+    SimState.gas.feEnf = r.pendingFeEnf || 0;
+    SimState.gas.feHal = r.pendingFeHal || 0;
+    SimState.gas.mac = r.pendingMac || 0;
 
-    r.agmHoldEtCO2 = PrpEtCO2;
-    r.agmHoldFeO2 = PrpFeO2;
-    r.agmHoldFeAgt = PrpFeAgt;
-    r.agmHoldFeN2O = PrpFeN2O;
-    r.agmHoldFeDes = PrpFeDes;
-    r.agmHoldFeIso = PrpFeIso;
-    r.agmHoldFeSev = PrpFeSev;
-    r.agmHoldFeEnf = PrpFeEnf;
-    r.agmHoldFeHal = PrpFeHal;
+    r.agmHoldEtCO2 = SimState.gas.etCo2;
+    r.agmHoldFeO2 = SimState.gas.feO2;
+    r.agmHoldFeAgt = SimState.gas.feAgt;
+    r.agmHoldFeN2O = SimState.gas.feN2O;
+    r.agmHoldFeDes = SimState.gas.feDes;
+    r.agmHoldFeIso = SimState.gas.feIso;
+    r.agmHoldFeSev = SimState.gas.feSev;
+    r.agmHoldFeEnf = SimState.gas.feEnf;
+    r.agmHoldFeHal = SimState.gas.feHal;
     LatchBreathSpiro();
 }
 
@@ -3617,14 +3610,14 @@ function GetPkDebugSnapshot() {
 function GetGasDebugSnapshot() {
     var gs = GasState || CreateDefaultGasModelState();
     return {
-        FGF_Lmin: +(PrpTotalFlow.toFixed(2)),
-        FiO2: +(PrpFiO2.toFixed(1)),
-        AlvO2: +(PrpAlvO2.toFixed(1)),
-        PaO2: +(PrpArtPo2.toFixed(0)),
-        SpO2: +(PrpSpO2.toFixed(1)),
-        PaCO2: +(PrpArtPco2.toFixed(1)),
-        EtCO2: +(PrpEtCO2.toFixed(1)),
-        BrainMAC: +(PrpMac.toFixed(2)),
+        FGF_Lmin: +(SimState.vent.totalFlow.toFixed(2)),
+        FiO2: +(SimState.gas.fiO2.toFixed(1)),
+        AlvO2: +(SimState.gas.alvO2.toFixed(1)),
+        PaO2: +(SimState.abg.artPo2.toFixed(0)),
+        SpO2: +(SimState.gas.spo2.toFixed(1)),
+        PaCO2: +(SimState.abg.artPco2.toFixed(1)),
+        EtCO2: +(SimState.gas.etCo2.toFixed(1)),
+        BrainMAC: +(SimState.gas.mac.toFixed(2)),
         Des_Alv_VRG: gs.alvDes.toFixed(2) + " / " + gs.vrg.Des.toFixed(2),
         Sev_Alv_VRG: gs.alvSev.toFixed(2) + " / " + gs.vrg.Sev.toFixed(2),
         Iso_Alv_VRG: gs.alvIso.toFixed(2) + " / " + gs.vrg.Iso.toFixed(2)

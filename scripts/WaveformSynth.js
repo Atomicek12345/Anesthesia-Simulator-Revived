@@ -297,8 +297,8 @@ function SyncAnesthesiaMachineUI() {
     }
 
     var txtVap = document.getElementById("txtVap");
-    if (txtVap && typeof UserVapStr === "string") {
-        if (txtVap.innerHTML !== UserVapStr) { txtVap.innerHTML = UserVapStr; }
+    if (txtVap && typeof SimState.vent.vapStr === "string") {
+        if (txtVap.innerHTML !== SimState.vent.vapStr) { txtVap.innerHTML = SimState.vent.vapStr; }
     }
 
     var lblApl = document.getElementById("lblAplBadge");
@@ -306,7 +306,7 @@ function SyncAnesthesiaMachineUI() {
     if (lblApl && txtApl && typeof UserBagApl === "number") {
         var aplStr = String(UserBagApl);
         if (txtApl.innerHTML !== aplStr) { txtApl.innerHTML = aplStr; }
-        var aplCls = (typeof UserBreathModeStr === "string" && UserBreathModeStr === "bagControl")
+        var aplCls = (typeof SimState.vent.breathModeStr === "string" && SimState.vent.breathModeStr === "bagControl")
             ? (UserBagApl >= 40 ? "apl-high" : "apl-bag")
             : "apl-idle";
         if (lblApl.className !== aplCls) { lblApl.className = aplCls; }
@@ -345,14 +345,14 @@ function GetRhythmDescription(rhythm) {
 }
 
 function SetNextHemoWave() {
-    var desc = GetRhythmDescription(CurrentState ? CurrentState.rhythm : "Sinus1");
-    CurrentHemoWave = { RhythmDescription: desc };
-    NextHemoWave = CurrentHemoWave;
+    var desc = GetRhythmDescription(SimState.case.currentState ? SimState.case.currentState.rhythm : "Sinus1");
+    SimState.monitor.currentHemoWave = { RhythmDescription: desc };
+    SimState.monitor.nextHemoWave = SimState.monitor.currentHemoWave;
 }
 
 function SetNextRespWave() {
-    CurrentRespWave = { RespDescription: PrpRespWaveStr || "nl" };
-    NextRespWave = CurrentRespWave;
+    SimState.monitor.currentRespWave = { RespDescription: SimState.resp.respWaveStr || "nl" };
+    SimState.monitor.nextRespWave = SimState.monitor.currentRespWave;
 }
 
 function UpdateHemoDisplay() {}
@@ -375,30 +375,30 @@ function ResetWaveformSynth() {
         SynthFallbackState = CreateDefaultSynthState();
     }
 
-    HemoSweepPosition = 0;
-    RespSweepPosition = 0;
-    HemoX1 = HemoX0;
-    HemoX2 = HemoX0;
-    RespX1 = HemoX0;
-    RespX2 = HemoX0;
-    EcgIIY1 = EcgIIBaseline;
-    EcgIIY2 = EcgIIBaseline;
-    EcgV5Y1 = EcgV5Baseline;
-    EcgV5Y2 = EcgV5Baseline;
-    P1Y1 = P1Baseline;
-    P1Y2 = P1Baseline;
-    SpO2Y1 = SpO2Baseline;
-    SpO2Y2 = SpO2Baseline;
-    CO2Y1 = CO2Baseline;
-    CO2Y2 = CO2Baseline;
-    APY1 = APBaseline - 2;
-    APY2 = APBaseline - 2;
+    SimState.monitor.hemoSweepPosition = 0;
+    SimState.monitor.respSweepPosition = 0;
+    SimState.monitor.hemoX1 = HemoX0;
+    SimState.monitor.hemoX2 = HemoX0;
+    SimState.monitor.respX1 = HemoX0;
+    SimState.monitor.respX2 = HemoX0;
+    SimState.monitor.ecgIIY1 = EcgIIBaseline;
+    SimState.monitor.ecgIIY2 = EcgIIBaseline;
+    SimState.monitor.ecgV5Y1 = EcgV5Baseline;
+    SimState.monitor.ecgV5Y2 = EcgV5Baseline;
+    SimState.monitor.p1Y1 = P1Baseline;
+    SimState.monitor.p1Y2 = P1Baseline;
+    SimState.monitor.spo2Y1 = SpO2Baseline;
+    SimState.monitor.spo2Y2 = SpO2Baseline;
+    SimState.monitor.co2Y1 = CO2Baseline;
+    SimState.monitor.co2Y2 = CO2Baseline;
+    SimState.monitor.apY1 = APBaseline - 2;
+    SimState.monitor.apY2 = APBaseline - 2;
 
-    if (typeof HemoContext !== "undefined" && HemoContext) {
-        HemoContext.clearRect(0, 0, 320, 352);
+    if (typeof SimState.canvas.hemoContext !== "undefined" && SimState.canvas.hemoContext) {
+        SimState.canvas.hemoContext.clearRect(0, 0, 320, 352);
     }
-    if (typeof RespContext !== "undefined" && RespContext) {
-        RespContext.clearRect(0, 0, 320, 74);
+    if (typeof SimState.canvas.respContext !== "undefined" && SimState.canvas.respContext) {
+        SimState.canvas.respContext.clearRect(0, 0, 320, 74);
     }
     var stReset = EnsureSynthState();
     ClearSweepBuffers(stReset);
@@ -437,7 +437,7 @@ function EnsureSweepBuffers(st) {
     st.hrBufP1Valid = new Uint8Array(hrLen);
     st.hrWriteIdx = 0;
 
-    var respLen = 630;
+    var respLen = 1575;
     st.respRingLen = respLen;
     st.respBufX = new Float32Array(respLen);
     st.respBufCo2 = new Float32Array(respLen);
@@ -601,22 +601,22 @@ function DrawFilledSweepBuffer(ctx, bufY, validBuf, maxPos, baselineY, fillColor
  * @param {object} st Active synth state.
  */
 function RenderHemoSweepCanvas(st) {
-    if (!HemoContext) return;
-    HemoContext.clearRect(0, 0, 320, 268);
-    HemoContext.lineCap = "round";
-    HemoContext.lineJoin = "round";
+    if (!SimState.canvas.hemoContext) return;
+    SimState.canvas.hemoContext.clearRect(0, 0, 320, 268);
+    SimState.canvas.hemoContext.lineCap = "round";
+    SimState.canvas.hemoContext.lineJoin = "round";
 
-    HemoContext.strokeStyle = "#28E828";
-    StrokeSweepBuffer(HemoContext, st.bufEcgII, st.bufHemoValid, SweepWidth, false);
-    StrokeSweepBuffer(HemoContext, st.bufEcgV5, st.bufHemoValid, SweepWidth, false);
+    SimState.canvas.hemoContext.strokeStyle = "#28E828";
+    StrokeSweepBuffer(SimState.canvas.hemoContext, st.bufEcgII, st.bufHemoValid, SweepWidth, false);
+    StrokeSweepBuffer(SimState.canvas.hemoContext, st.bufEcgV5, st.bufHemoValid, SweepWidth, false);
 
-    if (UserMonitorDisplayStr !== "nbp") {
-        HemoContext.strokeStyle = st.p1StrokeColor || "#44CCFF";
-        StrokeSweepBuffer(HemoContext, st.bufP1, st.bufP1Valid, SweepWidth, true);
+    if (SimState.monitor.displayStr !== "nbp") {
+        SimState.canvas.hemoContext.strokeStyle = st.p1StrokeColor || "#44CCFF";
+        StrokeSweepBuffer(SimState.canvas.hemoContext, st.bufP1, st.bufP1Valid, SweepWidth, true);
     }
 
-    HemoContext.strokeStyle = "#FFFFFF";
-    StrokeSweepBuffer(HemoContext, st.bufSpo2, st.bufHemoValid, SweepWidth, true);
+    SimState.canvas.hemoContext.strokeStyle = "#FFFFFF";
+    StrokeSweepBuffer(SimState.canvas.hemoContext, st.bufSpo2, st.bufHemoValid, SweepWidth, true);
 }
 
 /**
@@ -625,17 +625,17 @@ function RenderHemoSweepCanvas(st) {
  * @param {number} pawBaseY Airway pressure zero baseline Y coordinate.
  */
 function RenderRespSweepCanvas(st, pawBaseY) {
-    if (HemoContext) {
-        HemoContext.clearRect(0, 268, 320, 84);
-        HemoContext.lineCap = "round";
-        HemoContext.lineJoin = "round";
-        DrawFilledSweepBuffer(HemoContext, st.bufCo2, st.bufRespValid, SweepWidth, CO2Baseline, "rgba(255, 230, 0, 0.78)", "#FFE600");
+    if (SimState.canvas.hemoContext) {
+        SimState.canvas.hemoContext.clearRect(0, 268, 320, 84);
+        SimState.canvas.hemoContext.lineCap = "round";
+        SimState.canvas.hemoContext.lineJoin = "round";
+        DrawFilledSweepBuffer(SimState.canvas.hemoContext, st.bufCo2, st.bufRespValid, SweepWidth, CO2Baseline, "rgba(255, 230, 0, 0.78)", "#FFE600");
     }
-    if (RespContext) {
-        RespContext.clearRect(0, 0, 320, 74);
-        RespContext.lineCap = "round";
-        RespContext.lineJoin = "round";
-        DrawFilledSweepBuffer(RespContext, st.bufPaw, st.bufRespValid, SweepWidth, pawBaseY, "rgba(124, 232, 255, 0.72)", "#7CE8FF");
+    if (SimState.canvas.respContext) {
+        SimState.canvas.respContext.clearRect(0, 0, 320, 74);
+        SimState.canvas.respContext.lineCap = "round";
+        SimState.canvas.respContext.lineJoin = "round";
+        DrawFilledSweepBuffer(SimState.canvas.respContext, st.bufPaw, st.bufRespValid, SweepWidth, pawBaseY, "rgba(124, 232, 255, 0.72)", "#7CE8FF");
     }
 }
 
@@ -663,8 +663,8 @@ function EnsureAudioCtx() {
 }
 
 function PlayPulseBeep(spo2, volScale) {
-    if (!UserSoundFlag || !SynthAudioCtx || SynthAudioCtx.state !== "running") return;
-    if (CurrentState && CurrentState.spSignal === 0) return;
+    if (!SimState.ui.soundFlag || !SynthAudioCtx || SynthAudioCtx.state !== "running") return;
+    if (SimState.case.currentState && SimState.case.currentState.spSignal === 0) return;
 
     var now = SynthAudioCtx.currentTime;
     if (now - _lastBeepCtxTime < 0.05) return;
@@ -710,7 +710,7 @@ function StartWaveformLoop() {
         SynthLastTime = now;
 
         SyncAnesthesiaMachineUI();
-        if (!UserCaseRunning || !CurrentState) return;
+        if (!SimState.case.running || !SimState.case.currentState) return;
 
         if (CO2Baseline !== 338 || EcgIIBaseline !== 34 || P1Baseline !== 166) {
             ApplyMonitorChannelGeometry();
@@ -727,12 +727,12 @@ function StartWaveformLoop() {
             StepHemoSynth(hemoSteps, 0.004);
         }
 
-        SynthRespAccum += dt * 50;
+        SynthRespAccum += dt * 125;
         var rawRespSteps = Math.floor(SynthRespAccum);
-        var respSteps = Math.min(8, rawRespSteps);
+        var respSteps = Math.min(20, rawRespSteps);
         if (rawRespSteps > 0) {
             SynthRespAccum = Math.max(0, SynthRespAccum - rawRespSteps);
-            StepRespSynth(respSteps, 0.02);
+            StepRespSynth(respSteps, 0.008);
             if (typeof RenderAirwayAndBellows === "function") {
                 RenderAirwayAndBellows(now);
             }
@@ -802,7 +802,7 @@ function SynthEcgSample(phase, rhythm, stOffset, lead, sampleTime) {
         var t = (typeof sampleTime === "number") ? sampleTime : (performance.now() * 0.001);
         var h = (typeof SimState !== "undefined" && SimState && SimState.hemo) ? SimState.hemo : null;
         var vfProgress = h ? Math.min(1.0, Math.max((h.arrestSec || 0) / 85.0, (h.organDebt || 0) / 72.0)) : 0;
-        if (typeof UserDoingCprFlag !== "undefined" && UserDoingCprFlag) {
+        if (typeof SimState.hemo.doingCprFlag !== "undefined" && SimState.hemo.doingCprFlag) {
             vfProgress *= 0.55;
         }
         var vfAmp = 16.0 - 12.2 * vfProgress;
@@ -827,9 +827,9 @@ function SynthEcgSample(phase, rhythm, stOffset, lead, sampleTime) {
         return (-19.0 * gauss(phase, 0.21, 0.040) + 7.2 * gauss(phase, 0.29, 0.026) + 5.2 * gauss(phase, 0.42, 0.072));
     }
 
-    var pot = (typeof PrpPotassium === "number" && PrpPotassium > 0) ? PrpPotassium : 4.2;
+    var pot = (typeof SimState.abg.potassium === "number" && SimState.abg.potassium > 0) ? SimState.abg.potassium : 4.2;
     var caLoad = (typeof PrpCalciumLoad === "number") ? PrpCalciumLoad : 0;
-    var temp = (typeof PrpTemperature === "number" && PrpTemperature > 20) ? PrpTemperature : 36.9;
+    var temp = (typeof SimState.hemo.temperature === "number" && SimState.hemo.temperature > 20) ? SimState.hemo.temperature : 36.9;
     var lidoCe = (typeof GetDrugCe === "function" && typeof CachedDrugIdx !== "undefined" && CachedDrugIdx.Lidocaine > 0)
         ? GetDrugCe(CachedDrugIdx.Lidocaine)
         : 0;
@@ -994,32 +994,32 @@ function SyncP1HeaderStyle() {
         if (el) el.style.color = col;
     }
 
-    if (UserMonitorDisplayStr === "nbp") {
+    if (SimState.monitor.displayStr === "nbp") {
         txtP1.innerHTML = "NBP";
         setVis(divSingle, false); setVis(divSdm, true);
         setVis(btnGo, true); setVis(selInt, true); setVis(txtMin, true);
         setColor(txtP1, "#EA68D8"); setColor(txtSd, "#EA68D8"); setColor(txtM, "#EA68D8");
-    } else if (UserMonitorDisplayStr === "abp") {
+    } else if (SimState.monitor.displayStr === "abp") {
         txtP1.innerHTML = "ABP";
         setVis(divSingle, false); setVis(divSdm, true);
         setVis(btnGo, false); setVis(selInt, false); setVis(txtMin, false);
         setColor(txtP1, "#FF3333"); setColor(txtSd, "#FF3333"); setColor(txtM, "#FF3333");
-    } else if (UserMonitorDisplayStr === "cvp") {
+    } else if (SimState.monitor.displayStr === "cvp") {
         txtP1.innerHTML = "CVP";
         setVis(divSdm, false); setVis(divSingle, true);
         setVis(btnGo, false); setVis(selInt, false); setVis(txtMin, false);
         setColor(txtP1, "#44CCFF"); setColor(txtSingle, "#44CCFF");
-    } else if (UserMonitorDisplayStr === "pap") {
+    } else if (SimState.monitor.displayStr === "pap") {
         txtP1.innerHTML = "PAP";
         setVis(divSingle, false); setVis(divSdm, true);
         setVis(btnGo, false); setVis(selInt, false); setVis(txtMin, false);
         setColor(txtP1, "#FFE600"); setColor(txtSd, "#FFE600"); setColor(txtM, "#FFE600");
-    } else if (UserMonitorDisplayStr === "pawp") {
+    } else if (SimState.monitor.displayStr === "pawp") {
         txtP1.innerHTML = "PAWP";
         setVis(divSdm, false); setVis(divSingle, true);
         setVis(btnGo, false); setVis(selInt, false); setVis(txtMin, false);
         setColor(txtP1, "#44CCFF"); setColor(txtSingle, "#44CCFF");
-    } else if (UserMonitorDisplayStr === "co") {
+    } else if (SimState.monitor.displayStr === "co") {
         txtP1.innerHTML = "Cardiac Output";
         setVis(divSdm, false); setVis(divSingle, true);
         setVis(btnGo, false); setVis(selInt, false); setVis(txtMin, false);
@@ -1034,8 +1034,8 @@ function SyncP1HeaderStyle() {
  */
 function StepHemoSynth(steps, dtPerStep) {
     var st = EnsureSynthState();
-    var rawRhythm = CurrentState.rhythm;
-    var hr = (rawRhythm === "Vtach3") ? Math.max(PddHr, 140) : PddHr;
+    var rawRhythm = SimState.case.currentState.rhythm;
+    var hr = (rawRhythm === "Vtach3") ? Math.max(SimState.hemo.hr, 140) : SimState.hemo.hr;
     var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
     var arr = (typeof DynamicArrhythmia !== "undefined" && DynamicArrhythmia) ? DynamicArrhythmia : null;
     var isDead = Boolean(hemo && hemo.dead);
@@ -1048,41 +1048,41 @@ function StepHemoSynth(steps, dtPerStep) {
         ? "Asystole1"
         : (isPauseWindow ? "PauseGap" : rawRhythm);
 
-    var pulsePressure = Math.max(0, PddAbpS - PddAbpD);
+    var pulsePressure = Math.max(0, SimState.hemo.abpS - SimState.hemo.abpD);
     var scaleAbp = (isMechanicalArrest || pulsePressure <= 0) ? 0 : Math.min(1.25, Math.max(0.04, pulsePressure / 55));
-    var basePat = (typeof CurrentCase !== "undefined" && CurrentCase && CurrentCase.patient) ? CurrentCase.patient : null;
+    var basePat = (typeof SimState.case.currentCase !== "undefined" && SimState.case.currentCase && SimState.case.currentCase.patient) ? SimState.case.currentCase.patient : null;
     var refPp = (basePat && isFinite(basePat.baseAbpS) && isFinite(basePat.baseAbpD) && (basePat.baseAbpS - basePat.baseAbpD) > 10)
         ? (basePat.baseAbpS - basePat.baseAbpD)
         : 35;
-    var refCo = Math.max(0.4, (typeof PddBaseCo === "number" && isFinite(PddBaseCo) && PddBaseCo > 0) ? PddBaseCo : 3.5);
-    var plethPerfScale = (isMechanicalArrest || pulsePressure <= 0 || PddCo <= 0 || CurrentState.spSignal === 0)
+    var refCo = Math.max(0.4, (typeof SimState.hemo.baseCo === "number" && isFinite(SimState.hemo.baseCo) && SimState.hemo.baseCo > 0) ? SimState.hemo.baseCo : 3.5);
+    var plethPerfScale = (isMechanicalArrest || pulsePressure <= 0 || SimState.hemo.co <= 0 || SimState.case.currentState.spSignal === 0)
         ? 0
-        : Math.min(1.0, Math.max(0.05, Math.min(pulsePressure / refPp, PddCo / (refCo * 0.85))));
-    var scalePap = (isMechanicalArrest || (PddPapS - PddPapD) <= 0) ? 0 : Math.max(0.2, (PddPapS - PddPapD) / 10);
-    var scaleCo = Math.min(2.8, 6 / Math.max(1.5, PddCo));
+        : Math.min(1.0, Math.max(0.05, Math.min(pulsePressure / refPp, SimState.hemo.co / (refCo * 0.85))));
+    var scalePap = (isMechanicalArrest || (SimState.hemo.papS - SimState.hemo.papD) <= 0) ? 0 : Math.max(0.2, (SimState.hemo.papS - SimState.hemo.papD) / 10);
+    var scaleCo = Math.min(2.8, 6 / Math.max(1.5, SimState.hemo.co));
 
     var respAmpMod = 1.0;
-    if (PrpMonRr > 0 && PrpMonTv > 0) {
-        var phaseShift = (UserBreathModeStr === "spontaneous") ? 0 : Math.PI;
+    if (SimState.resp.monRr > 0 && SimState.resp.monTv > 0) {
+        var phaseShift = (SimState.vent.breathModeStr === "spontaneous") ? 0 : Math.PI;
         respAmpMod = 1.0 - 0.06 * Math.sin(st.respPhase * 2 * Math.PI + phaseShift);
     }
 
     EnsureSweepBuffers(st);
-    var modeChanged = (UserMonitorDisplayStr !== MonLastDisplayMode);
+    var modeChanged = (SimState.monitor.displayStr !== MonLastDisplayMode);
     if (modeChanged) {
-        MonLastDisplayMode = UserMonitorDisplayStr;
+        MonLastDisplayMode = SimState.monitor.displayStr;
         SyncP1HeaderStyle();
         st.bufP1Valid.fill(0);
         st.hrBufP1Valid.fill(0);
-        var nextP1Base = (UserMonitorDisplayStr === "co") ? (P1Baseline + 10) : P1Baseline;
-        P1Y1 = nextP1Base;
-        P1Y2 = nextP1Base;
-        if (UserMonitorDisplayStr === "co") {
-            CoCurrentPoint = 0;
+        var nextP1Base = (SimState.monitor.displayStr === "co") ? (P1Baseline + 10) : P1Baseline;
+        SimState.monitor.p1Y1 = nextP1Base;
+        SimState.monitor.p1Y2 = nextP1Base;
+        if (SimState.monitor.displayStr === "co") {
+            SimState.monitor.coCurrentPoint = 0;
         }
     }
 
-    var shouldUpdateNums = modeChanged || isMechanicalArrest || (UserMonitorDisplayStr === "co");
+    var shouldUpdateNums = modeChanged || isMechanicalArrest || (SimState.monitor.displayStr === "co");
 
     if (!st.arrLatches) {
         st.arrLatches = { RUN: 0, CPT: 0, BGM: 0, PAUSE: 0, ARTF: 0 };
@@ -1204,8 +1204,8 @@ function StepHemoSynth(steps, dtPerStep) {
                 if (hrBeatEl) hrBeatEl.innerHTML = hrStr;
                 if (typeof UpdateAlarms === "function") { UpdateAlarms(true); }
             }
-            if (UserSoundFlag && !isMechanicalArrest && !faultSpo2Lead && CurrentState.spSignal > 0) {
-                PlayPulseBeep(PrpSpO2, st.beatIsPvc ? 0.42 : 1.0);
+            if (SimState.ui.soundFlag && !isMechanicalArrest && !faultSpo2Lead && SimState.case.currentState.spSignal > 0) {
+                PlayPulseBeep(SimState.gas.spo2, st.beatIsPvc ? 0.42 : 1.0);
             }
         }
 
@@ -1219,38 +1219,38 @@ function StepHemoSynth(steps, dtPerStep) {
         var hrIdx = (st.hrWriteIdx || 0) + 1;
         if (hrIdx >= hrLen) {
             hrIdx = 0;
-            CoCurrentPoint = 0;
+            SimState.monitor.coCurrentPoint = 0;
         }
         st.hrWriteIdx = hrIdx;
         var hrXSub = HemoX0 + hrIdx * hrStepPx;
-        HemoSweepPosition = Math.max(1, Math.min(SweepWidth, Math.round(hrIdx * hrStepPx) + 1));
+        SimState.monitor.hemoSweepPosition = Math.max(1, Math.min(SweepWidth, Math.round(hrIdx * hrStepPx) + 1));
 
-        HemoX1 = HemoX2;
-        HemoX2 = hrXSub;
-        EcgIIY1 = EcgIIY2;
-        EcgV5Y1 = EcgV5Y2;
+        SimState.monitor.hemoX1 = SimState.monitor.hemoX2;
+        SimState.monitor.hemoX2 = hrXSub;
+        SimState.monitor.ecgIIY1 = SimState.monitor.ecgIIY2;
+        SimState.monitor.ecgV5Y1 = SimState.monitor.ecgV5Y2;
 
         var zHt = 0;
-        if (HemoZapCount > 0) {
-            HemoCprCount = 0;
-            if (HemoZapCount >= 101 && HemoZapCount < 150) zHt = -30;
-            else if (HemoZapCount >= 150 && HemoZapCount < 241) zHt = -(ZapHt[HemoZapCount - 149] || 0);
+        if (SimState.monitor.hemoZapCount > 0) {
+            SimState.monitor.hemoCprCount = 0;
+            if (SimState.monitor.hemoZapCount >= 101 && SimState.monitor.hemoZapCount < 150) zHt = -30;
+            else if (SimState.monitor.hemoZapCount >= 150 && SimState.monitor.hemoZapCount < 241) zHt = -(ZapHt[SimState.monitor.hemoZapCount - 149] || 0);
             st.zapStepAccum = (st.zapStepAccum || 0) + dtPerStep * 100;
             while (st.zapStepAccum >= 1.0) {
                 st.zapStepAccum -= 1.0;
-                HemoZapCount += 1;
-                if (HemoZapCount >= 241) { zHt = 0; HemoZapCount = 0; st.zapStepAccum = 0; break; }
+                SimState.monitor.hemoZapCount += 1;
+                if (SimState.monitor.hemoZapCount >= 241) { zHt = 0; SimState.monitor.hemoZapCount = 0; st.zapStepAccum = 0; break; }
             }
         }
 
         var cHt = 0;
-        if (HemoCprCount > 0 && !isDead) {
-            cHt = -(CprHt[(HemoCprCount - 1) % 60] || 0);
+        if (SimState.monitor.hemoCprCount > 0 && !isDead) {
+            cHt = -(CprHt[(SimState.monitor.hemoCprCount - 1) % 60] || 0);
             st.cprStepAccum = (st.cprStepAccum || 0) + dtPerStep * 100;
             while (st.cprStepAccum >= 1.0) {
                 st.cprStepAccum -= 1.0;
-                HemoCprCount += 1;
-                if (HemoCprCount >= 240) HemoCprCount = 1;
+                SimState.monitor.hemoCprCount += 1;
+                if (SimState.monitor.hemoCprCount >= 240) SimState.monitor.hemoCprCount = 1;
             }
         }
 
@@ -1271,81 +1271,81 @@ function StepHemoSynth(steps, dtPerStep) {
         var faultEcgWave = (typeof HasCircuitFault === "function") && HasCircuitFault("ecgLeadsOff");
         var faultSpo2Wave = (typeof HasCircuitFault === "function") && HasCircuitFault("spo2SensorOff");
         if (faultEcgWave) {
-            EcgIIY2 = EcgIIBaseline;
-            EcgV5Y2 = EcgV5Baseline;
-        } else if (HemoZapCount > 100) {
-            EcgIIY2 = EcgIIBaseline + zHt;
-            EcgV5Y2 = EcgV5Baseline + zHt;
+            SimState.monitor.ecgIIY2 = EcgIIBaseline;
+            SimState.monitor.ecgV5Y2 = EcgV5Baseline;
+        } else if (SimState.monitor.hemoZapCount > 100) {
+            SimState.monitor.ecgIIY2 = EcgIIBaseline + zHt;
+            SimState.monitor.ecgV5Y2 = EcgV5Baseline + zHt;
         } else {
             var ecgRespMod = (!isArrest && !isPauseWindow) ? (1.0 + (respAmpMod - 1.0) * 0.65) : 1.0;
             var ecgII = (st.beatIsPvc && !isPauseWindow)
                 ? SynthPvcEcgSample(st.beatPhase, "II")
-                : SynthEcgSample(st.beatPhase, rhythm, CurrentState.stSegII, "II", st.vfibTime) * ecgRespMod;
+                : SynthEcgSample(st.beatPhase, rhythm, SimState.case.currentState.stSegII, "II", st.vfibTime) * ecgRespMod;
             var ecgV5 = (st.beatIsPvc && !isPauseWindow)
                 ? SynthPvcEcgSample(st.beatPhase, "V5")
-                : SynthEcgSample(st.beatPhase, rhythm, CurrentState.stSegV5, "V5", st.vfibTime) * ecgRespMod;
-            EcgIIY2 = EcgIIBaseline + ecgII + cHt + zHt + artfNoiseII;
-            EcgV5Y2 = EcgV5Baseline + ecgV5 + cHt + zHt + artfNoiseV5;
+                : SynthEcgSample(st.beatPhase, rhythm, SimState.case.currentState.stSegV5, "V5", st.vfibTime) * ecgRespMod;
+            SimState.monitor.ecgIIY2 = EcgIIBaseline + ecgII + cHt + zHt + artfNoiseII;
+            SimState.monitor.ecgV5Y2 = EcgV5Baseline + ecgV5 + cHt + zHt + artfNoiseV5;
         }
 
-        SpO2Y1 = SpO2Y2;
-        var effSpSignal = (faultSpo2Wave) ? 0 : ((!isDead && UserDoingCprFlag) ? Math.max(1, CurrentState.spSignal) : (isMechanicalArrest ? 0 : CurrentState.spSignal));
+        SimState.monitor.spo2Y1 = SimState.monitor.spo2Y2;
+        var effSpSignal = (faultSpo2Wave) ? 0 : ((!isDead && SimState.hemo.doingCprFlag) ? Math.max(1, SimState.case.currentState.spSignal) : (isMechanicalArrest ? 0 : SimState.case.currentState.spSignal));
         var plethWave = (isMechanicalArrest || faultSpo2Wave) ? 0 : (SynthSpo2Sample(st.beatPhase, rhythm) * respAmpMod * st.beatPulseScale * plethPerfScale);
         var targetSpO2Y = SpO2Baseline + effSpSignal * 0.33 * (plethWave + (faultSpo2Wave ? 0 : cHt));
-        SpO2Y2 = SpO2Y1 + 0.22 * (targetSpO2Y - SpO2Y1);
+        SimState.monitor.spo2Y2 = SimState.monitor.spo2Y1 + 0.22 * (targetSpO2Y - SimState.monitor.spo2Y1);
 
         var tmpP1Flag = false;
-        if (UserMonitorDisplayStr === "nbp") {
-            P1Y1 = P1Y2;
-            P1Y2 = P1Baseline;
-        } else if (UserMonitorDisplayStr === "abp") {
+        if (SimState.monitor.displayStr === "nbp") {
+            SimState.monitor.p1Y1 = SimState.monitor.p1Y2;
+            SimState.monitor.p1Y2 = P1Baseline;
+        } else if (SimState.monitor.displayStr === "abp") {
             tmpP1Flag = true;
-            P1Y1 = P1Y2;
-            P1Y2 = P1Baseline + (isMechanicalArrest ? 0 : scaleAbp * (SynthAbpSample(st.beatPhase, rhythm) * respAmpMod * st.beatPulseScale)) + cHt;
-        } else if (UserMonitorDisplayStr === "cvp") {
+            SimState.monitor.p1Y1 = SimState.monitor.p1Y2;
+            SimState.monitor.p1Y2 = P1Baseline + (isMechanicalArrest ? 0 : scaleAbp * (SynthAbpSample(st.beatPhase, rhythm) * respAmpMod * st.beatPulseScale)) + cHt;
+        } else if (SimState.monitor.displayStr === "cvp") {
             tmpP1Flag = true;
-            P1Y1 = P1Y2;
-            P1Y2 = P1Baseline + ((isMechanicalArrest ? 0 : SynthCvpSample(st.beatPhase, rhythm)) + cHt);
-        } else if (UserMonitorDisplayStr === "pap") {
+            SimState.monitor.p1Y1 = SimState.monitor.p1Y2;
+            SimState.monitor.p1Y2 = P1Baseline + ((isMechanicalArrest ? 0 : SynthCvpSample(st.beatPhase, rhythm)) + cHt);
+        } else if (SimState.monitor.displayStr === "pap") {
             tmpP1Flag = true;
-            P1Y1 = P1Y2;
-            P1Y2 = P1Baseline + scalePap * (SynthPapSample(st.beatPhase, rhythm) * respAmpMod * st.beatPulseScale) + 0.5 * cHt;
-        } else if (UserMonitorDisplayStr === "pawp") {
+            SimState.monitor.p1Y1 = SimState.monitor.p1Y2;
+            SimState.monitor.p1Y2 = P1Baseline + scalePap * (SynthPapSample(st.beatPhase, rhythm) * respAmpMod * st.beatPulseScale) + 0.5 * cHt;
+        } else if (SimState.monitor.displayStr === "pawp") {
             tmpP1Flag = true;
-            P1Y1 = P1Y2;
-            P1Y2 = P1Baseline + ((isMechanicalArrest ? 0 : SynthCvpSample(st.beatPhase, rhythm)) + cHt);
-        } else if (UserMonitorDisplayStr === "co") {
+            SimState.monitor.p1Y1 = SimState.monitor.p1Y2;
+            SimState.monitor.p1Y2 = P1Baseline + ((isMechanicalArrest ? 0 : SynthCvpSample(st.beatPhase, rhythm)) + cHt);
+        } else if (SimState.monitor.displayStr === "co") {
             tmpP1Flag = true;
-            P1Y1 = P1Y2;
+            SimState.monitor.p1Y1 = SimState.monitor.p1Y2;
             if (isMechanicalArrest) {
-                CoCurrentPoint = 0;
-                P1Y2 = P1Baseline + 10;
-            } else if (CoCurrentPoint > -1) {
+                SimState.monitor.coCurrentPoint = 0;
+                SimState.monitor.p1Y2 = P1Baseline + 10;
+            } else if (SimState.monitor.coCurrentPoint > -1) {
                 st.coPtAccum = (st.coPtAccum || 0) + dtPerStep * 100;
                 while (st.coPtAccum >= 1.0) {
                     st.coPtAccum -= 1.0;
-                    CoCurrentPoint++;
-                    if (CoCurrentPoint > 340) CoCurrentPoint = 1;
+                    SimState.monitor.coCurrentPoint++;
+                    if (SimState.monitor.coCurrentPoint > 340) SimState.monitor.coCurrentPoint = 1;
                 }
-                P1Y2 = (P1Baseline + 10) + scaleCo * (CoHt[Math.max(0, CoCurrentPoint - 1)] || 0);
+                SimState.monitor.p1Y2 = (P1Baseline + 10) + scaleCo * (CoHt[Math.max(0, SimState.monitor.coCurrentPoint - 1)] || 0);
             } else {
-                P1Y2 = P1Baseline + 10;
+                SimState.monitor.p1Y2 = P1Baseline + 10;
             }
         }
 
-        P1Y2 = P1Y1 + 0.22 * (P1Y2 - P1Y1);
+        SimState.monitor.p1Y2 = SimState.monitor.p1Y1 + 0.22 * (SimState.monitor.p1Y2 - SimState.monitor.p1Y1);
 
-        EcgIIY2 = Math.max(EcgIILimit1, Math.min(EcgIILimit2, EcgIIY2));
-        EcgV5Y2 = Math.max(EcgV5Limit1, Math.min(EcgV5Limit2, EcgV5Y2));
-        P1Y1 = Math.max(P1Limit1, Math.min(P1Limit2, P1Y1));
-        P1Y2 = Math.max(P1Limit1, Math.min(P1Limit2, P1Y2));
-        SpO2Y2 = Math.max(SpO2Limit1, Math.min(SpO2Limit2, SpO2Y2));
+        SimState.monitor.ecgIIY2 = Math.max(EcgIILimit1, Math.min(EcgIILimit2, SimState.monitor.ecgIIY2));
+        SimState.monitor.ecgV5Y2 = Math.max(EcgV5Limit1, Math.min(EcgV5Limit2, SimState.monitor.ecgV5Y2));
+        SimState.monitor.p1Y1 = Math.max(P1Limit1, Math.min(P1Limit2, SimState.monitor.p1Y1));
+        SimState.monitor.p1Y2 = Math.max(P1Limit1, Math.min(P1Limit2, SimState.monitor.p1Y2));
+        SimState.monitor.spo2Y2 = Math.max(SpO2Limit1, Math.min(SpO2Limit2, SimState.monitor.spo2Y2));
 
         st.hrBufX[hrIdx] = hrXSub;
-        st.hrBufEcgII[hrIdx] = EcgIIY2;
-        st.hrBufEcgV5[hrIdx] = EcgV5Y2;
-        st.hrBufP1[hrIdx] = P1Y2;
-        st.hrBufSpo2[hrIdx] = SpO2Y2;
+        st.hrBufEcgII[hrIdx] = SimState.monitor.ecgIIY2;
+        st.hrBufEcgV5[hrIdx] = SimState.monitor.ecgV5Y2;
+        st.hrBufP1[hrIdx] = SimState.monitor.p1Y2;
+        st.hrBufSpo2[hrIdx] = SimState.monitor.spo2Y2;
         st.hrBufValid[hrIdx] = 1;
         st.hrBufP1Valid[hrIdx] = tmpP1Flag ? 1 : 0;
         for (var hrg = 1; hrg <= 1; hrg++) {
@@ -1355,20 +1355,20 @@ function StepHemoSynth(steps, dtPerStep) {
             st.hrBufP1Valid[hrGp] = 0;
         }
 
-        st.bufEcgII[HemoSweepPosition] = EcgIIY2;
-        st.bufEcgV5[HemoSweepPosition] = EcgV5Y2;
-        st.bufP1[HemoSweepPosition] = P1Y2;
-        st.bufSpo2[HemoSweepPosition] = SpO2Y2;
-        st.bufHemoValid[HemoSweepPosition] = 1;
-        st.bufP1Valid[HemoSweepPosition] = tmpP1Flag ? 1 : 0;
+        st.bufEcgII[SimState.monitor.hemoSweepPosition] = SimState.monitor.ecgIIY2;
+        st.bufEcgV5[SimState.monitor.hemoSweepPosition] = SimState.monitor.ecgV5Y2;
+        st.bufP1[SimState.monitor.hemoSweepPosition] = SimState.monitor.p1Y2;
+        st.bufSpo2[SimState.monitor.hemoSweepPosition] = SimState.monitor.spo2Y2;
+        st.bufHemoValid[SimState.monitor.hemoSweepPosition] = 1;
+        st.bufP1Valid[SimState.monitor.hemoSweepPosition] = tmpP1Flag ? 1 : 0;
         if (tmpP1Flag) {
-            if (UserMonitorDisplayStr === "abp") st.p1StrokeColor = "#FF3333";
-            else if (UserMonitorDisplayStr === "pap") st.p1StrokeColor = "#F2DD1C";
-            else if (UserMonitorDisplayStr === "co") st.p1StrokeColor = "#E6953E";
+            if (SimState.monitor.displayStr === "abp") st.p1StrokeColor = "#FF3333";
+            else if (SimState.monitor.displayStr === "pap") st.p1StrokeColor = "#F2DD1C";
+            else if (SimState.monitor.displayStr === "co") st.p1StrokeColor = "#E6953E";
             else st.p1StrokeColor = "#4DA6F0";
         }
         for (var hg = 1; hg <= 1; hg++) {
-            var gp = HemoSweepPosition + hg;
+            var gp = SimState.monitor.hemoSweepPosition + hg;
             if (gp > SweepWidth) gp -= SweepWidth;
             st.bufHemoValid[gp] = 0;
             st.bufP1Valid[gp] = 0;
@@ -1379,12 +1379,12 @@ function StepHemoSynth(steps, dtPerStep) {
         var p1Al = (typeof SimState !== "undefined" && SimState) ? SimState.alarms : null;
         var p1Confirmed = Boolean(p1Al && p1Al.abpNoPulseConfirmed);
         var p1RawNoPulse = Boolean(
-            !UserDoingCprFlag && (
+            !SimState.hemo.doingCprFlag && (
                 isArrest ||
                 isPea ||
                 isPulselessVt ||
-                PddAbpM < 25 ||
-                (PddAbpS - PddAbpD) < 5
+                SimState.hemo.abpM < 25 ||
+                (SimState.hemo.abpS - SimState.hemo.abpD) < 5
             )
         );
         var p1NoPulse = isDead || (p1RawNoPulse && p1Confirmed);
@@ -1392,24 +1392,24 @@ function StepHemoSynth(steps, dtPerStep) {
         var elSd = $("txtS-D");
         var elM = $("txtM");
         var elSingle = $("txtP1single");
-        if (UserMonitorDisplayStr === "abp") {
-            var nextSd = p1NoPulse ? "---/---" : (PddAbpS.toFixed(0) + "/" + PddAbpD.toFixed(0));
-            var nextM = p1NoPulse ? "---" : PddAbpM.toFixed(0);
+        if (SimState.monitor.displayStr === "abp") {
+            var nextSd = p1NoPulse ? "---/---" : (SimState.hemo.abpS.toFixed(0) + "/" + SimState.hemo.abpD.toFixed(0));
+            var nextM = p1NoPulse ? "---" : SimState.hemo.abpM.toFixed(0);
             if (elSd && elSd.innerHTML !== nextSd) { elSd.innerHTML = nextSd; }
             if (elM && elM.innerHTML !== nextM) { elM.innerHTML = nextM; }
-        } else if (UserMonitorDisplayStr === "cvp") {
-            var nextCvp = p1NoPulse ? "---" : PddCvp.toFixed(0);
+        } else if (SimState.monitor.displayStr === "cvp") {
+            var nextCvp = p1NoPulse ? "---" : SimState.hemo.cvp.toFixed(0);
             if (elSingle && elSingle.innerHTML !== nextCvp) { elSingle.innerHTML = nextCvp; }
-        } else if (UserMonitorDisplayStr === "pap") {
-            var nextPapSd = p1NoPulse ? "---/---" : (PddPapS.toFixed(0) + "/" + PddPapD.toFixed(0));
-            var nextPapM = p1NoPulse ? "---" : PddPapM.toFixed(0);
+        } else if (SimState.monitor.displayStr === "pap") {
+            var nextPapSd = p1NoPulse ? "---/---" : (SimState.hemo.papS.toFixed(0) + "/" + SimState.hemo.papD.toFixed(0));
+            var nextPapM = p1NoPulse ? "---" : SimState.hemo.papM.toFixed(0);
             if (elSd && elSd.innerHTML !== nextPapSd) { elSd.innerHTML = nextPapSd; }
             if (elM && elM.innerHTML !== nextPapM) { elM.innerHTML = nextPapM; }
-        } else if (UserMonitorDisplayStr === "pawp") {
-            var nextPawp = p1NoPulse ? "---" : PddPapW.toFixed(0);
+        } else if (SimState.monitor.displayStr === "pawp") {
+            var nextPawp = p1NoPulse ? "---" : SimState.hemo.papW.toFixed(0);
             if (elSingle && elSingle.innerHTML !== nextPawp) { elSingle.innerHTML = nextPawp; }
-        } else if (UserMonitorDisplayStr === "co") {
-            var nextCo = p1NoPulse ? "---" : PddCo.toFixed(1);
+        } else if (SimState.monitor.displayStr === "co") {
+            var nextCo = p1NoPulse ? "---" : SimState.hemo.co.toFixed(1);
             if (elSingle && elSingle.innerHTML !== nextCo) { elSingle.innerHTML = nextCo; }
         }
     }
@@ -1562,13 +1562,13 @@ function StepRespSynth(steps, dtPerStep) {
     if (!st.breathVar) { st.breathVar = CreateDefaultBreathVar(); }
     var bv = st.breathVar;
     var respSt = (typeof SimState !== "undefined" && SimState) ? SimState.resp : null;
-    var dispEtCO2 = (respSt && typeof respSt.pendingEtCO2 === "number" && respSt.pendingEtCO2 > 0) ? respSt.pendingEtCO2 : PrpEtCO2;
+    var dispEtCO2 = (respSt && typeof respSt.pendingEtCO2 === "number" && respSt.pendingEtCO2 > 0) ? respSt.pendingEtCO2 : SimState.gas.etCo2;
     var scaleCO2 = Math.min(1.45, Math.max(0, (Number(dispEtCO2) || 0) / 48.0));
     var spontEffort = (typeof PrpSpontEffort === "number") ? PrpSpontEffort : 0;
     var isPausedHold = (typeof UserVentPausedSec === "number" && UserVentPausedSec > 0);
-    var hasCircuit = UserConnectedFlag && (UserAirwayStr !== "none");
+    var hasCircuit = SimState.monitor.connectedFlag && (SimState.airway.airwayStr !== "none");
 
-    var modeKey = String(UserBreathModeStr || "spontaneous") + ":" + String(UserVentSubMode || "VC-CMV");
+    var modeKey = String(SimState.vent.breathModeStr || "spontaneous") + ":" + String(UserVentSubMode || "VC-CMV");
     if (st.lastRespModeKey && st.lastRespModeKey !== modeKey) {
         st.respPhase = 0;
         st.wavePhase = 0;
@@ -1577,7 +1577,7 @@ function StepRespSynth(steps, dtPerStep) {
         st.activeBreathTraj = null;
         st.waveTriggeredSpiro = false;
         st.waveTriggeredEndExp = false;
-        RollBreathVariation(st, UserBreathModeStr);
+        RollBreathVariation(st, SimState.vent.breathModeStr);
         bv = st.breathVar;
     }
     st.lastRespModeKey = modeKey;
@@ -1585,7 +1585,7 @@ function StepRespSynth(steps, dtPerStep) {
     if (typeof UserManualBreathPending !== "undefined" && UserManualBreathPending) {
         UserManualBreathPending = false;
         if (!isPausedHold && hasCircuit) {
-            RollBreathVariation(st, UserBreathModeStr);
+            RollBreathVariation(st, SimState.vent.breathModeStr);
             bv = st.breathVar;
             st.respPhase = 0.005;
             st.wavePhase = 0;
@@ -1603,10 +1603,10 @@ function StepRespSynth(steps, dtPerStep) {
         st.manualBreathActive = false;
     }
 
-    var liveRr = (respSt && typeof respSt.pendingMonRr === "number") ? respSt.pendingMonRr : PrpMonRr;
-    var liveTv = (respSt && typeof respSt.pendingMonTv === "number") ? respSt.pendingMonTv : PrpMonTv;
-    var livePip = (respSt && typeof respSt.pendingMonPip === "number") ? respSt.pendingMonPip : PrpMonPip;
-    var livePeep = (respSt && typeof respSt.pendingMonPeep === "number") ? respSt.pendingMonPeep : PrpMonPeep;
+    var liveRr = (respSt && typeof respSt.pendingMonRr === "number") ? respSt.pendingMonRr : SimState.resp.monRr;
+    var liveTv = (respSt && typeof respSt.pendingMonTv === "number") ? respSt.pendingMonTv : SimState.resp.monTv;
+    var livePip = (respSt && typeof respSt.pendingMonPip === "number") ? respSt.pendingMonPip : SimState.resp.monPip;
+    var livePeep = (respSt && typeof respSt.pendingMonPeep === "number") ? respSt.pendingMonPeep : SimState.resp.monPeep;
     var liveActive = (respSt && typeof respSt.breathActive === "boolean") ? respSt.breathActive : (liveRr > 0 && liveTv > 0);
 
     if (liveActive && liveRr > 0 && liveTv > 0) {
@@ -1618,9 +1618,9 @@ function StepRespSynth(steps, dtPerStep) {
     var effRr = (liveActive && liveRr > 0 && liveTv > 0) ? liveRr : (st.lastRespRr || 12);
     var freq = isBreathing ? (Math.max(2, effRr) / (60.0 * bv.dur)) : 0;
     var cycleSec = (freq > 0) ? (1.0 / freq) : 5.0;
-    var refNormalTv = Math.max(30, 7.0 * ((typeof CurrentCase !== "undefined" && CurrentCase && CurrentCase.leanBodyMass) ? CurrentCase.leanBodyMass : 70));
+    var refNormalTv = Math.max(30, 7.0 * ((typeof SimState.case.currentCase !== "undefined" && SimState.case.currentCase && SimState.case.currentCase.leanBodyMass) ? SimState.case.currentCase.leanBodyMass : 70));
     var tvWidthScale = (liveTv > 0) ? Math.max(0.45, Math.min(1.0, (liveTv * bv.tv) / refNormalTv)) : 1.0;
-    var maxActiveSec = ((UserBreathModeStr === "spontaneous") ? 4.2 : 4.8) * tvWidthScale;
+    var maxActiveSec = ((SimState.vent.breathModeStr === "spontaneous") ? 4.2 : 4.8) * tvWidthScale;
     var activeSec = Math.min(cycleSec, maxActiveSec);
 
     var lp = (respSt && respSt.loops) ? respSt.loops : null;
@@ -1641,7 +1641,7 @@ function StepRespSynth(steps, dtPerStep) {
                 st.waveTriggeredEndExp = false;
                 st.manualBreathActive = false;
                 st.activeBreathTraj = null;
-                RollBreathVariation(st, UserBreathModeStr);
+                RollBreathVariation(st, SimState.vent.breathModeStr);
                 bv = st.breathVar;
                 if (!liveActive) {
                     isBreathing = false;
@@ -1650,27 +1650,27 @@ function StepRespSynth(steps, dtPerStep) {
             }
         }
 
-        var respLen = st.respRingLen || 630;
+        var respLen = st.respRingLen || 1575;
         var respStepPx = SweepWidth / respLen;
         var rIdx = (st.respWriteIdx || 0) + 1;
         if (rIdx >= respLen) rIdx = 0;
         st.respWriteIdx = rIdx;
         var rXSub = HemoX0 + rIdx * respStepPx;
-        RespSweepPosition = Math.max(1, Math.min(SweepWidth, Math.round(rIdx * respStepPx) + 1));
+        SimState.monitor.respSweepPosition = Math.max(1, Math.min(SweepWidth, Math.round(rIdx * respStepPx) + 1));
 
-        RespX1 = RespX2;
-        RespX2 = rXSub;
-        CO2Y1 = CO2Y2;
-        APY1 = APY2;
+        SimState.monitor.respX1 = SimState.monitor.respX2;
+        SimState.monitor.respX2 = rXSub;
+        SimState.monitor.co2Y1 = SimState.monitor.co2Y2;
+        SimState.monitor.apY1 = SimState.monitor.apY2;
 
         var effPip = st.manualBreathActive ? Math.max(18, livePip || 18) : livePip;
-        var isSpontLow = (UserBreathModeStr === "spontaneous" && Math.max(effPip, livePeep) < 10);
+        var isSpontLow = (SimState.vent.breathModeStr === "spontaneous" && Math.max(effPip, livePeep) < 10);
         var pxPerCm = isSpontLow
             ? 2.8
             : Math.min(1.6, 48 / Math.max(20, effPip));
         var pawTopVal = isSpontLow ? 10 : Math.min(60, Math.max(20, Math.ceil(Math.max(20, effPip) / 10) * 10));
         var pawBaseY = APBaseline - 2;
-        var inspEnd = Math.max(0.18, Math.min(0.55, GetRespInspEndPhase(UserBreathModeStr) + bv.inspShift));
+        var inspEnd = Math.max(0.18, Math.min(0.55, GetRespInspEndPhase(SimState.vent.breathModeStr) + bv.inspShift));
         var trajPt = null;
 
         if (!hasCircuit) {
@@ -1687,19 +1687,19 @@ function StepRespSynth(steps, dtPerStep) {
             st.respTriggeredEndExp = false;
             st.waveTriggeredSpiro = false;
             st.waveTriggeredEndExp = false;
-            APY2 = pawBaseY;
-            CO2Y2 = CO2Baseline;
+            SimState.monitor.apY2 = pawBaseY;
+            SimState.monitor.co2Y2 = CO2Baseline;
         } else if (!isBreathing) {
             st.wavePhase = 0;
             st.prevWavePhase = 0;
             st.inActiveWave = false;
             st.activeBreathTraj = null;
             st.isInsp = false;
-            st.circuitMode = isPausedHold ? "pause" : UserBreathModeStr;
+            st.circuitMode = isPausedHold ? "pause" : SimState.vent.breathModeStr;
             st.bellowsLevel = 1.0;
-            st.bagInflation = (UserBreathModeStr === "bagControl") ? 0.65 : 0.45;
-            CO2Y2 = CO2Baseline;
-            APY2 = pawBaseY - pxPerCm * livePeep;
+            st.bagInflation = (SimState.vent.breathModeStr === "bagControl") ? 0.65 : 0.45;
+            SimState.monitor.co2Y2 = CO2Baseline;
+            SimState.monitor.apY2 = pawBaseY - pxPerCm * livePeep;
         } else {
             var localT = st.respPhase * cycleSec;
             var inActiveWave = (localT < activeSec);
@@ -1708,7 +1708,7 @@ function StepRespSynth(steps, dtPerStep) {
 
             st.wavePhase = wavePhase;
             st.inActiveWave = inActiveWave;
-            st.circuitMode = UserBreathModeStr;
+            st.circuitMode = SimState.vent.breathModeStr;
 
             var breathTvMl = Math.max(25, (liveTv || (lp && lp.tv) || 400) * bv.tv);
 
@@ -1718,7 +1718,7 @@ function StepRespSynth(steps, dtPerStep) {
                 st.waveTriggeredEndExp = false;
             } else {
                 if (!wasInWave || wavePhase < (st.prevWavePhase || 0) || !st.activeBreathTraj) {
-                    var subM = (UserBreathModeStr === "ventilator" && typeof UserVentSubMode === "string") ? UserVentSubMode : UserBreathModeStr;
+                    var subM = (SimState.vent.breathModeStr === "ventilator" && typeof UserVentSubMode === "string") ? UserVentSubMode : SimState.vent.breathModeStr;
                     st.activeBreathTraj = BuildBreathLoopTrajectory({
                         sub: subM,
                         tvMl: breathTvMl,
@@ -1733,7 +1733,7 @@ function StepRespSynth(steps, dtPerStep) {
                         activeSec: activeSec,
                         inspEnd: inspEnd,
                         lbm: (lp && lp.lbm) ? lp.lbm : 70,
-                        hr: (typeof PddHr === "number" && PddHr > 10) ? PddHr : 72,
+                        hr: (typeof SimState.hemo.hr === "number" && SimState.hemo.hr > 10) ? SimState.hemo.hr : 72,
                         beatPhase0: st.beatPhase || 0,
                         extra: lp ? {
                             sputumAmount: lp.sputumAmount || 0,
@@ -1762,24 +1762,24 @@ function StepRespSynth(steps, dtPerStep) {
             st.prevWavePhase = wavePhase;
 
             var hemoRespDeadOrPea = Boolean(typeof SimState !== "undefined" && SimState && SimState.hemo && (SimState.hemo.peaActive || SimState.hemo.pulselessVtach || SimState.hemo.dead));
-            var hasPerfusion = !(typeof CurrentState !== "undefined" && CurrentState && (CurrentState.rhythm === "Asystole1" || CurrentState.rhythm === "Vfib2"))
+            var hasPerfusion = !(typeof SimState.case.currentState !== "undefined" && SimState.case.currentState && (SimState.case.currentState.rhythm === "Asystole1" || SimState.case.currentState.rhythm === "Vfib2"))
                 && !hemoRespDeadOrPea
-                && (typeof PddCo !== "number" || PddCo > 0.2);
-            var coPerfScale = (typeof PddCo === "number") ? Math.min(1.0, Math.max(0.0, PddCo / 2.5)) : 1.0;
+                && (typeof SimState.hemo.co !== "number" || SimState.hemo.co > 0.2);
+            var coPerfScale = (typeof SimState.hemo.co === "number") ? Math.min(1.0, Math.max(0.0, SimState.hemo.co / 2.5)) : 1.0;
             var effCo2Scale = (st.manualBreathActive && hasPerfusion)
-                ? Math.max(scaleCO2, ((PrpArtPco2 || 38) / 40.0) * coPerfScale)
+                ? Math.max(scaleCO2, ((SimState.abg.artPco2 || 38) / 40.0) * coPerfScale)
                 : scaleCO2;
 
             var faultGasWave = (typeof HasCircuitFault === "function") && (HasCircuitFault("sampleLineOccluded") || HasCircuitFault("waterTrapFull"));
-            CO2Y2 = (inActiveWave && !faultGasWave)
-                ? (CO2Baseline + effCo2Scale * SynthCo2Sample(wavePhase, PrpRespWaveStr, spontEffort, UserBreathModeStr, st.respBreathCount, bv))
+            SimState.monitor.co2Y2 = (inActiveWave && !faultGasWave)
+                ? (CO2Baseline + effCo2Scale * SynthCo2Sample(wavePhase, SimState.resp.respWaveStr, spontEffort, SimState.vent.breathModeStr, st.respBreathCount, bv))
                 : CO2Baseline;
 
             trajPt = (inActiveWave && st.activeBreathTraj) ? SampleBreathTrajAtPhase(st.activeBreathTraj, wavePhase) : null;
             var pawTarget = inActiveWave
-                ? (trajPt ? trajPt.paw : SynthPawSample(wavePhase, UserBreathModeStr, effPip, livePeep, spontEffort, st.respBreathCount, bv))
+                ? (trajPt ? trajPt.paw : SynthPawSample(wavePhase, SimState.vent.breathModeStr, effPip, livePeep, spontEffort, st.respBreathCount, bv))
                 : livePeep;
-            APY2 = pawBaseY - pxPerCm * pawTarget;
+            SimState.monitor.apY2 = pawBaseY - pxPerCm * pawTarget;
 
             var isInsp = inActiveWave && (wavePhase < inspEnd);
             st.isInsp = isInsp;
@@ -1796,31 +1796,31 @@ function StepRespSynth(steps, dtPerStep) {
             }
         }
 
-        CO2Y2 = CO2Y1 + 0.53 * (CO2Y2 - CO2Y1);
-        APY2 = APY1 + 0.61 * (APY2 - APY1);
+        SimState.monitor.co2Y2 = SimState.monitor.co2Y1 + 0.53 * (SimState.monitor.co2Y2 - SimState.monitor.co2Y1);
+        SimState.monitor.apY2 = SimState.monitor.apY1 + 0.61 * (SimState.monitor.apY2 - SimState.monitor.apY1);
 
-        CO2Y2 = Math.max(CO2Limit1, Math.min(CO2Limit2, CO2Y2));
-        APY2 = Math.max(APLimit1, Math.min(APLimit2, APY2));
+        SimState.monitor.co2Y2 = Math.max(CO2Limit1, Math.min(CO2Limit2, SimState.monitor.co2Y2));
+        SimState.monitor.apY2 = Math.max(APLimit1, Math.min(APLimit2, SimState.monitor.apY2));
 
         lastPawBaseY = pawBaseY;
         lastPawPxPerCm = pxPerCm;
         lastPawTopVal = pawTopVal;
 
         st.respBufX[rIdx] = rXSub;
-        st.respBufCo2[rIdx] = CO2Y2;
-        st.respBufPaw[rIdx] = APY2;
+        st.respBufCo2[rIdx] = SimState.monitor.co2Y2;
+        st.respBufPaw[rIdx] = SimState.monitor.apY2;
         st.respBufValid[rIdx] = 1;
-        for (var rrg = 1; rrg <= 1; rrg++) {
+        for (var rrg = 1; rrg <= 3; rrg++) {
             var rrGp = rIdx + rrg;
             if (rrGp >= respLen) rrGp -= respLen;
             st.respBufValid[rrGp] = 0;
         }
 
-        st.bufCo2[RespSweepPosition] = CO2Y2;
-        st.bufPaw[RespSweepPosition] = APY2;
-        st.bufRespValid[RespSweepPosition] = 1;
+        st.bufCo2[SimState.monitor.respSweepPosition] = SimState.monitor.co2Y2;
+        st.bufPaw[SimState.monitor.respSweepPosition] = SimState.monitor.apY2;
+        st.bufRespValid[SimState.monitor.respSweepPosition] = 1;
         for (var rg = 1; rg <= 1; rg++) {
-            var rGp = RespSweepPosition + rg;
+            var rGp = SimState.monitor.respSweepPosition + rg;
             if (rGp > SweepWidth) rGp -= SweepWidth;
             st.bufRespValid[rGp] = 0;
         }
@@ -2115,7 +2115,7 @@ function RecordRespLoopSample(st, hasCircuit, isBreathing, isPausedHold, liveTv,
     if (!SimState || !SimState.resp || !SimState.resp.loops) return;
     var lp = SimState.resp.loops;
 
-    var modeKey = String(UserBreathModeStr || "spontaneous") + ":" + String(UserVentSubMode || "VC-CMV");
+    var modeKey = String(SimState.vent.breathModeStr || "spontaneous") + ":" + String(UserVentSubMode || "VC-CMV");
     if (lp._lastLoopMode && lp._lastLoopMode !== modeKey) {
         lp.livePts = [];
         lp.liveTipPt = null;
@@ -2297,7 +2297,7 @@ function RenderVentLoops() {
     var refPts = (lp && lp.refPts && lp.refPts.length >= 4) ? lp.refPts : null;
     var ghosts = (lp && Array.isArray(lp.historyCycles)) ? lp.historyCycles : [];
 
-    var lbm = (lp && lp.lbm) ? lp.lbm : ((typeof CurrentCase !== "undefined" && CurrentCase && CurrentCase.leanBodyMass) ? CurrentCase.leanBodyMass : 70);
+    var lbm = (lp && lp.lbm) ? lp.lbm : ((typeof SimState.case.currentCase !== "undefined" && SimState.case.currentCase && SimState.case.currentCase.leanBodyMass) ? SimState.case.currentCase.leanBodyMass : 70);
     var hasLoopData = Boolean((pts && pts.length > 0) || (lp && lp._breathTraj && lp._breathTraj.length > 0) || refPts || ghosts.length > 0);
     var peakTvSeen = hasLoopData ? 45 : Math.max(45, (lp && lp.tv) ? lp.tv * 1.12 : 7.2 * lbm);
     var maxPawRaw = hasLoopData ? ((lp && lp.mode === "spontaneous") ? 6 : 15) : ((lp && lp.mode === "spontaneous") ? 6 : 22);

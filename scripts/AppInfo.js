@@ -1,6 +1,6 @@
 "use strict";
 
-var AboutAnesthSim6 = {
+var AboutAnesthSim = {
     aboutinfo:
         "Modern Anesthesia Simulator\n\n" +
         "Features:\n" +

@@ -62,7 +62,7 @@ function SetWorkflowTabsDisabled(disabled, allowChartReviewOnly) {
         SetBtnEnabled(QUICK_SYRINGE_IDS[q], !disabled && !allowChartReviewOnly);
     }
     var dockLog = $("btnDockViewLog");
-    if (dockLog) dockLog.disabled = !UserCaseRunning;
+    if (dockLog) dockLog.disabled = !SimState.case.running;
 }
 
 function SetMachineControlsDisabled(disabled) {
@@ -71,13 +71,13 @@ function SetMachineControlsDisabled(disabled) {
         var el = $(ids[i]);
         if (el) el.disabled = disabled;
     }
-    if (disabled) UserO2FlushSec = 0;
+    if (disabled) SimState.vent.o2FlushSec = 0;
     ["btnCarrierAir", "btnCarrierN2O", "btnO2Flush"].forEach(function (bid) {
         var b = $(bid);
         if (b) b.disabled = disabled;
     });
     if (!disabled && $("selVaporizer")) {
-        $("selVaporizer").disabled = (UserVaporizerAmount !== 0);
+        $("selVaporizer").disabled = (SimState.vent.vaporizerAmount !== 0);
     }
     SetBtnEnabled("btnGo", !disabled);
     SetBtnEnabled("btnPlaySound", !disabled);
@@ -85,19 +85,19 @@ function SetMachineControlsDisabled(disabled) {
 }
 
 function DisableMgmtOptions() {
-    UserMgmtEnabledFlag = false;
+    SimState.ui.mgmtEnabledFlag = false;
     SetBtnEnabled("btnTime", false);
     SetBtnEnabled("btnResuscitate", false);
-    SetBtnEnabled("btnCaseHelp", Boolean(UserCaseRunning));
-    SetWorkflowTabsDisabled(true, Boolean(UserCaseRunning));
+    SetBtnEnabled("btnCaseHelp", Boolean(SimState.case.running));
+    SetWorkflowTabsDisabled(true, Boolean(SimState.case.running));
     SetMachineControlsDisabled(true);
 }
 
 function DisableSideMenu() {
-    UserMgmtEnabledFlag = false;
+    SimState.ui.mgmtEnabledFlag = false;
     var pauseOverlay = $("divPauseOverlay");
     var isPausedOverlay = Boolean(pauseOverlay && pauseOverlay.style.display !== "none");
-    var keepTime = Boolean(UserCaseRunning && !isPausedOverlay && (!CurrentState || CurrentState.finalState === 0));
+    var keepTime = Boolean(SimState.case.running && !isPausedOverlay && (!SimState.case.currentState || SimState.case.currentState.finalState === 0));
     SetBtnEnabled("btnTime", keepTime);
     SetBtnEnabled("btnResuscitate", false);
     SetBtnEnabled("btnCaseHelp", false);
@@ -105,7 +105,7 @@ function DisableSideMenu() {
 }
 
 function EnableSideMenu() {
-    UserMgmtEnabledFlag = true;
+    SimState.ui.mgmtEnabledFlag = true;
     for (var i = 0; i < HEADER_ACTION_IDS.length; i++) {
         SetBtnEnabled(HEADER_ACTION_IDS[i], true);
     }
@@ -118,9 +118,9 @@ function EnableSideMenu() {
 
 function GoNbp() {
     if ($("txtM")) $("txtM").innerHTML = "";
-    NbpTimer = (UserNbpInterval > 0) ? Math.round(UserNbpInterval * 60 - 1) : 0;
-    UserNbpModeStr = "inflating";
-    NbpM = 0;
+    SimState.monitor.nbpTimer = (SimState.monitor.nbpInterval > 0) ? Math.round(SimState.monitor.nbpInterval * 60 - 1) : 0;
+    SimState.monitor.nbpModeStr = "inflating";
+    SimState.monitor.nbpM = 0;
 }
 
 function SetNbpInterval() {
@@ -128,18 +128,18 @@ function SetNbpInterval() {
     if (!sel) return;
     var val = parseFloat(sel.value);
     if (!isFinite(val)) return;
-    UserNbpInterval = val;
-    if (UserNbpInterval === 0) {
-        NbpTimer = 0;
-        if (UserNbpModeStr === "waiting" && $("txtMin")) { $("txtMin").innerHTML = ""; }
-    } else if (UserNbpModeStr === "waiting") {
-        NbpTimer = Math.min(NbpTimer, Math.round(UserNbpInterval * 60));
-        if (NbpTimer < 2) { NbpTimer = Math.round(UserNbpInterval * 60); }
+    SimState.monitor.nbpInterval = val;
+    if (SimState.monitor.nbpInterval === 0) {
+        SimState.monitor.nbpTimer = 0;
+        if (SimState.monitor.nbpModeStr === "waiting" && $("txtMin")) { $("txtMin").innerHTML = ""; }
+    } else if (SimState.monitor.nbpModeStr === "waiting") {
+        SimState.monitor.nbpTimer = Math.min(SimState.monitor.nbpTimer, Math.round(SimState.monitor.nbpInterval * 60));
+        if (SimState.monitor.nbpTimer < 2) { SimState.monitor.nbpTimer = Math.round(SimState.monitor.nbpInterval * 60); }
     }
 }
 
 function SyncToneUiLabels() {
-    var on = Boolean(UserSoundFlag);
+    var on = Boolean(SimState.ui.soundFlag);
     if ($("btnPlaySound")) $("btnPlaySound").innerHTML = on ? "Sound: On" : "Sound: Off";
     if ($("btnHeaderTone")) {
         $("btnHeaderTone").textContent = on ? "Tone: On" : "Tone: Off";
@@ -151,11 +151,11 @@ function SyncToneUiLabels() {
 }
 
 function PlaySound() {
-    if (!UserSoundFlag) {
+    if (!SimState.ui.soundFlag) {
         if (typeof EnsureAudioCtx === "function") EnsureAudioCtx();
-        UserSoundFlag = true;
+        SimState.ui.soundFlag = true;
     } else {
-        UserSoundFlag = false;
+        SimState.ui.soundFlag = false;
     }
     SyncToneUiLabels();
 }
@@ -205,17 +205,17 @@ function FindNearestStep(steps, value) {
 }
 
 function CanRunO2Flush() {
-    return Boolean(UserCaseRunning) && !(CurrentState && CurrentState.finalState !== 0);
+    return Boolean(SimState.case.running) && !(SimState.case.currentState && SimState.case.currentState.finalState !== 0);
 }
 
 function RebuildSetO2Options() {
     var sel = $("selSetO2");
     if (!sel) return;
-    var steps = (UserCarrierStr === "N2O") ? A500_O2_STEPS_N2O : A500_O2_STEPS_AIR;
-    var minO2 = (UserCarrierStr === "N2O") ? 25 : 21;
-    var o2Pct = Number(UserSetO2Pct);
+    var steps = (SimState.vent.carrierStr === "N2O") ? A500_O2_STEPS_N2O : A500_O2_STEPS_AIR;
+    var minO2 = (SimState.vent.carrierStr === "N2O") ? 25 : 21;
+    var o2Pct = Number(SimState.vent.setO2Pct);
     if (!isFinite(o2Pct)) o2Pct = 100;
-    UserSetO2Pct = Math.max(minO2, Math.min(100, o2Pct));
+    SimState.vent.setO2Pct = Math.max(minO2, Math.min(100, o2Pct));
 
     sel.innerHTML = "";
     for (var i = 0; i < steps.length; i++) {
@@ -224,10 +224,10 @@ function RebuildSetO2Options() {
         opt.textContent = steps[i] + "%";
         sel.appendChild(opt);
     }
-    sel.value = String(UserSetO2Pct);
+    sel.value = String(SimState.vent.setO2Pct);
     if (sel.selectedIndex === -1 && steps.length > 0) {
-        UserSetO2Pct = FindNearestStep(steps, UserSetO2Pct);
-        sel.value = String(UserSetO2Pct);
+        SimState.vent.setO2Pct = FindNearestStep(steps, SimState.vent.setO2Pct);
+        sel.value = String(SimState.vent.setO2Pct);
     }
 }
 
@@ -299,9 +299,9 @@ function InitA500GasMixer() {
             }
             var heldMs = Date.now() - flushPressAt;
             if (heldMs < 250 && !btnFlush.disabled && CanRunO2Flush()) {
-                UserO2FlushSec = 1.0;
+                SimState.vent.o2FlushSec = 1.0;
             } else {
-                UserO2FlushSec = 0;
+                SimState.vent.o2FlushSec = 0;
             }
             RefreshVirtualFlowmeters();
         }
@@ -359,8 +359,8 @@ function InitA500GasMixer() {
         RebuildSetO2Options();
         selO2.addEventListener("change", function () {
             var val = parseFloat(selO2.value);
-            var minO2 = (UserCarrierStr === "N2O") ? 25 : 21;
-            UserSetO2Pct = isFinite(val) ? val : minO2;
+            var minO2 = (SimState.vent.carrierStr === "N2O") ? 25 : 21;
+            SimState.vent.setO2Pct = isFinite(val) ? val : minO2;
             ApplyGasMixerSettings();
         });
     }
@@ -377,15 +377,15 @@ function InitA500GasMixer() {
             opt.textContent = (v === 0) ? "Off" : v.toFixed(1);
             selFgf.appendChild(opt);
         }
-        var rawFgf = (UserSetTotalFlow !== undefined && UserSetTotalFlow !== null && UserSetTotalFlow !== "")
-            ? Number(UserSetTotalFlow)
+        var rawFgf = (SimState.vent.setTotalFlow !== undefined && SimState.vent.setTotalFlow !== null && SimState.vent.setTotalFlow !== "")
+            ? Number(SimState.vent.setTotalFlow)
             : NaN;
         var initFgf = (isFinite(rawFgf) && rawFgf >= 0) ? rawFgf : 5.0;
-        UserSetTotalFlow = initFgf;
+        SimState.vent.setTotalFlow = initFgf;
         selFgf.value = String(initFgf);
         if (selFgf.selectedIndex === -1) {
-            UserSetTotalFlow = FindNearestStep(A500_FGF_STEPS, initFgf);
-            selFgf.value = String(UserSetTotalFlow);
+            SimState.vent.setTotalFlow = FindNearestStep(A500_FGF_STEPS, initFgf);
+            selFgf.value = String(SimState.vent.setTotalFlow);
         }
         divBot.appendChild(selFgf);
 
@@ -396,7 +396,7 @@ function InitA500GasMixer() {
 
         selFgf.addEventListener("change", function () {
             var val = parseFloat(selFgf.value);
-            UserSetTotalFlow = isFinite(val) ? val : 0;
+            SimState.vent.setTotalFlow = isFinite(val) ? val : 0;
             ApplyGasMixerSettings();
         });
     }
@@ -423,26 +423,26 @@ function InitA500GasMixer() {
 }
 
 function SetGasMixerCarrier(carrier) {
-    UserCarrierStr = (carrier === "N2O") ? "N2O" : "AIR";
+    SimState.vent.carrierStr = (carrier === "N2O") ? "N2O" : "AIR";
     RebuildSetO2Options();
     ApplyGasMixerSettings();
 }
 
 function TriggerO2Flush(durationSec) {
     if (!CanRunO2Flush()) return;
-    UserO2FlushSec = Math.max(UserO2FlushSec || 0, durationSec || 2.0);
+    SimState.vent.o2FlushSec = Math.max(SimState.vent.o2FlushSec || 0, durationSec || 2.0);
     RefreshVirtualFlowmeters();
 }
 
 function ApplyGasMixerSettings() {
-    var rawFgf = Number(UserSetTotalFlow);
+    var rawFgf = Number(SimState.vent.setTotalFlow);
     var fgf = (isFinite(rawFgf) && rawFgf > 0) ? rawFgf : 0;
-    var carrier = (UserCarrierStr === "N2O") ? "N2O" : "AIR";
+    var carrier = (SimState.vent.carrierStr === "N2O") ? "N2O" : "AIR";
     var minO2 = (carrier === "N2O") ? 25 : 21;
-    var rawO2 = Number(UserSetO2Pct);
+    var rawO2 = Number(SimState.vent.setO2Pct);
     if (!isFinite(rawO2)) rawO2 = 100;
     var o2Pct = Math.max(minO2, Math.min(100, rawO2));
-    UserSetO2Pct = o2Pct;
+    SimState.vent.setO2Pct = o2Pct;
 
     var selO2 = $("selSetO2");
     if (selO2 && selO2.value !== String(o2Pct)) {
@@ -450,19 +450,19 @@ function ApplyGasMixerSettings() {
     }
 
     if (fgf <= 0) {
-        UserO2Flow = 0;
-        UserAirFlow = 0;
-        UserN2OFlow = 0;
+        SimState.vent.o2Flow = 0;
+        SimState.vent.airFlow = 0;
+        SimState.vent.n2oFlow = 0;
     } else if (carrier === "N2O") {
-        UserO2Flow = +(fgf * (o2Pct / 100)).toFixed(2);
-        UserN2OFlow = +(fgf - UserO2Flow).toFixed(2);
-        UserAirFlow = 0;
+        SimState.vent.o2Flow = +(fgf * (o2Pct / 100)).toFixed(2);
+        SimState.vent.n2oFlow = +(fgf - SimState.vent.o2Flow).toFixed(2);
+        SimState.vent.airFlow = 0;
     } else {
-        UserO2Flow = +(fgf * ((o2Pct - 21) / 79)).toFixed(2);
-        UserAirFlow = +(fgf - UserO2Flow).toFixed(2);
-        UserN2OFlow = 0;
+        SimState.vent.o2Flow = +(fgf * ((o2Pct - 21) / 79)).toFixed(2);
+        SimState.vent.airFlow = +(fgf - SimState.vent.o2Flow).toFixed(2);
+        SimState.vent.n2oFlow = 0;
     }
-    PrpTotalFlow = fgf;
+    SimState.vent.totalFlow = fgf;
 
     var btnAir = $("btnCarrierAir");
     var btnN2O = $("btnCarrierN2O");
@@ -477,10 +477,10 @@ function ApplyGasMixerSettings() {
 }
 
 function ResetA500GasMixer(disabled) {
-    UserCarrierStr = "AIR";
-    UserSetO2Pct = 100;
-    UserSetTotalFlow = 5.0;
-    UserO2FlushSec = 0;
+    SimState.vent.carrierStr = "AIR";
+    SimState.vent.setO2Pct = 100;
+    SimState.vent.setTotalFlow = 5.0;
+    SimState.vent.o2FlushSec = 0;
     RebuildSetO2Options();
     if ($("selTotalFgf")) $("selTotalFgf").value = "5";
     SetMachineControlsDisabled(Boolean(disabled));
@@ -513,10 +513,10 @@ function A500FlowToPct(flow) {
 }
 
 function RefreshVirtualFlowmeters() {
-    var flushing = (typeof UserO2FlushSec === "number" && UserO2FlushSec > 0);
-    var o2Disp = flushing ? 15.0 : (Number(UserO2Flow) || 0);
-    var airDisp = Number(UserAirFlow) || 0;
-    var n2oDisp = Number(UserN2OFlow) || 0;
+    var flushing = (typeof SimState.vent.o2FlushSec === "number" && SimState.vent.o2FlushSec > 0);
+    var o2Disp = flushing ? 15.0 : (Number(SimState.vent.o2Flow) || 0);
+    var airDisp = Number(SimState.vent.airFlow) || 0;
+    var n2oDisp = Number(SimState.vent.n2oFlow) || 0;
 
     var setBar = function (id, val) {
         var el = $(id);
@@ -648,16 +648,16 @@ function CreateDropListVapAmount(inputBox) {
 function ChangeVaporizer() {
     var selVap = $("selVaporizer");
     if (!selVap) return;
-    UserVaporizerStr = selVap.value;
-    UserVapStr = VAPORIZER_CODES[UserVaporizerStr] || "SEV";
-    if ($("txtVap")) $("txtVap").innerHTML = UserVapStr;
+    SimState.vent.vaporizerStr = selVap.value;
+    SimState.vent.vapStr = VAPORIZER_CODES[SimState.vent.vaporizerStr] || "SEV";
+    if ($("txtVap")) $("txtVap").innerHTML = SimState.vent.vapStr;
     SetVaporizerValues();
     if ($("selVapAmount")) {
         var amt = parseFloat($("selVapAmount").value);
-        UserVaporizerAmount = isFinite(amt) ? amt : 0;
-        selVap.disabled = (UserVaporizerAmount !== 0);
+        SimState.vent.vaporizerAmount = isFinite(amt) ? amt : 0;
+        selVap.disabled = (SimState.vent.vaporizerAmount !== 0);
     }
-    RenderDarkVaporizerCanister(UserVaporizerStr, UserVaporizerAmount);
+    RenderDarkVaporizerCanister(SimState.vent.vaporizerStr, SimState.vent.vaporizerAmount);
     if (typeof SyncAnesthesiaMachineUI === "function") SyncAnesthesiaMachineUI();
 }
 
@@ -665,15 +665,15 @@ function SetVapAmount() {
     var selAmt = $("selVapAmount");
     if (!selAmt) return;
     var val = parseFloat(selAmt.value);
-    UserVaporizerAmount = isFinite(val) ? val : 0;
-    if ($("selVaporizer")) $("selVaporizer").disabled = (UserVaporizerAmount !== 0);
-    RenderDarkVaporizerCanister(UserVaporizerStr, UserVaporizerAmount);
+    SimState.vent.vaporizerAmount = isFinite(val) ? val : 0;
+    if ($("selVaporizer")) $("selVaporizer").disabled = (SimState.vent.vaporizerAmount !== 0);
+    RenderDarkVaporizerCanister(SimState.vent.vaporizerStr, SimState.vent.vaporizerAmount);
     if (typeof SyncAnesthesiaMachineUI === "function") SyncAnesthesiaMachineUI();
 }
 
 function SetVaporizerValues() {
-    var vals = VAPORIZER_SCALES[UserVaporizerStr];
-    if (!vals) throw new Error("invalid UserVaporizerStr: " + UserVaporizerStr);
+    var vals = VAPORIZER_SCALES[SimState.vent.vaporizerStr];
+    if (!vals) throw new Error("invalid UserVaporizerStr: " + SimState.vent.vaporizerStr);
 
     var sel = $("selVapAmount");
     if (!sel) return;
@@ -691,15 +691,15 @@ function SetVaporizerValues() {
 
 
 function SuspendSimulation(msg, logNote) {
-    if (!UserCaseRunning) return;
+    if (!SimState.case.running) return;
     var ps = EnsurePauseState();
     var pauseOverlay = $("divPauseOverlay");
     if (!pauseOverlay) return;
 
     var alreadyPaused = (pauseOverlay.style.display !== "none");
     if (!alreadyPaused && ps) {
-        ps.whatNowFlag = UserShowingWhatNowFlag;
-        ps.sideMenuDisabled = !UserMgmtEnabledFlag;
+        ps.whatNowFlag = SimState.ui.showingWhatNowFlag;
+        ps.sideMenuDisabled = !SimState.ui.mgmtEnabledFlag;
     }
 
     pauseOverlay.innerHTML = "";
@@ -725,13 +725,13 @@ function SuspendSimulation(msg, logNote) {
     DisableSideMenu();
     SetMachineControlsDisabled(true);
     UpdateTimeBtnDisplay((typeof MakeTimeStr === "function" ? MakeTimeStr() : "00:00:00"), true);
-    if (logNote) { CaseLogStr2 = CaseLogStr2.concat(logNote + "\n"); }
+    if (logNote) { SimState.ui.caseLogStr2 = SimState.ui.caseLogStr2.concat(logNote + "\n"); }
     if ($("divMonitor")) { $("divMonitor").classList.add("sim-paused"); }
     if (typeof UpdateAlarmHeaderUi === "function") { UpdateAlarmHeaderUi(); }
     StopWaveformLoop();
-    if (MyTimeout !== null) {
-        clearTimeout(MyTimeout);
-        MyTimeout = null;
+    if (SimState.case.timeoutId !== null) {
+        clearTimeout(SimState.case.timeoutId);
+        SimState.case.timeoutId = null;
     }
 }
 
@@ -745,7 +745,7 @@ function ClickBtnTime() {
 }
 
 function ShowScreenResized() {
-    if (UserCaseRunning) {
+    if (SimState.case.running) {
         SuspendSimulation("You changed the size of the screen. The simulation was suspended.");
     } else {
         ShowNewCaseScreen();
@@ -762,11 +762,11 @@ function ClickBtnResume() {
 
     var wasSubViewLocked = Boolean(ps && ps.sideMenuDisabled);
     if (ps) {
-        UserShowingWhatNowFlag = Boolean(ps.whatNowFlag);
+        SimState.ui.showingWhatNowFlag = Boolean(ps.whatNowFlag);
         ps.sideMenuDisabled = false;
     }
 
-    if (CurrentState && CurrentState.finalState !== 0) {
+    if (SimState.case.currentState && SimState.case.currentState.finalState !== 0) {
         DisableMgmtOptions();
     } else if (wasSubViewLocked) {
         DisableSideMenu();
@@ -776,20 +776,20 @@ function ClickBtnResume() {
         SetMachineControlsDisabled(false);
     }
 
-    if (UserShowingWhatNowFlag && typeof ShowWhatNow === "function") { ShowWhatNow(); }
+    if (SimState.ui.showingWhatNowFlag && typeof ShowWhatNow === "function") { ShowWhatNow(); }
     if ($("divMonitor")) { $("divMonitor").classList.remove("sim-paused"); }
     if (typeof MakeTimeStr === "function") {
         UpdateTimeBtnDisplay(MakeTimeStr(), false);
     }
     if (typeof UpdateAlarmHeaderUi === "function") { UpdateAlarmHeaderUi(); }
 
-    LastOneSecUpdate = Date.now();
+    SimState.case.lastOneSecUpdate = Date.now();
     StartWaveformLoop();
-    if (MyTimeout !== null) {
-        clearTimeout(MyTimeout);
-        MyTimeout = null;
+    if (SimState.case.timeoutId !== null) {
+        clearTimeout(SimState.case.timeoutId);
+        SimState.case.timeoutId = null;
     }
-    MyTimeout = setTimeout(Update, TimeoutInterval);
+    SimState.case.timeoutId = setTimeout(Update, TimeoutInterval);
 }
 
 function UpdateTimeBtnDisplay(timeStr, isPaused) {

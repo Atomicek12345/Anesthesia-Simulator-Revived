@@ -48,18 +48,18 @@ function InitializeCaseParams() {
     ResetRecorder();
     if (typeof ResetAlarms === "function") { ResetAlarms(); }
 
-    PddHr = -99;
-    PddBaseHr = -99;
+    SimState.hemo.hr = -99;
+    SimState.hemo.baseHr = -99;
 
-    var lbm = (CurrentCase && (CurrentCase.leanBodyMass || (CurrentCase.patient && CurrentCase.patient.leanBodyMass))) || 54;
+    var lbm = (SimState.case.currentCase && (SimState.case.currentCase.leanBodyMass || (SimState.case.currentCase.patient && SimState.case.currentCase.patient.leanBodyMass))) || 54;
     if (lbm < 11) {
-        UserBagRr = 20; UserBagTv = 10; UserVentRr = 20; UserVentTv = 10;
+        SimState.vent.bagRr = 20; SimState.vent.bagTv = 10; SimState.vent.ventRr = 20; SimState.vent.ventTv = 10;
     } else if (lbm < 21) {
-        UserBagRr = 16; UserBagTv = 100; UserVentRr = 16; UserVentTv = 100;
+        SimState.vent.bagRr = 16; SimState.vent.bagTv = 100; SimState.vent.ventRr = 16; SimState.vent.ventTv = 100;
     } else if (lbm < 101) {
-        UserBagRr = 12; UserBagTv = 200; UserVentRr = 10; UserVentTv = 20 * Math.floor((6 * lbm) / 20);
+        SimState.vent.bagRr = 12; SimState.vent.bagTv = 200; SimState.vent.ventRr = 10; SimState.vent.ventTv = 20 * Math.floor((6 * lbm) / 20);
     } else {
-        UserBagRr = 10; UserBagTv = 400; UserVentRr = 8; UserVentTv = 600;
+        SimState.vent.bagRr = 10; SimState.vent.bagTv = 400; SimState.vent.ventRr = 8; SimState.vent.ventTv = 600;
     }
 }
 
@@ -84,73 +84,73 @@ function EvaluateCondition(condition) {
     switch (condition.type) {
         case "time":
         case "timeSinceCaseStart":
-            return CompareOp(CaseTimeInSec, condition.value, condition.op);
+            return CompareOp(SimState.case.timeInSec, condition.value, condition.op);
         case "timeSinceEvent":
             var evTime = ModernEventState.times[condition.event];
             if (evTime === undefined) return false;
-            return CompareOp(CaseTimeInSec - evTime, condition.value, condition.op);
+            return CompareOp(SimState.case.timeInSec - evTime, condition.value, condition.op);
         case "eventFired":
             return Boolean(ModernEventState.fired[condition.event]) === condition.value;
         case "surgicalPhase":
-            return (UserSurgeonModeStr == condition.value);
-        case "tryLaryTube": return UserTriedLaryTubeFlag == condition.value;
-        case "tryFo": return UserTriedFoFlag == condition.value;
-        case "tryLma": return UserTriedLmaFlag == condition.value;
-        case "checkTube": return UserCheckedTubeFlag == condition.value;
-        case "adjustHead": return UserAdjustedHeadFlag == condition.value;
-        case "nasalAirway": return UserInsertedNasalFlag == condition.value;
-        case "oralAirway": return UserInsertedOralFlag == condition.value;
-        case "doingCricoid": return UserDoingCricoidFlag == condition.value;
-        case "suction": return UserSuctionedFlag == condition.value;
-        case "airwayLma": return (UserAirwayStr == "lma") == condition.value;
-        case "airwayTube": return (UserAirwayStr == "tube") == condition.value;
-        case "airwayCrico": return (UserAirwayStr == "crico") == condition.value;
-        case "tubeAbove": return (PrpTubeStatusStr == "tubeAboveCords") == condition.value;
-        case "tubeEsoph": return (PrpTubeStatusStr == "tubeInEsophagus") == condition.value;
-        case "tubeMainstem": return (PrpTubeStatusStr == "tubeInRightMainstem") == condition.value;
-        case "tubeTrachea": return (PrpTubeStatusStr == "tubeInTrachea") == condition.value;
-        case "doa": return CompareOp(PddDoa, condition.value, condition.op);
-        case "mac": return CompareOp(PrpMac, condition.value, condition.op);
-        case "mic": return CompareOp(PddMic, condition.value, condition.op);
-        case "nmb": return CompareOp(PddNmb, condition.value, condition.op);
-        case "nitrousOxide": return CompareOp(PrpAlvN2O, condition.value, condition.op);
-        case "tFluid": return CompareOp(PddTfluid, condition.value, condition.op);
-        case "aspirateCvp": return UserAspiratedCvpFlag == condition.value;
-        case "level": return (UserPositionStr == "supine") == condition.value;
-        case "revTrend": return (UserPositionStr == "reverseTrend") == condition.value;
-        case "trend": return (UserPositionStr == "trend") == condition.value;
-        case "makeIncision": return UserMakeIncisionFlag == condition.value;
-        case "doingSurgery": return (UserSurgeonModeStr == "operating") == condition.value;
-        case "chestTube": return UserInsertedChestTubeFlag == condition.value;
-        case "defib": return (UserDefibedEnergy > 0) && !UserSyncedFlag && CompareOp(UserDefibedEnergy, condition.value, condition.op);
-        case "sync": return (UserDefibedEnergy > 0) && UserSyncedFlag && CompareOp(UserDefibedEnergy, condition.value, condition.op);
-        case "doingCpr": return UserDoingCprFlag == condition.value;
-        case "floodField": return UserFloodedFieldFlag == condition.value;
-        case "icedIv": return UserDoingIcedIvFlag == condition.value;
-        case "icedLavage": return UserDoingIcedLavageFlag == condition.value;
-        case "icePack": return UserDoingIcePackFlag == condition.value;
-        case "warmBlanket": return UserDoingWarmBlanketFlag == condition.value;
-        case "warmIv": return UserDoingWarmIvFlag == condition.value;
-        case "checkCircuit": return UserCheckedCircuitFlag == condition.value;
-        case "o2Sat": return CompareOp(PrpSpO2, condition.value, condition.op);
-        case "pCO2": return CompareOp(PrpArtPco2, condition.value, condition.op);
-        case "etco2": return CompareOp(PrpEtCO2, condition.value, condition.op);
-        case "spontRr": return CompareOp(PrpAlvRr, condition.value, condition.op);
-        case "spontTv": return CompareOp(PrpAlvTv, condition.value, condition.op);
-        case "peep": return CompareOp(UserPeep, condition.value, condition.op);
-        case "pip": return CompareOp(PrpMonPip, condition.value, condition.op);
-        case "hr": return CompareOp(PddHr, condition.value, condition.op);
-        case "sbp": return CompareOp(PddAbpS, condition.value, condition.op);
-        case "map": return CompareOp(PddAbpM, condition.value, condition.op);
-        case "cvp": return CompareOp(PddCvp, condition.value, condition.op);
-        case "co": return CompareOp(PddCo, condition.value, condition.op);
-        case "temp": return CompareOp(PrpTemperature, condition.value, condition.op);
-        case "ebl": return CompareOp(PddTebl, condition.value, condition.op);
-        case "pot": return CompareOp(PrpPotassium, condition.value, condition.op);
-        case "hct": return CompareOp(PrpHct, condition.value, condition.op);
+            return (SimState.case.surgeonModeStr == condition.value);
+        case "tryLaryTube": return SimState.airway.triedLaryTubeFlag == condition.value;
+        case "tryFo": return SimState.airway.triedFoFlag == condition.value;
+        case "tryLma": return SimState.airway.triedLmaFlag == condition.value;
+        case "checkTube": return SimState.airway.checkedTubeFlag == condition.value;
+        case "adjustHead": return SimState.airway.adjustedHeadFlag == condition.value;
+        case "nasalAirway": return SimState.airway.insertedNasalFlag == condition.value;
+        case "oralAirway": return SimState.airway.insertedOralFlag == condition.value;
+        case "doingCricoid": return SimState.airway.doingCricoidFlag == condition.value;
+        case "suction": return SimState.airway.suctionedFlag == condition.value;
+        case "airwayLma": return (SimState.airway.airwayStr == "lma") == condition.value;
+        case "airwayTube": return (SimState.airway.airwayStr == "tube") == condition.value;
+        case "airwayCrico": return (SimState.airway.airwayStr == "crico") == condition.value;
+        case "tubeAbove": return (SimState.airway.tubeStatusStr == "tubeAboveCords") == condition.value;
+        case "tubeEsoph": return (SimState.airway.tubeStatusStr == "tubeInEsophagus") == condition.value;
+        case "tubeMainstem": return (SimState.airway.tubeStatusStr == "tubeInRightMainstem") == condition.value;
+        case "tubeTrachea": return (SimState.airway.tubeStatusStr == "tubeInTrachea") == condition.value;
+        case "doa": return CompareOp(SimState.drugs.doa, condition.value, condition.op);
+        case "mac": return CompareOp(SimState.gas.mac, condition.value, condition.op);
+        case "mic": return CompareOp(SimState.drugs.mic, condition.value, condition.op);
+        case "nmb": return CompareOp(SimState.drugs.nmb, condition.value, condition.op);
+        case "nitrousOxide": return CompareOp(SimState.gas.alvN2O, condition.value, condition.op);
+        case "tFluid": return CompareOp(SimState.fluids.totalFluid, condition.value, condition.op);
+        case "aspirateCvp": return SimState.ui.aspiratedCvpFlag == condition.value;
+        case "level": return (SimState.ui.positionStr == "supine") == condition.value;
+        case "revTrend": return (SimState.ui.positionStr == "reverseTrend") == condition.value;
+        case "trend": return (SimState.ui.positionStr == "trend") == condition.value;
+        case "makeIncision": return SimState.case.makeIncisionFlag == condition.value;
+        case "doingSurgery": return (SimState.case.surgeonModeStr == "operating") == condition.value;
+        case "chestTube": return SimState.airway.insertedChestTubeFlag == condition.value;
+        case "defib": return (SimState.hemo.defibedEnergy > 0) && !SimState.hemo.syncedFlag && CompareOp(SimState.hemo.defibedEnergy, condition.value, condition.op);
+        case "sync": return (SimState.hemo.defibedEnergy > 0) && SimState.hemo.syncedFlag && CompareOp(SimState.hemo.defibedEnergy, condition.value, condition.op);
+        case "doingCpr": return SimState.hemo.doingCprFlag == condition.value;
+        case "floodField": return SimState.ui.floodedFieldFlag == condition.value;
+        case "icedIv": return SimState.ui.doingIcedIvFlag == condition.value;
+        case "icedLavage": return SimState.ui.doingIcedLavageFlag == condition.value;
+        case "icePack": return SimState.ui.doingIcePackFlag == condition.value;
+        case "warmBlanket": return SimState.ui.doingWarmBlanketFlag == condition.value;
+        case "warmIv": return SimState.ui.doingWarmIvFlag == condition.value;
+        case "checkCircuit": return SimState.vent.checkedCircuitFlag == condition.value;
+        case "o2Sat": return CompareOp(SimState.gas.spo2, condition.value, condition.op);
+        case "pCO2": return CompareOp(SimState.abg.artPco2, condition.value, condition.op);
+        case "etco2": return CompareOp(SimState.gas.etCo2, condition.value, condition.op);
+        case "spontRr": return CompareOp(SimState.resp.alvRr, condition.value, condition.op);
+        case "spontTv": return CompareOp(SimState.resp.alvTv, condition.value, condition.op);
+        case "peep": return CompareOp(SimState.vent.peep, condition.value, condition.op);
+        case "pip": return CompareOp(SimState.resp.monPip, condition.value, condition.op);
+        case "hr": return CompareOp(SimState.hemo.hr, condition.value, condition.op);
+        case "sbp": return CompareOp(SimState.hemo.abpS, condition.value, condition.op);
+        case "map": return CompareOp(SimState.hemo.abpM, condition.value, condition.op);
+        case "cvp": return CompareOp(SimState.hemo.cvp, condition.value, condition.op);
+        case "co": return CompareOp(SimState.hemo.co, condition.value, condition.op);
+        case "temp": return CompareOp(SimState.hemo.temperature, condition.value, condition.op);
+        case "ebl": return CompareOp(SimState.fluids.totalEbl, condition.value, condition.op);
+        case "pot": return CompareOp(SimState.abg.potassium, condition.value, condition.op);
+        case "hct": return CompareOp(SimState.abg.hct, condition.value, condition.op);
         case "lactate": return CompareOp(window.PrpLactate || 0, condition.value, condition.op);
         case "baseExcess": return CompareOp(window.PrpBaseExcess || 0, condition.value, condition.op);
-        case "ph": return CompareOp(PrpArtPh, condition.value, condition.op);
+        case "ph": return CompareOp(SimState.abg.artPh, condition.value, condition.op);
         case "pneumothorax": return Boolean(window.PrpPneumothorax) === condition.value;
         case "spontEffort": return CompareOp(window.PrpSpontEffort || 0, condition.value, condition.op);
         case "laryngospasm": return ((window.PrpLaryngospasm || 0) > 0.25) === condition.value;
@@ -185,78 +185,78 @@ function ConsumeBolusConditions(conditions) {
 }
 
 function UpdateModernExam() {
-    if (!CurrentCase || !CurrentState) return;
+    if (!SimState.case.currentCase || !SimState.case.currentState) return;
     var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
-    var rhythm = CurrentState.rhythm || "Sinus1";
+    var rhythm = SimState.case.currentState.rhythm || "Sinus1";
     var isDead = Boolean(hemo && hemo.dead);
     var isPea = Boolean(hemo && hemo.peaActive && !isDead);
     var isPulselessVt = Boolean(hemo && hemo.pulselessVtach && rhythm === "Vtach3" && !isDead);
-    var isArrest = (isDead || isPea || isPulselessVt || rhythm === "Asystole1" || rhythm === "Vfib2" || PddHr < 11);
+    var isArrest = (isDead || isPea || isPulselessVt || rhythm === "Asystole1" || rhythm === "Vfib2" || SimState.hemo.hr < 11);
 
     if (isDead) {
-        CurrentState.mentalStatusMsg = "Patient expired - unresponsive, no spontaneous movement or respiration.";
-        CurrentState.lidReflexMsg = "The lid reflex is absent.";
-        CurrentState.pupilsMsg = "The pupils are fixed and dilated.";
-        CurrentState.heartSoundsMsg = "Heart sounds are absent.";
-        CurrentState.pulseMsg = "No palpable central or peripheral pulse.";
-        CurrentState.skinMsg = "Skin is cold, pale, and cyanotic.";
+        SimState.case.currentState.mentalStatusMsg = "Patient expired - unresponsive, no spontaneous movement or respiration.";
+        SimState.case.currentState.lidReflexMsg = "The lid reflex is absent.";
+        SimState.case.currentState.pupilsMsg = "The pupils are fixed and dilated.";
+        SimState.case.currentState.heartSoundsMsg = "Heart sounds are absent.";
+        SimState.case.currentState.pulseMsg = "No palpable central or peripheral pulse.";
+        SimState.case.currentState.skinMsg = "Skin is cold, pale, and cyanotic.";
         return;
     }
 
     if (isArrest) {
-        if (!CurrentState._customMental) {
-            CurrentState.mentalStatusMsg = "The patient is unconscious and unresponsive.";
-            CurrentState.lidReflexMsg = "The lid reflex is absent.";
-            CurrentState.pupilsMsg = "The pupils are dilated and sluggish/fixed.";
+        if (!SimState.case.currentState._customMental) {
+            SimState.case.currentState.mentalStatusMsg = "The patient is unconscious and unresponsive.";
+            SimState.case.currentState.lidReflexMsg = "The lid reflex is absent.";
+            SimState.case.currentState.pupilsMsg = "The pupils are dilated and sluggish/fixed.";
         }
-        CurrentState.heartSoundsMsg = "Heart sounds are absent (cardiac arrest!).";
-        CurrentState.pulseMsg = UserDoingCprFlag
+        SimState.case.currentState.heartSoundsMsg = "Heart sounds are absent (cardiac arrest!).";
+        SimState.case.currentState.pulseMsg = SimState.hemo.doingCprFlag
             ? "Weak femoral/carotid pulse felt only with chest compressions."
             : "No palpable pulse (cardiac arrest!).";
-        var skinArrest = String(CurrentState.skinMsg || "");
+        var skinArrest = String(SimState.case.currentState.skinMsg || "");
         if (skinArrest.indexOf("rash") === -1 && skinArrest.indexOf("urticaria") === -1 && skinArrest.indexOf("erythema") === -1) {
-            CurrentState.skinMsg = "Skin is mottled, pale, and cyanotic.";
+            SimState.case.currentState.skinMsg = "Skin is mottled, pale, and cyanotic.";
         }
         return;
     }
 
-    if (!CurrentState._customMental) {
-        if (PddDoa >= 0.9) {
-            CurrentState.mentalStatusMsg = "The patient is unconscious and unresponsive.";
-            CurrentState.lidReflexMsg = "The lid reflex is absent.";
-            CurrentState.pupilsMsg = "The pupils are small and non-reactive.";
-        } else if (PddDoa >= 0.3) {
-            CurrentState.mentalStatusMsg = "The patient is sedated with slowed response to voice.";
-            CurrentState.lidReflexMsg = "There is mild ptosis; lid reflex is sluggish.";
-            CurrentState.pupilsMsg = "The pupils are equal and reactive.";
-        } else if (PddNmb > 0.7) {
-            CurrentState.mentalStatusMsg = "The patient is unable to move but appears awake and distressed!";
-            CurrentState.lidReflexMsg = "The lid reflex is abolished by neuromuscular blockade.";
-            CurrentState.pupilsMsg = "The pupils are dilated and reactive.";
+    if (!SimState.case.currentState._customMental) {
+        if (SimState.drugs.doa >= 0.9) {
+            SimState.case.currentState.mentalStatusMsg = "The patient is unconscious and unresponsive.";
+            SimState.case.currentState.lidReflexMsg = "The lid reflex is absent.";
+            SimState.case.currentState.pupilsMsg = "The pupils are small and non-reactive.";
+        } else if (SimState.drugs.doa >= 0.3) {
+            SimState.case.currentState.mentalStatusMsg = "The patient is sedated with slowed response to voice.";
+            SimState.case.currentState.lidReflexMsg = "There is mild ptosis; lid reflex is sluggish.";
+            SimState.case.currentState.pupilsMsg = "The pupils are equal and reactive.";
+        } else if (SimState.drugs.nmb > 0.7) {
+            SimState.case.currentState.mentalStatusMsg = "The patient is unable to move but appears awake and distressed!";
+            SimState.case.currentState.lidReflexMsg = "The lid reflex is abolished by neuromuscular blockade.";
+            SimState.case.currentState.pupilsMsg = "The pupils are dilated and reactive.";
         } else {
-            CurrentState.mentalStatusMsg = "The patient is awake and alert.";
-            CurrentState.lidReflexMsg = "The lid reflex is present.";
-            CurrentState.pupilsMsg = "The pupils are equal, round, and reactive to light.";
+            SimState.case.currentState.mentalStatusMsg = "The patient is awake and alert.";
+            SimState.case.currentState.lidReflexMsg = "The lid reflex is present.";
+            SimState.case.currentState.pupilsMsg = "The pupils are equal, round, and reactive to light.";
         }
     }
 
-    var skinNow = String(CurrentState.skinMsg || "");
-    if (PddAbpM < 45 || CurrentState.spSignal === 0) {
-        CurrentState.pulseMsg = "Peripheral pulses absent; central pulse weak and thready.";
-        CurrentState.heartSoundsMsg = "Heart sounds are distant and muffled.";
+    var skinNow = String(SimState.case.currentState.skinMsg || "");
+    if (SimState.hemo.abpM < 45 || SimState.case.currentState.spSignal === 0) {
+        SimState.case.currentState.pulseMsg = "Peripheral pulses absent; central pulse weak and thready.";
+        SimState.case.currentState.heartSoundsMsg = "Heart sounds are distant and muffled.";
         if (skinNow.indexOf("rash") === -1 && skinNow.indexOf("urticaria") === -1 && skinNow.indexOf("erythema") === -1) {
-            CurrentState.skinMsg = (PrpSpO2 < 85)
+            SimState.case.currentState.skinMsg = (SimState.gas.spo2 < 85)
                 ? "Skin is pale, cool, and cyanotic with delayed capillary refill."
                 : "Skin is pale, cool, and clammy with delayed capillary refill.";
         }
-    } else if (PddAbpM < 60) {
-        CurrentState.pulseMsg = "Pulses are weak and thready.";
-        CurrentState.heartSoundsMsg = StateDefault.heartSoundsMsg;
+    } else if (SimState.hemo.abpM < 60) {
+        SimState.case.currentState.pulseMsg = "Pulses are weak and thready.";
+        SimState.case.currentState.heartSoundsMsg = StateDefault.heartSoundsMsg;
     } else {
-        CurrentState.pulseMsg = StateDefault.pulseMsg;
-        CurrentState.heartSoundsMsg = StateDefault.heartSoundsMsg;
+        SimState.case.currentState.pulseMsg = StateDefault.pulseMsg;
+        SimState.case.currentState.heartSoundsMsg = StateDefault.heartSoundsMsg;
         if (skinNow.indexOf("rash") === -1 && skinNow.indexOf("urticaria") === -1 && skinNow.indexOf("erythema") === -1) {
-            CurrentState.skinMsg = StateDefault.skinMsg;
+            SimState.case.currentState.skinMsg = StateDefault.skinMsg;
         }
     }
 }
@@ -271,7 +271,7 @@ function UpdateEhrHeader() {
     var resusBtn = $("btnResuscitate");
     var menuDebrief = $("menuDebriefCase");
 
-    if (!UserCaseRunning || !CurrentCase) {
+    if (!SimState.case.running || !SimState.case.currentCase) {
         if (titleEl) {
             titleEl.textContent = "No Active Case - Select Scenario below";
             titleEl.title = "";
@@ -285,17 +285,17 @@ function UpdateEhrHeader() {
         return;
     }
 
-    var summaryText = CurrentCase.title || "Active Case";
-    if (CurrentCase.ctx) {
-        var ctx = CurrentCase.ctx;
+    var summaryText = SimState.case.currentCase.title || "Active Case";
+    if (SimState.case.currentCase.ctx) {
+        var ctx = SimState.case.currentCase.ctx;
         var sexChar = (ctx.demo && ctx.demo.sex) ? ctx.demo.sex : "";
         summaryText = ctx.ageStr + (sexChar ? " " + sexChar : "") + " • " + ctx.lbm + " kg • " + ctx.surgery;
-    } else if (CurrentCase.leanBodyMass) {
-        summaryText = CurrentCase.title + " • " + CurrentCase.leanBodyMass + " kg";
+    } else if (SimState.case.currentCase.leanBodyMass) {
+        summaryText = SimState.case.currentCase.title + " • " + SimState.case.currentCase.leanBodyMass + " kg";
     }
     if (titleEl) {
         titleEl.textContent = summaryText;
-        titleEl.title = CurrentCase.title || summaryText;
+        titleEl.title = SimState.case.currentCase.title || summaryText;
     }
 
     if (phaseEl) {
@@ -312,16 +312,16 @@ function UpdateEhrHeader() {
         var isDeadHdr = Boolean(typeof SimState !== "undefined" && SimState && SimState.hemo && SimState.hemo.dead);
         var pInfo = isDeadHdr
             ? { t: "EXPIRED", c: "phase-stopped" }
-            : (phaseMap[UserSurgeonModeStr] || { t: "PREOP", c: "phase-preop" });
+            : (phaseMap[SimState.case.surgeonModeStr] || { t: "PREOP", c: "phase-preop" });
         phaseEl.textContent = pInfo.t;
         phaseEl.className = "phase-pill " + pInfo.c;
     }
 
     if (resusBtn) {
-        var rhythm = CurrentState ? CurrentState.rhythm : "Sinus1";
+        var rhythm = SimState.case.currentState ? SimState.case.currentState.rhythm : "Sinus1";
         var isPea = Boolean(typeof SimState !== "undefined" && SimState && SimState.hemo && SimState.hemo.peaActive);
-        var isCrisis = (isPea || rhythm === "Asystole1" || rhythm === "Vfib2" || rhythm === "Vtach3" || (typeof PddHr === "number" && PddHr < 11));
-        resusBtn.classList.toggle("crisis-pulse", Boolean(isCrisis && (!CurrentState || CurrentState.finalState === 0)));
+        var isCrisis = (isPea || rhythm === "Asystole1" || rhythm === "Vfib2" || rhythm === "Vtach3" || (typeof SimState.hemo.hr === "number" && SimState.hemo.hr < 11));
+        resusBtn.classList.toggle("crisis-pulse", Boolean(isCrisis && (!SimState.case.currentState || SimState.case.currentState.finalState === 0)));
     }
 
     if (menuDebrief) menuDebrief.style.display = "block";
@@ -331,15 +331,15 @@ function UpdateEhrHeader() {
  * Finalizes the pass/fail outcome, opens APL valve to 0, and triggers debriefing if configured.
  */
 function FinalizeCaseOutcome() {
-    if (!CurrentCase || !CurrentState) return;
+    if (!SimState.case.currentCase || !SimState.case.currentState) return;
     if (typeof SimState !== "undefined" && SimState && SimState.case) {
         if (SimState.case._finalizedOutcome) return;
         SimState.case._finalizedOutcome = true;
     }
-    if (CurrentState.finalState === 1 && Score >= CurrentCase.possiblePoints * 0.7) {
-        GradeStr = "Pass";
-    } else if (CurrentState.finalState === -1) {
-        GradeStr = "Fail";
+    if (SimState.case.currentState.finalState === 1 && SimState.case.score >= SimState.case.currentCase.possiblePoints * 0.7) {
+        SimState.case.gradeStr = "Pass";
+    } else if (SimState.case.currentState.finalState === -1) {
+        SimState.case.gradeStr = "Fail";
     }
     if (typeof UserBagApl === "number") {
         UserBagApl = 0;
@@ -351,7 +351,7 @@ function FinalizeCaseOutcome() {
     }
     UpdateEhrHeader();
     if (typeof RefreshQuickDock === "function") RefreshQuickDock();
-    if (CurrentCase.autoDebrief || CurrentState.finalState === -1) {
+    if (SimState.case.currentCase.autoDebrief || SimState.case.currentState.finalState === -1) {
         if (typeof DisableMgmtOptions === "function") DisableMgmtOptions();
         if (typeof SwitchWorkspaceTab === "function") {
             SwitchWorkspaceTab("chart", "trend");
@@ -365,16 +365,16 @@ function FinalizeCaseOutcome() {
 }
 
 function ProcessModernEvents() {
-    if (!CurrentCase || !CurrentState) return;
+    if (!SimState.case.currentCase || !SimState.case.currentState) return;
     UpdateModernExam();
-    var events = CurrentCase.events || [];
+    var events = SimState.case.currentCase.events || [];
     var pendingBolusConds = [];
     var usedDefibThisTick = false;
     for (var i = 0; i < events.length; i++) {
         var ev = events[i];
         var evId = (ev.id !== undefined && ev.id !== null) ? ev.id : ("__idx_" + i);
         if (ev.once !== false && ModernEventState.fired[evId]) continue;
-        if (ev.cooldown && ModernEventState.times[evId] !== undefined && (CaseTimeInSec - ModernEventState.times[evId]) < ev.cooldown) continue;
+        if (ev.cooldown && ModernEventState.times[evId] !== undefined && (SimState.case.timeInSec - ModernEventState.times[evId]) < ev.cooldown) continue;
 
         var allMet = true;
         var conds = ev.when || [];
@@ -387,33 +387,33 @@ function ProcessModernEvents() {
         if (!allMet) continue;
 
         ModernEventState.fired[evId] = true;
-        ModernEventState.times[evId] = CaseTimeInSec;
+        ModernEventState.times[evId] = SimState.case.timeInSec;
         for (var bc = 0; bc < conds.length; bc++) {
             if (conds[bc].type == "bDrug") pendingBolusConds.push(conds[bc]);
             if (conds[bc].type == "defib" || conds[bc].type == "sync") usedDefibThisTick = true;
         }
 
-        if (ev.points) { Score += ev.points; }
-        if (ev.log) { CaseLogStr2 = CaseLogStr2.concat(ev.log + (ev.points ? " (" + (ev.points > 0 ? "+" : "") + ev.points + " points)" : "") + "\n"); }
+        if (ev.points) { SimState.case.score += ev.points; }
+        if (ev.log) { SimState.ui.caseLogStr2 = SimState.ui.caseLogStr2.concat(ev.log + (ev.points ? " (" + (ev.points > 0 ? "+" : "") + ev.points + " points)" : "") + "\n"); }
 
         if (ev.effects) {
             for (var key in ev.effects) {
                 if (Object.prototype.hasOwnProperty.call(ev.effects, key)) {
-                    CurrentState[key] = ev.effects[key];
-                    if (key === "mentalStatusMsg") CurrentState._customMental = true;
+                    SimState.case.currentState[key] = ev.effects[key];
+                    if (key === "mentalStatusMsg") SimState.case.currentState._customMental = true;
                 }
             }
         }
-        if (ev.whatNext) { CurrentState.whatNextMsg = ev.whatNext; }
+        if (ev.whatNext) { SimState.case.currentState.whatNextMsg = ev.whatNext; }
         if (ev.recordMsg) {
-            CurrentState.recordMsg = ev.recordMsg;
+            SimState.case.currentState.recordMsg = ev.recordMsg;
             RecordHeader();
         }
         if (ev.finalState !== undefined) {
-            CurrentState.finalState = ev.finalState;
+            SimState.case.currentState.finalState = ev.finalState;
         }
-        if (UserShowingWhatNowFlag && typeof ShowWhatNow === "function") { ShowWhatNow(); }
-        if (CurrentState.finalState !== 0) {
+        if (SimState.ui.showingWhatNowFlag && typeof ShowWhatNow === "function") { ShowWhatNow(); }
+        if (SimState.case.currentState.finalState !== 0) {
             FinalizeCaseOutcome();
             break;
         }
@@ -423,12 +423,12 @@ function ProcessModernEvents() {
         ConsumeBolusConditions(pendingBolusConds);
     }
     if (usedDefibThisTick) {
-        UserDefibedEnergy = 0;
+        SimState.hemo.defibedEnergy = 0;
     }
 
-    if (CurrentCase && typeof CurrentCase.onTick === "function" && CurrentState.finalState === 0) {
-        CurrentCase.onTick(1.0);
-        if (CurrentState.finalState !== 0) {
+    if (SimState.case.currentCase && typeof SimState.case.currentCase.onTick === "function" && SimState.case.currentState.finalState === 0) {
+        SimState.case.currentCase.onTick(1.0);
+        if (SimState.case.currentState.finalState !== 0) {
             FinalizeCaseOutcome();
         }
     }
@@ -460,28 +460,28 @@ function SetCurrentCase(optIndex) {
     var caseSel = $("caseList");
     var tmpIndex = (typeof optIndex === "number" && optIndex >= 1)
         ? optIndex
-        : (caseSel ? parseInt(caseSel.value, 10) : CurrentCaseIndex);
+        : (caseSel ? parseInt(caseSel.value, 10) : SimState.case.currentCaseIndex);
     if (!(tmpIndex >= 1) || !CaseData[tmpIndex]) { return; }
 
-    CurrentCaseIndex = tmpIndex;
-    CurrentCase = InstantiateCaseDefinition(CaseData[CurrentCaseIndex]);
-    if (CurrentCase && typeof CurrentCase.resetForRetry === "function") {
-        CurrentCase.resetForRetry();
+    SimState.case.currentCaseIndex = tmpIndex;
+    SimState.case.currentCase = InstantiateCaseDefinition(CaseData[SimState.case.currentCaseIndex]);
+    if (SimState.case.currentCase && typeof SimState.case.currentCase.resetForRetry === "function") {
+        SimState.case.currentCase.resetForRetry();
     }
 
     InitializeCaseParams();
-    CaseTimeInSec = 0;
-    UpdateOneSecCount = 0;
+    SimState.case.timeInSec = 0;
+    SimState.case.updateOneSecCount = 0;
     var currentTime = new Date().getTime();
-    LastOneSecUpdate = currentTime;
-    LastTenSecUpdate = currentTime;
-    CurrentStateIndex = 0;
-    UserConnectedThisCaseFlag = false;
+    SimState.case.lastOneSecUpdate = currentTime;
+    SimState.case.lastTenSecUpdate = currentTime;
+    SimState.case.currentStateIndex = 0;
+    SimState.monitor.connectedThisCaseFlag = false;
     ResetWaveformSynth();
     SetCurrentState();
-    NbpM = 0;
+    SimState.monitor.nbpM = 0;
 
-    UserCaseRunning = true;
+    SimState.case.running = true;
     if (SimState && SimState.ui) {
         SimState.ui.activeOverlay = null;
         SimState.ui.orNotification = false;
@@ -501,114 +501,114 @@ function SetCurrentCase(optIndex) {
         ShowPreopScreen();
     }
 
-    if (MyTimeout) { clearTimeout(MyTimeout); }
+    if (SimState.case.timeoutId) { clearTimeout(SimState.case.timeoutId); }
     $("btnGo").disabled = false;
     $("selNbpInterval").disabled = false;
     $("btnGo").className = "clsButtonEnabled";
     ResetA500GasMixer(false);
-    UserNbpModeStr = "deflating";
-    NbpM = -16;
-    UserNbpInterval = parseFloat($("selNbpInterval").value);
-    NbpTimer = Math.round(UserNbpInterval * 60);
+    SimState.monitor.nbpModeStr = "deflating";
+    SimState.monitor.nbpM = -16;
+    SimState.monitor.nbpInterval = parseFloat($("selNbpInterval").value);
+    SimState.monitor.nbpTimer = Math.round(SimState.monitor.nbpInterval * 60);
     UpdateNumberDisplay();
     if (typeof RefreshQuickDock === "function") RefreshQuickDock();
     if (typeof EnsureAudioCtx === "function") { EnsureAudioCtx(); }
     StartWaveformLoop();
-    MyTimeout = setTimeout(Update, TimeoutInterval);
+    SimState.case.timeoutId = setTimeout(Update, TimeoutInterval);
 }
 
 function SetCurrentState() {
-    CurrentState = Object.assign({}, StateDefault, CurrentCase.patient || {}, {
+    SimState.case.currentState = Object.assign({}, StateDefault, SimState.case.currentCase.patient || {}, {
         finalState: 0,
-        whatNextMsg: CurrentCase.initialWhatNext || "Establish IV access and monitor the patient.",
-        recordMsg: CurrentCase.initialRecordMsg || "Patient in OR awaiting induction.",
+        whatNextMsg: SimState.case.currentCase.initialWhatNext || "Establish IV access and monitor the patient.",
+        recordMsg: SimState.case.currentCase.initialRecordMsg || "Patient in OR awaiting induction.",
         _customMental: false
     });
 
-    StateStartTime = CaseTimeInSec;
+    SimState.case.stateStartTime = SimState.case.timeInSec;
 
-    if (PddHr == -99) {
-        PddHr = CurrentState.baseHr;
-        PddBaseHr = CurrentState.baseHr;
-        PddBaseSpRate = CurrentState.spRate;
-        PddAbpS = CurrentState.baseAbpS;
-        PddAbpD = CurrentState.baseAbpD;
-        PddAbpM = CurrentState.baseAbpM;
-        PddBaseAbpS = CurrentState.baseAbpS;
-        PddBaseAbpD = CurrentState.baseAbpD;
-        PddBaseAbpM = CurrentState.baseAbpM;
-        PddCvp = CurrentState.cvp;
-        PddBaseCvp = CurrentState.cvp;
-        PddPapS = CurrentState.papS;
-        PddPapD = CurrentState.papD;
-        PddPapM = CurrentState.papM;
-        PddPapW = CurrentState.papW;
-        PddBasePapS = CurrentState.papS;
-        PddBasePapD = CurrentState.papD;
-        PddBasePapM = CurrentState.papM;
-        PddBasePapW = CurrentState.papW;
-        PddCo = CurrentState.cardiacOutput;
-        PddBaseCo = CurrentState.cardiacOutput;
-        PrpMonRr = CurrentState.spontRr;
-        PrpGlucose = CurrentState.glucose;
-        PrpTemperature = CurrentState.temperature;
-        PrpHct = CurrentState.hct;
-        PrpPotassium = CurrentState.basePot;
-        PrpArtBicarb = CurrentState.baseBicarb;
-        PrpMv = CurrentState.spontRr * CurrentState.spontTv;
-        PrpSpO2 = (CurrentCase.initialSat !== undefined)
-            ? CurrentCase.initialSat
+    if (SimState.hemo.hr == -99) {
+        SimState.hemo.hr = SimState.case.currentState.baseHr;
+        SimState.hemo.baseHr = SimState.case.currentState.baseHr;
+        SimState.hemo.baseSpRate = SimState.case.currentState.spRate;
+        SimState.hemo.abpS = SimState.case.currentState.baseAbpS;
+        SimState.hemo.abpD = SimState.case.currentState.baseAbpD;
+        SimState.hemo.abpM = SimState.case.currentState.baseAbpM;
+        SimState.hemo.baseAbpS = SimState.case.currentState.baseAbpS;
+        SimState.hemo.baseAbpD = SimState.case.currentState.baseAbpD;
+        SimState.hemo.baseAbpM = SimState.case.currentState.baseAbpM;
+        SimState.hemo.cvp = SimState.case.currentState.cvp;
+        SimState.hemo.baseCvp = SimState.case.currentState.cvp;
+        SimState.hemo.papS = SimState.case.currentState.papS;
+        SimState.hemo.papD = SimState.case.currentState.papD;
+        SimState.hemo.papM = SimState.case.currentState.papM;
+        SimState.hemo.papW = SimState.case.currentState.papW;
+        SimState.hemo.basePapS = SimState.case.currentState.papS;
+        SimState.hemo.basePapD = SimState.case.currentState.papD;
+        SimState.hemo.basePapM = SimState.case.currentState.papM;
+        SimState.hemo.basePapW = SimState.case.currentState.papW;
+        SimState.hemo.co = SimState.case.currentState.cardiacOutput;
+        SimState.hemo.baseCo = SimState.case.currentState.cardiacOutput;
+        SimState.resp.monRr = SimState.case.currentState.spontRr;
+        SimState.abg.glucose = SimState.case.currentState.glucose;
+        SimState.hemo.temperature = SimState.case.currentState.temperature;
+        SimState.abg.hct = SimState.case.currentState.hct;
+        SimState.abg.potassium = SimState.case.currentState.basePot;
+        SimState.abg.artBicarb = SimState.case.currentState.baseBicarb;
+        SimState.resp.mv = SimState.case.currentState.spontRr * SimState.case.currentState.spontTv;
+        SimState.gas.spo2 = (SimState.case.currentCase.initialSat !== undefined)
+            ? SimState.case.currentCase.initialSat
             : ((typeof CaseDefault !== "undefined" && CaseDefault.initialSat !== undefined) ? CaseDefault.initialSat : 96);
     }
 
     PredictDrugDeltas();
     PredictRespParams();
-    HemoCurrentPoint = 0;
-    RespCurrentPoint = 1;
+    SimState.monitor.hemoCurrentPoint = 0;
+    SimState.monitor.respCurrentPoint = 1;
 
-    UserAdjustedHeadFlag = false;
-    UserCheckedTubeFlag = false;
-    UserDefibedEnergy = 0;
-    UserInsertedNasalFlag = false;
-    UserInsertedOralFlag = false;
-    UserMakeIncisionFlag = false;
-    UserSuctionedFlag = false;
-    UserTriedFoFlag = false;
-    UserTriedLaryTubeFlag = false;
-    UserTriedLmaFlag = false;
+    SimState.airway.adjustedHeadFlag = false;
+    SimState.airway.checkedTubeFlag = false;
+    SimState.hemo.defibedEnergy = 0;
+    SimState.airway.insertedNasalFlag = false;
+    SimState.airway.insertedOralFlag = false;
+    SimState.case.makeIncisionFlag = false;
+    SimState.airway.suctionedFlag = false;
+    SimState.airway.triedFoFlag = false;
+    SimState.airway.triedLaryTubeFlag = false;
+    SimState.airway.triedLmaFlag = false;
 
     RecordHeader();
-    if (UserShowingWhatNowFlag && typeof ShowWhatNow === "function") { ShowWhatNow(); }
+    if (SimState.ui.showingWhatNowFlag && typeof ShowWhatNow === "function") { ShowWhatNow(); }
 }
 
 function Update() {
     var currentTime = new Date().getTime();
     if (typeof IsSimPaused === "function" && IsSimPaused()) {
-        LastOneSecUpdate = currentTime;
-        LastTenSecUpdate = currentTime;
-        MyTimeout = setTimeout(Update, TimeoutInterval);
+        SimState.case.lastOneSecUpdate = currentTime;
+        SimState.case.lastTenSecUpdate = currentTime;
+        SimState.case.timeoutId = setTimeout(Update, TimeoutInterval);
         return;
     }
-    var caseActive = (!CurrentState || CurrentState.finalState == 0);
-    if (currentTime - LastOneSecUpdate >= 200) {
-        LastOneSecUpdate = currentTime;
+    var caseActive = (!SimState.case.currentState || SimState.case.currentState.finalState == 0);
+    if (currentTime - SimState.case.lastOneSecUpdate >= 200) {
+        SimState.case.lastOneSecUpdate = currentTime;
         if (caseActive) {
-            if (UpdateOneSecCount == 0) {
+            if (SimState.case.updateOneSecCount == 0) {
                 if (typeof ApplyDebugPinnedCe === "function") { ApplyDebugPinnedCe(); }
                 PredictDrugDeltas();
                 if (typeof ApplyDebugPinnedCe === "function") { ApplyDebugPinnedCe(); }
             }
-            else if (UpdateOneSecCount == 1) { PredictRespParams(); }
-            else if (UpdateOneSecCount == 2) { UpdateSurgeon(); }
-            else if (UpdateOneSecCount == 3) {
-                if (CurrentState.finalState == 0) {
+            else if (SimState.case.updateOneSecCount == 1) { PredictRespParams(); }
+            else if (SimState.case.updateOneSecCount == 2) { UpdateSurgeon(); }
+            else if (SimState.case.updateOneSecCount == 3) {
+                if (SimState.case.currentState.finalState == 0) {
                     ProcessModernEvents();
                     if (typeof StepDebugComplications === "function") { StepDebugComplications(1.0); }
                 }
             }
-            else if (UpdateOneSecCount == 4) {
-                if (CurrentState.finalState == 0) {
-                    CaseTimeInSec += 1;
+            else if (SimState.case.updateOneSecCount == 4) {
+                if (SimState.case.currentState.finalState == 0) {
+                    SimState.case.timeInSec += 1;
                     StepPocLabs(1);
                     RecordSample(false);
                 }
@@ -619,9 +619,9 @@ function Update() {
                 if (SimState && SimState.ui && SimState.ui.activeOverlay === "debug" && typeof RefreshDebugSuiteLive === "function") {
                     RefreshDebugSuiteLive();
                 }
-                UpdateOneSecCount = -1;
+                SimState.case.updateOneSecCount = -1;
             }
-            UpdateOneSecCount += 1;
+            SimState.case.updateOneSecCount += 1;
         } else {
             UpdateNumberDisplay();
             UpdateEhrHeader();
@@ -629,11 +629,11 @@ function Update() {
             if (SimState && SimState.ui && SimState.ui.activeOverlay === "debug" && typeof RefreshDebugSuiteLive === "function") {
                 RefreshDebugSuiteLive();
             }
-            UpdateOneSecCount = 0;
+            SimState.case.updateOneSecCount = 0;
         }
     }
-    if (currentTime - LastTenSecUpdate >= 10000) { LastTenSecUpdate = currentTime; }
-    MyTimeout = setTimeout(Update, TimeoutInterval);
+    if (currentTime - SimState.case.lastTenSecUpdate >= 10000) { SimState.case.lastTenSecUpdate = currentTime; }
+    SimState.case.timeoutId = setTimeout(Update, TimeoutInterval);
 }
 
 /**
@@ -646,15 +646,15 @@ function QueuePocLabOrder(panels) {
     var abg = SimState.abg;
     if (!Array.isArray(abg.pendingLabs)) abg.pendingLabs = [];
     var order = {
-        id: "lab_" + CaseTimeInSec + "_" + abg.pendingLabs.length,
+        id: "lab_" + SimState.case.timeInSec + "_" + abg.pendingLabs.length,
         panels: panels.slice(),
         remainingSec: 4,
         totalSec: 4,
-        orderedAtSec: CaseTimeInSec,
-        orderedAtStr: (typeof MakeTimeStr === "function") ? MakeTimeStr() : (CaseTimeInSec + "s")
+        orderedAtSec: SimState.case.timeInSec,
+        orderedAtStr: (typeof MakeTimeStr === "function") ? MakeTimeStr() : (SimState.case.timeInSec + "s")
     };
     abg.pendingLabs.push(order);
-    CaseLogStr2 += order.orderedAtStr + "  STAT POC lab drawn: " + panels.join(", ").toUpperCase() + ".\n";
+    SimState.ui.caseLogStr2 += order.orderedAtStr + "  STAT POC lab drawn: " + panels.join(", ").toUpperCase() + ".\n";
     return true;
 }
 
@@ -685,25 +685,25 @@ function StepPocLabs(dt) {
         for (var c = 0; c < completed.length; c++) {
             var item = completed[c];
             var snap = {
-                timeSec: CaseTimeInSec,
-                timeStr: (typeof MakeTimeStr === "function") ? MakeTimeStr() : (CaseTimeInSec + "s"),
+                timeSec: SimState.case.timeInSec,
+                timeStr: (typeof MakeTimeStr === "function") ? MakeTimeStr() : (SimState.case.timeInSec + "s"),
                 panels: item.panels,
-                ph: Number.isFinite(PrpArtPh) ? +PrpArtPh.toFixed(2) : 7.40,
-                pco2: Number.isFinite(PrpArtPco2) ? Math.round(PrpArtPco2) : 40,
-                po2: Number.isFinite(PrpArtPo2) ? Math.round(PrpArtPo2) : 95,
-                hco3: Number.isFinite(PrpArtBicarb) ? +PrpArtBicarb.toFixed(1) : 24.0,
+                ph: Number.isFinite(SimState.abg.artPh) ? +SimState.abg.artPh.toFixed(2) : 7.40,
+                pco2: Number.isFinite(SimState.abg.artPco2) ? Math.round(SimState.abg.artPco2) : 40,
+                po2: Number.isFinite(SimState.abg.artPo2) ? Math.round(SimState.abg.artPo2) : 95,
+                hco3: Number.isFinite(SimState.abg.artBicarb) ? +SimState.abg.artBicarb.toFixed(1) : 24.0,
                 be: Number.isFinite(PrpBaseExcess) ? +PrpBaseExcess.toFixed(1) : 0.0,
                 lactate: Number.isFinite(PrpLactate) ? +PrpLactate.toFixed(1) : 1.0,
-                hct: Number.isFinite(PrpHct) ? Math.round(PrpHct) : 40,
-                na: Number.isFinite(Number(CurrentState && CurrentState.sodium)) ? Math.round(Number(CurrentState.sodium)) : 140,
-                k: Number.isFinite(PrpPotassium) ? +PrpPotassium.toFixed(1) : 4.1,
+                hct: Number.isFinite(SimState.abg.hct) ? Math.round(SimState.abg.hct) : 40,
+                na: Number.isFinite(Number(SimState.case.currentState && SimState.case.currentState.sodium)) ? Math.round(Number(SimState.case.currentState.sodium)) : 140,
+                k: Number.isFinite(SimState.abg.potassium) ? +SimState.abg.potassium.toFixed(1) : 4.1,
                 ica: Number.isFinite(abg.ionizedCa) ? +abg.ionizedCa.toFixed(2) : 1.20,
-                glucose: Number.isFinite(PrpGlucose) ? Math.round(PrpGlucose) : 100,
+                glucose: Number.isFinite(SimState.abg.glucose) ? Math.round(SimState.abg.glucose) : 100,
                 act: Number.isFinite(abg.actSec) ? Math.round(abg.actSec) : 120
             };
             abg.labHistory.push(snap);
             if (abg.labHistory.length > 12) abg.labHistory.shift();
-            abg.lastLabDrawSec = CaseTimeInSec;
+            abg.lastLabDrawSec = SimState.case.timeInSec;
 
             var parts = [];
             if (item.panels.indexOf("abg") !== -1) {
@@ -713,7 +713,7 @@ function StepPocLabs(dt) {
             if (item.panels.indexOf("lytes") !== -1) parts.push("Na " + snap.na + " K+ " + snap.k.toFixed(1) + " iCa " + snap.ica.toFixed(2));
             if (item.panels.indexOf("gluc") !== -1) parts.push("Gluc " + snap.glucose);
             if (item.panels.indexOf("act") !== -1) parts.push("ACT " + snap.act + "s");
-            CaseLogStr2 += snap.timeStr + "  POC Result: " + parts.join(" | ") + "\n";
+            SimState.ui.caseLogStr2 += snap.timeStr + "  POC Result: " + parts.join(" | ") + "\n";
             if (typeof PushTimelineEvent === "function") {
                 PushTimelineEvent("lab", "POC Lab Result", parts.join(" | "), false);
             }
@@ -726,27 +726,27 @@ function StepPocLabs(dt) {
 }
 
 function UpdateSurgeon() {
-    if (!CurrentCase || !UserCaseRunning || (CurrentState && CurrentState.finalState !== 0)) { return; }
-    var closingDur = (CurrentCase.durationClosing !== undefined && CurrentCase.durationClosing !== null) ? CurrentCase.durationClosing : 180;
+    if (!SimState.case.currentCase || !SimState.case.running || (SimState.case.currentState && SimState.case.currentState.finalState !== 0)) { return; }
+    var closingDur = (SimState.case.currentCase.durationClosing !== undefined && SimState.case.currentCase.durationClosing !== null) ? SimState.case.currentCase.durationClosing : 180;
     var changed = false;
 
-    if ((UserSurgeonModeStr == "prepping") && (CaseTimeInSec - SurgeonStartTime >= CurrentCase.durationPrep)) {
-        UserSurgeonModeStr = "readyToMakeIncision";
+    if ((SimState.case.surgeonModeStr == "prepping") && (SimState.case.timeInSec - SimState.case.surgeonStartTime >= SimState.case.currentCase.durationPrep)) {
+        SimState.case.surgeonModeStr = "readyToMakeIncision";
         SimState.case.surgicalPhase = "readyToMakeIncision";
         changed = true;
-    } else if ((UserSurgeonModeStr == "makingIncision") && (CaseTimeInSec - SurgeonStartTime >= 10)) {
-        UserSurgeonModeStr = "operating";
+    } else if ((SimState.case.surgeonModeStr == "makingIncision") && (SimState.case.timeInSec - SimState.case.surgeonStartTime >= 10)) {
+        SimState.case.surgeonModeStr = "operating";
         SimState.case.surgicalPhase = "operating";
-        SurgeonStartTime = CaseTimeInSec;
-        ModernEventState.times["incision"] = CaseTimeInSec;
+        SimState.case.surgeonStartTime = SimState.case.timeInSec;
+        ModernEventState.times["incision"] = SimState.case.timeInSec;
         changed = true;
-    } else if ((UserSurgeonModeStr == "operating") && (CaseTimeInSec - SurgeonStartTime >= CurrentCase.durationSurgery)) {
-        UserSurgeonModeStr = "closing";
+    } else if ((SimState.case.surgeonModeStr == "operating") && (SimState.case.timeInSec - SimState.case.surgeonStartTime >= SimState.case.currentCase.durationSurgery)) {
+        SimState.case.surgeonModeStr = "closing";
         SimState.case.surgicalPhase = "closing";
-        SurgeonStartTime = CaseTimeInSec;
+        SimState.case.surgeonStartTime = SimState.case.timeInSec;
         changed = true;
-    } else if ((UserSurgeonModeStr == "closing") && (CaseTimeInSec - SurgeonStartTime >= closingDur)) {
-        UserSurgeonModeStr = "done";
+    } else if ((SimState.case.surgeonModeStr == "closing") && (SimState.case.timeInSec - SimState.case.surgeonStartTime >= closingDur)) {
+        SimState.case.surgeonModeStr = "done";
         SimState.case.surgicalPhase = "done";
         changed = true;
     }
@@ -772,8 +772,8 @@ function UpdateSurgeon() {
 }
 
 document.addEventListener("visibilitychange", function () {
-    if (document.hidden && UserCaseRunning && typeof ClickBtnTime === "function") {
-        var alreadyPaused = (typeof IsSimPaused === "function") ? IsSimPaused() : !MyTimeout;
+    if (document.hidden && SimState.case.running && typeof ClickBtnTime === "function") {
+        var alreadyPaused = (typeof IsSimPaused === "function") ? IsSimPaused() : !SimState.case.timeoutId;
         if (!alreadyPaused) {
             ClickBtnTime();
         }

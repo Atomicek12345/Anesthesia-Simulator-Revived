@@ -28,17 +28,17 @@ function CcSaveState(inst, keys) {
     if (!inst.saved) inst.saved = {};
     for (var i = 0; i < keys.length; i++) {
         var k = keys[i];
-        if (inst.saved[k] === undefined && CurrentState) {
-            inst.saved[k] = CurrentState[k];
+        if (inst.saved[k] === undefined && SimState.case.currentState) {
+            inst.saved[k] = SimState.case.currentState[k];
         }
     }
 }
 
 function CcRestoreState(inst) {
-    if (!inst.saved || !CurrentState) return;
+    if (!inst.saved || !SimState.case.currentState) return;
     for (var k in inst.saved) {
         if (Object.prototype.hasOwnProperty.call(inst.saved, k)) {
-            CurrentState[k] = inst.saved[k];
+            SimState.case.currentState[k] = inst.saved[k];
         }
     }
 }
@@ -48,7 +48,7 @@ function CcRestoreState(inst) {
  * @returns {number} Weight in kg.
  */
 function CcPatientWeight() {
-    return Math.max(3, (CurrentCase && CurrentCase.leanBodyMass) ? CurrentCase.leanBodyMass : 70);
+    return Math.max(3, (SimState.case.currentCase && SimState.case.currentCase.leanBodyMass) ? SimState.case.currentCase.leanBodyMass : 70);
 }
 
 /**
@@ -81,9 +81,9 @@ function CcDropBp(inst, sbpDropFrac, dbpDropFrac) {
     CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM"]);
     var sFloor = Math.max(38, Math.round(inst.saved.baseAbpS * 0.45));
     var dFloor = Math.max(22, Math.round(inst.saved.baseAbpD * 0.45));
-    CurrentState.baseAbpS = Math.max(sFloor, Math.round(CurrentState.baseAbpS * (1 - sbpDropFrac)));
-    CurrentState.baseAbpD = Math.max(dFloor, Math.round(CurrentState.baseAbpD * (1 - dbpDropFrac)));
-    CurrentState.baseAbpM = Math.round((CurrentState.baseAbpS + 2 * CurrentState.baseAbpD) / 3);
+    SimState.case.currentState.baseAbpS = Math.max(sFloor, Math.round(SimState.case.currentState.baseAbpS * (1 - sbpDropFrac)));
+    SimState.case.currentState.baseAbpD = Math.max(dFloor, Math.round(SimState.case.currentState.baseAbpD * (1 - dbpDropFrac)));
+    SimState.case.currentState.baseAbpM = Math.round((SimState.case.currentState.baseAbpS + 2 * SimState.case.currentState.baseAbpD) / 3);
 }
 
 /**
@@ -96,9 +96,9 @@ function CcDropBp(inst, sbpDropFrac, dbpDropFrac) {
 function CcRecoverBp(inst, dt, rateS, rateD) {
     if (!inst.saved) return;
     var scale = Math.max(0.5, (inst.saved.baseAbpS || 110) / 115);
-    CurrentState.baseAbpS = Math.min(inst.saved.baseAbpS, CurrentState.baseAbpS + rateS * scale * dt);
-    CurrentState.baseAbpD = Math.min(inst.saved.baseAbpD, CurrentState.baseAbpD + rateD * scale * dt);
-    CurrentState.baseAbpM = Math.round((CurrentState.baseAbpS + 2 * CurrentState.baseAbpD) / 3);
+    SimState.case.currentState.baseAbpS = Math.min(inst.saved.baseAbpS, SimState.case.currentState.baseAbpS + rateS * scale * dt);
+    SimState.case.currentState.baseAbpD = Math.min(inst.saved.baseAbpD, SimState.case.currentState.baseAbpD + rateD * scale * dt);
+    SimState.case.currentState.baseAbpM = Math.round((SimState.case.currentState.baseAbpS + 2 * SimState.case.currentState.baseAbpD) / 3);
 }
 
 /**
@@ -110,8 +110,8 @@ function CcRaiseHr(inst, deltaHr) {
     CcSaveState(inst, ["baseHr", "spRate"]);
     var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
     var maxHr = (cat === "neonatal") ? 195 : ((cat === "pediatric") ? 175 : 160);
-    CurrentState.baseHr = Math.min(maxHr, CurrentState.baseHr + deltaHr);
-    CurrentState.spRate = CurrentState.baseHr;
+    SimState.case.currentState.baseHr = Math.min(maxHr, SimState.case.currentState.baseHr + deltaHr);
+    SimState.case.currentState.spRate = SimState.case.currentState.baseHr;
 }
 
 /**
@@ -121,7 +121,7 @@ function CcRaiseHr(inst, deltaHr) {
  */
 function CcScaledPip(adultTarget) {
     var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
-    var basePip = (CurrentState && CurrentState.contPip) ? CurrentState.contPip : 20;
+    var basePip = (SimState.case.currentState && SimState.case.currentState.contPip) ? SimState.case.currentState.contPip : 20;
     if (cat === "neonatal") {
         return Math.min(30, Math.max(basePip + 10, adultTarget - 8));
     }
@@ -156,26 +156,26 @@ var ComplicationCatalog = [
             inst.hint = "CRISIS: Anaphylaxis after Cefazolin! Give Epinephrine, 100% O2, IVF bolus, Hydrocortisone/Diphenhydramine, Albuterol.";
             CcDropBp(inst, 0.46, 0.42);
             CcRaiseHr(inst, 38);
-            CurrentState.contPip = CcScaledPip(38);
-            CurrentState.airwayStr = "restricted";
-            CurrentState.sat20 = 78; CurrentState.sat40 = 86; CurrentState.sat100 = 92;
-            CurrentState.breathSoundsMsg = "Diffuse expiratory wheezing; high peak pressures.";
-            CurrentState.skinMsg = "Flushed urticarial rash across chest and neck.";
+            SimState.case.currentState.contPip = CcScaledPip(38);
+            SimState.case.currentState.airwayStr = "restricted";
+            SimState.case.currentState.sat20 = 78; SimState.case.currentState.sat40 = 86; SimState.case.currentState.sat100 = 92;
+            SimState.case.currentState.breathSoundsMsg = "Diffuse expiratory wheezing; high peak pressures.";
+            SimState.case.currentState.skinMsg = "Flushed urticarial rash across chest and neck.";
         },
         onTick: function (inst, dt) {
             if (CcDrugCe("Epinephrine") >= 0.08) inst.epiGiven = true;
             if (inst.epiGiven) {
                 CcRecoverBp(inst, dt, 2.2, 1.2);
-                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 0.9 * dt);
-                CurrentState.sat20 = Math.min(inst.saved.sat20 || 93, CurrentState.sat20 + 1.2 * dt);
-                CurrentState.sat40 = Math.min(inst.saved.sat40 || 98, CurrentState.sat40 + 1.0 * dt);
-                CurrentState.sat100 = Math.min(inst.saved.sat100 || 100, CurrentState.sat100 + 0.8 * dt);
+                SimState.case.currentState.contPip = Math.max(inst.saved.contPip || 22, SimState.case.currentState.contPip - 0.9 * dt);
+                SimState.case.currentState.sat20 = Math.min(inst.saved.sat20 || 93, SimState.case.currentState.sat20 + 1.2 * dt);
+                SimState.case.currentState.sat40 = Math.min(inst.saved.sat40 || 98, SimState.case.currentState.sat40 + 1.0 * dt);
+                SimState.case.currentState.sat100 = Math.min(inst.saved.sat100 || 100, SimState.case.currentState.sat100 + 0.8 * dt);
             } else if (CcDrugCe("Albuterol") >= 0.08) {
-                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 0.5 * dt);
+                SimState.case.currentState.contPip = Math.max(inst.saved.contPip || 22, SimState.case.currentState.contPip - 0.5 * dt);
             }
         },
         isResolved: function (inst) {
-            return Boolean(inst.epiGiven && PddAbpM >= CcMinMapForPatient() && PrpSpO2 >= 92);
+            return Boolean(inst.epiGiven && SimState.hemo.abpM >= CcMinMapForPatient() && SimState.gas.spo2 >= 92);
         },
         onResolve: function (inst) {
             CcRestoreState(inst);
@@ -194,25 +194,25 @@ var ComplicationCatalog = [
             inst.hint = "CRISIS: Severe anaphylactic shock following Rocuronium! Give Epinephrine + IVF bolus + 100% O2.";
             CcDropBp(inst, 0.48, 0.44);
             CcRaiseHr(inst, 42);
-            CurrentState.contPip = CcScaledPip(39);
-            CurrentState.airwayStr = "restricted";
-            CurrentState.sat20 = 76; CurrentState.sat40 = 85; CurrentState.sat100 = 91;
-            CurrentState.breathSoundsMsg = "Tight bilateral wheezing, elevated PIP.";
-            CurrentState.skinMsg = "Generalized erythema and periorbital edema.";
+            SimState.case.currentState.contPip = CcScaledPip(39);
+            SimState.case.currentState.airwayStr = "restricted";
+            SimState.case.currentState.sat20 = 76; SimState.case.currentState.sat40 = 85; SimState.case.currentState.sat100 = 91;
+            SimState.case.currentState.breathSoundsMsg = "Tight bilateral wheezing, elevated PIP.";
+            SimState.case.currentState.skinMsg = "Generalized erythema and periorbital edema.";
         },
         onTick: function (inst, dt) {
             if (CcDrugCe("Epinephrine") >= 0.08) inst.epiGiven = true;
             if (inst.epiGiven) {
                 CcRecoverBp(inst, dt, 2.4, 1.3);
-                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 0.9 * dt);
-                CurrentState.sat20 = Math.min(inst.saved.sat20 || 93, CurrentState.sat20 + 1.2 * dt);
-                CurrentState.sat40 = Math.min(inst.saved.sat40 || 98, CurrentState.sat40 + 1.0 * dt);
-                CurrentState.sat100 = Math.min(inst.saved.sat100 || 100, CurrentState.sat100 + 0.8 * dt);
+                SimState.case.currentState.contPip = Math.max(inst.saved.contPip || 22, SimState.case.currentState.contPip - 0.9 * dt);
+                SimState.case.currentState.sat20 = Math.min(inst.saved.sat20 || 93, SimState.case.currentState.sat20 + 1.2 * dt);
+                SimState.case.currentState.sat40 = Math.min(inst.saved.sat40 || 98, SimState.case.currentState.sat40 + 1.0 * dt);
+                SimState.case.currentState.sat100 = Math.min(inst.saved.sat100 || 100, SimState.case.currentState.sat100 + 0.8 * dt);
             } else if (CcDrugCe("Albuterol") >= 0.08) {
-                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 0.5 * dt);
+                SimState.case.currentState.contPip = Math.max(inst.saved.contPip || 22, SimState.case.currentState.contPip - 0.5 * dt);
             }
         },
-        isResolved: function (inst) { return Boolean(inst.epiGiven && PddAbpM >= CcMinMapForPatient() && PrpSpO2 >= 92); },
+        isResolved: function (inst) { return Boolean(inst.epiGiven && SimState.hemo.abpM >= CcMinMapForPatient() && SimState.gas.spo2 >= 92); },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Quaternary ammonium epitope anaphylaxis triggered by aminosteroid NMB administration.",
         fixSummary: "Epinephrine titration, rapid IV crystalloid resuscitation, consider Sugammadex, steroids + antihistamines."
@@ -228,25 +228,25 @@ var ComplicationCatalog = [
             inst.hint = "CRISIS: Anaphylaxis after Succinylcholine! Administer Epinephrine, IVF, 100% O2.";
             CcDropBp(inst, 0.45, 0.40);
             CcRaiseHr(inst, 40);
-            CurrentState.contPip = CcScaledPip(37);
-            CurrentState.airwayStr = "restricted";
-            CurrentState.sat20 = 78; CurrentState.sat40 = 86; CurrentState.sat100 = 92;
-            CurrentState.breathSoundsMsg = "Marked bronchospasm after induction.";
-            CurrentState.skinMsg = "Flushed skin and urticaria.";
+            SimState.case.currentState.contPip = CcScaledPip(37);
+            SimState.case.currentState.airwayStr = "restricted";
+            SimState.case.currentState.sat20 = 78; SimState.case.currentState.sat40 = 86; SimState.case.currentState.sat100 = 92;
+            SimState.case.currentState.breathSoundsMsg = "Marked bronchospasm after induction.";
+            SimState.case.currentState.skinMsg = "Flushed skin and urticaria.";
         },
         onTick: function (inst, dt) {
             if (CcDrugCe("Epinephrine") >= 0.08) inst.epiGiven = true;
             if (inst.epiGiven) {
                 CcRecoverBp(inst, dt, 2.2, 1.2);
-                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 0.9 * dt);
-                CurrentState.sat20 = Math.min(inst.saved.sat20 || 93, CurrentState.sat20 + 1.2 * dt);
-                CurrentState.sat40 = Math.min(inst.saved.sat40 || 98, CurrentState.sat40 + 1.0 * dt);
-                CurrentState.sat100 = Math.min(inst.saved.sat100 || 100, CurrentState.sat100 + 0.8 * dt);
+                SimState.case.currentState.contPip = Math.max(inst.saved.contPip || 22, SimState.case.currentState.contPip - 0.9 * dt);
+                SimState.case.currentState.sat20 = Math.min(inst.saved.sat20 || 93, SimState.case.currentState.sat20 + 1.2 * dt);
+                SimState.case.currentState.sat40 = Math.min(inst.saved.sat40 || 98, SimState.case.currentState.sat40 + 1.0 * dt);
+                SimState.case.currentState.sat100 = Math.min(inst.saved.sat100 || 100, SimState.case.currentState.sat100 + 0.8 * dt);
             } else if (CcDrugCe("Albuterol") >= 0.08) {
-                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 0.5 * dt);
+                SimState.case.currentState.contPip = Math.max(inst.saved.contPip || 22, SimState.case.currentState.contPip - 0.5 * dt);
             }
         },
-        isResolved: function (inst) { return Boolean(inst.epiGiven && PddAbpM >= CcMinMapForPatient() && PrpSpO2 >= 92); },
+        isResolved: function (inst) { return Boolean(inst.epiGiven && SimState.hemo.abpM >= CcMinMapForPatient() && SimState.gas.spo2 >= 92); },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Immediate hypersensitivity reaction to succinylcholine.",
         fixSummary: "Treat promptly with Epinephrine, IVF bolus, 100% O2, and steroids."
@@ -261,11 +261,11 @@ var ComplicationCatalog = [
             CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM", "papS", "papD", "papM"]);
             inst.hint = "ALERT: Protamine reaction - hypotension and elevated PA pressure. Support BP and ventilate with 100% O2.";
             CcDropBp(inst, 0.30, 0.25);
-            CurrentState.papS = (CurrentState.papS || 24) + CcScaledPapDelta(18);
-            CurrentState.papM = (CurrentState.papM || 15) + CcScaledPapDelta(12);
+            SimState.case.currentState.papS = (SimState.case.currentState.papS || 24) + CcScaledPapDelta(18);
+            SimState.case.currentState.papM = (SimState.case.currentState.papM || 15) + CcScaledPapDelta(12);
         },
         onTick: function () {},
-        isResolved: function (inst) { return (CaseTimeInSec - inst.startTimeSec >= 35) && PddAbpM >= CcMinMapForPatient() + 2; },
+        isResolved: function (inst) { return (SimState.case.timeInSec - inst.startTimeSec >= 35) && SimState.hemo.abpM >= CcMinMapForPatient() + 2; },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Rapid protamine administration can release thromboxane A2 causing acute RV afterload surge and systemic hypotension.",
         fixSummary: "Stop protamine, support SVR/RV with Epinephrine/vasopressors, 100% O2."
@@ -275,14 +275,14 @@ var ComplicationCatalog = [
         name: "Albumin Infusion Reaction",
         cat: "Allergy",
         phases: ["maintenance"],
-        trigger: function () { return PddTalb >= CcFluidScaled(250) && PddAbpM < CcMinMapForPatient() + 5; },
+        trigger: function () { return SimState.fluids.totalAlb >= CcFluidScaled(250) && SimState.hemo.abpM < CcMinMapForPatient() + 5; },
         onStart: function (inst) {
             CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM"]);
             inst.hint = "Hypotension and flushing following Albumin administration. Support BP with vasopressors and Diphenhydramine.";
             CcDropBp(inst, 0.24, 0.20);
         },
         onTick: function () {},
-        isResolved: function (inst) { return (CaseTimeInSec - inst.startTimeSec >= 30) && PddAbpM >= CcMinMapForPatient() + 5; },
+        isResolved: function (inst) { return (SimState.case.timeInSec - inst.startTimeSec >= 30) && SimState.hemo.abpM >= CcMinMapForPatient() + 5; },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Anaphylactoid vasodilatory reaction to colloid stabilizers.",
         fixSummary: "Hold albumin, give Phenylephrine/Ephedrine and Diphenhydramine."
@@ -299,7 +299,7 @@ var ComplicationCatalog = [
             CcDropBp(inst, 0.20, 0.18);
         },
         onTick: function () {},
-        isResolved: function (inst) { return (CaseTimeInSec - inst.startTimeSec >= 25) && PddAbpM >= CcMinMapForPatient() + 2; },
+        isResolved: function (inst) { return (SimState.case.timeInSec - inst.startTimeSec >= 25) && SimState.hemo.abpM >= CcMinMapForPatient() + 2; },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Non-immunologic mast cell histamine release following rapid large morphine boluses.",
         fixSummary: "Administer small vasopressor bolus and IV fluid."
@@ -313,11 +313,11 @@ var ComplicationCatalog = [
         onStart: function (inst) {
             CcSaveState(inst, ["contPip", "breathSoundsMsg"]);
             inst.hint = "CRISIS: Wooden chest syndrome! Unable to bag-ventilate after high-dose opioid. Give Rocuronium or Succinylcholine (or Naloxone).";
-            CurrentState.contPip = 44;
-            CurrentState.breathSoundsMsg = "Silent chest, extreme resistance to bag ventilation (thoracic rigidity).";
+            SimState.case.currentState.contPip = 44;
+            SimState.case.currentState.breathSoundsMsg = "Silent chest, extreme resistance to bag ventilation (thoracic rigidity).";
         },
         onTick: function () {},
-        isResolved: function () { return PddNmb >= 0.5 || CcDrugCe("Naloxone") >= 0.2 || (PddDoa < 0.3 && CcDrugCe("Fentanyl") < 0.3); },
+        isResolved: function () { return SimState.drugs.nmb >= 0.5 || CcDrugCe("Naloxone") >= 0.2 || (SimState.drugs.doa < 0.3 && CcDrugCe("Fentanyl") < 0.3); },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Central mu-receptor mediated thoracoabdominal skeletal muscle rigidity impairing ventilation.",
         fixSummary: "Administer fast-acting neuromuscular blocker (Succinylcholine or Rocuronium) or Naloxone."
@@ -327,10 +327,10 @@ var ComplicationCatalog = [
         name: "Esophageal Intubation",
         cat: "Airway",
         phases: ["induction"],
-        trigger: function () { return UserAirwayStr === "tube" && PrpTubeStatusStr === "tubeInEsophagus"; },
+        trigger: function () { return SimState.airway.airwayStr === "tube" && SimState.airway.tubeStatusStr === "tubeInEsophagus"; },
         onStart: function (inst) { inst.hint = "CRITICAL: Absent EtCO2 & falling SpO2 - esophageal intubation! Verify by laryngoscopy/FO and re-intubate trachea."; },
         onTick: function () {},
-        isResolved: function () { return UserAirwayStr !== "tube" || PrpTubeStatusStr === "tubeInTrachea"; },
+        isResolved: function () { return SimState.airway.airwayStr !== "tube" || SimState.airway.tubeStatusStr === "tubeInTrachea"; },
         onResolve: function (inst) {
             if (inst && inst.saved && inst.saved.rhythm && inst.saved.rhythm !== "Asystole1" && inst.saved.rhythm !== "Vfib2") {
                 CcRestoreState(inst);
@@ -344,10 +344,10 @@ var ComplicationCatalog = [
         name: "Supraglottic / Shallow ETT Migration",
         cat: "Airway",
         phases: ["maintenance"],
-        trigger: function () { return UserAirwayStr === "tube" && PrpTubeStatusStr === "tubeAboveCords"; },
+        trigger: function () { return SimState.airway.airwayStr === "tube" && SimState.airway.tubeStatusStr === "tubeAboveCords"; },
         onStart: function (inst) { inst.hint = "ETT tip migrated above vocal cords! Advance tube depth on Airway tab."; },
         onTick: function () {},
-        isResolved: function () { return UserAirwayStr !== "tube" || PrpTubeStatusStr === "tubeInTrachea"; },
+        isResolved: function () { return SimState.airway.airwayStr !== "tube" || SimState.airway.tubeStatusStr === "tubeInTrachea"; },
         onResolve: function () {},
         explain: "Shallow ETT depth withdraws cuff above the glottis causing massive circuit leak.",
         fixSummary: "Advance ETT back to appropriate centimeter mark."
@@ -357,10 +357,10 @@ var ComplicationCatalog = [
         name: "LMA Positive-Pressure Leak",
         cat: "Airway",
         phases: ["maintenance"],
-        trigger: function () { return UserAirwayStr === "lma" && PrpMonPip > 24; },
+        trigger: function () { return SimState.airway.airwayStr === "lma" && SimState.resp.monPip > 24; },
         onStart: function (inst) { inst.hint = "Airway pressure >24 cmH2O causing LMA leak. Lower TV/Pinsp or convert to ETT."; },
         onTick: function () {},
-        isResolved: function () { return UserAirwayStr !== "lma" || PrpMonPip <= 22; },
+        isResolved: function () { return SimState.airway.airwayStr !== "lma" || SimState.resp.monPip <= 22; },
         onResolve: function () {},
         explain: "Supraglottic seal fails above ~24 cmH2O risking gastric insufflation.",
         fixSummary: "Reduce inspiratory pressure/tidal volume or place an ETT."
@@ -370,10 +370,10 @@ var ComplicationCatalog = [
         name: "PSV Apnea",
         cat: "Ventilation",
         phases: ["maintenance"],
-        trigger: function () { return UserBreathModeStr === "ventilator" && UserVentSubMode === "PSV" && PrpSpontEffort < 0.15; },
+        trigger: function () { return SimState.vent.breathModeStr === "ventilator" && UserVentSubMode === "PSV" && PrpSpontEffort < 0.15; },
         onStart: function (inst) { inst.hint = "Patient apneic on PSV! Switch to VC-CMV/PC-CMV, enable Apnea Backup, or lighten anesthetic/opioid."; },
         onTick: function () {},
-        isResolved: function () { return UserBreathModeStr !== "ventilator" || UserVentSubMode !== "PSV" || PrpSpontEffort >= 0.25; },
+        isResolved: function () { return SimState.vent.breathModeStr !== "ventilator" || UserVentSubMode !== "PSV" || PrpSpontEffort >= 0.25; },
         onResolve: function () {},
         explain: "Deep anesthesia or opioid suppresses respiratory drive below PSV trigger threshold.",
         fixSummary: "Switch ventilator to controlled ventilation (VC-CMV or PC-CMV)."
@@ -386,7 +386,7 @@ var ComplicationCatalog = [
         trigger: function () {
             var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
             var bradyThresh = (cat === "neonatal") ? 85 : ((cat === "pediatric") ? 68 : 52);
-            return CcDrugCe("Neostigmine") >= 0.25 && CcDrugCe("Glycopyrrolate") < 0.08 && CcDrugCe("Atropine") < 0.08 && PddHr < bradyThresh;
+            return CcDrugCe("Neostigmine") >= 0.25 && CcDrugCe("Glycopyrrolate") < 0.08 && CcDrugCe("Atropine") < 0.08 && SimState.hemo.hr < bradyThresh;
         },
         onStart: function (inst) {
             CcSaveState(inst, ["baseHr", "spRate"]);
@@ -394,14 +394,14 @@ var ComplicationCatalog = [
             var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
             var hrDrop = (cat === "neonatal") ? 40 : ((cat === "pediatric") ? 34 : 28);
             var hrFloor = (cat === "neonatal") ? 55 : ((cat === "pediatric") ? 45 : 34);
-            CurrentState.baseHr = Math.max(hrFloor, CurrentState.baseHr - hrDrop);
-            CurrentState.spRate = CurrentState.baseHr;
+            SimState.case.currentState.baseHr = Math.max(hrFloor, SimState.case.currentState.baseHr - hrDrop);
+            SimState.case.currentState.spRate = SimState.case.currentState.baseHr;
         },
         onTick: function () {},
         isResolved: function () {
             var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
             var okHr = (cat === "neonatal") ? 100 : ((cat === "pediatric") ? 82 : 58);
-            return CcDrugCe("Glycopyrrolate") >= 0.08 || CcDrugCe("Atropine") >= 0.08 || PddHr >= okHr;
+            return CcDrugCe("Glycopyrrolate") >= 0.08 || CcDrugCe("Atropine") >= 0.08 || SimState.hemo.hr >= okHr;
         },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Cholinergic muscarinic stimulation of SA/AV nodes without co-administered anticholinergic.",
@@ -412,15 +412,15 @@ var ComplicationCatalog = [
         name: "Hyperchloremic Acidosis (Excessive Normal Saline)",
         cat: "Metabolic",
         phases: ["maintenance"],
-        trigger: function () { return PddTns >= CcFluidScaled(2500); },
+        trigger: function () { return SimState.fluids.totalNs >= CcFluidScaled(2500); },
         onStart: function (inst) {
             inst.hint = "Large Normal Saline volume causing non-anion gap metabolic acidosis. Switch to LR or Plasma-Lyte.";
             inst.acidShift = 4.0;
-            PddAddedBicarb -= inst.acidShift;
+            SimState.abg.addedBicarb -= inst.acidShift;
         },
         onTick: function () {},
-        isResolved: function () { return PddTlr + PddTpl >= CcFluidScaled(500) || PrpArtPh >= 7.32; },
-        onResolve: function (inst) { PddAddedBicarb += (inst.acidShift || 0); inst.acidShift = 0; },
+        isResolved: function () { return SimState.fluids.totalLr + SimState.fluids.totalPl >= CcFluidScaled(500) || SimState.abg.artPh >= 7.32; },
+        onResolve: function (inst) { SimState.abg.addedBicarb += (inst.acidShift || 0); inst.acidShift = 0; },
         explain: "0.9% NaCl supraphysiologic chloride load reduces strong ion difference.",
         fixSummary: "Transition IV maintenance/resuscitation to balanced crystalloid (LR or Plasma-Lyte)."
     },
@@ -429,10 +429,10 @@ var ComplicationCatalog = [
         name: "Iatrogenic Hypoglycemia",
         cat: "Metabolic",
         phases: ["maintenance", "emergence"],
-        trigger: function () { return PrpGlucose < 60; },
+        trigger: function () { return SimState.abg.glucose < 60; },
         onStart: function (inst) { inst.hint = "CRITICAL HYPOGLYCEMIA (Glucose < 60 mg/dL)! Administer Dextrose 50% (D50) immediately."; },
         onTick: function () {},
-        isResolved: function () { return PrpGlucose >= 75; },
+        isResolved: function () { return SimState.abg.glucose >= 75; },
         onResolve: function () {},
         explain: "Excessive insulin administration depletes circulating glucose.",
         fixSummary: "Administer Dextrose50 IV bolus and recheck blood glucose."
@@ -442,7 +442,7 @@ var ComplicationCatalog = [
         name: "Citrate-Induced Hypocalcemia (Massive PRBC)",
         cat: "Metabolic",
         phases: ["maintenance"],
-        trigger: function () { return PddTprbc >= CcFluidScaled(900) && (SimState.abg.calciumLoad || 0) < 1; },
+        trigger: function () { return SimState.fluids.totalPrbc >= CcFluidScaled(900) && (SimState.abg.calciumLoad || 0) < 1; },
         onStart: function (inst) {
             CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM"]);
             inst.hint = "Massive transfusion citrate toxicity - hypotension from hypocalcemia! Give IV Calcium.";
@@ -459,10 +459,10 @@ var ComplicationCatalog = [
         name: "Hypoxic Fresh Gas Mixture",
         cat: "Equipment",
         phases: ["induction", "maintenance", "emergence"],
-        trigger: function () { return UserCaseRunning && PrpTotalFlow > 0 && (PrpFiO2 < 21 || (UserCarrierStr === "N2O" && PrpFiO2 < 25)); },
+        trigger: function () { return SimState.case.running && SimState.vent.totalFlow > 0 && (SimState.gas.fiO2 < 21 || (SimState.vent.carrierStr === "N2O" && SimState.gas.fiO2 < 25)); },
         onStart: function (inst) { inst.hint = "ALARM: Hypoxic inspired O2 mixture! Increase FiO2 / hit O2+ flush."; },
         onTick: function () {},
-        isResolved: function () { return PrpFiO2 >= 25; },
+        isResolved: function () { return SimState.gas.fiO2 >= 25; },
         onResolve: function () {},
         explain: "Low inspired oxygen fraction risks severe arterial hypoxemia.",
         fixSummary: "Increase FiO2 >= 30% and press O2+ flush if needed."
@@ -485,18 +485,18 @@ var ComplicationCatalog = [
         name: "Intraoperative Light Anesthesia / Awareness",
         cat: "Anesthesia",
         phases: ["maintenance"],
-        trigger: function () { return UserSurgeonModeStr === "operating" && PddDoa < 0.42 && PddNmb >= 0.6; },
+        trigger: function () { return SimState.case.surgeonModeStr === "operating" && SimState.drugs.doa < 0.42 && SimState.drugs.nmb >= 0.6; },
         onStart: function (inst) {
             CcSaveState(inst, ["baseHr", "spRate", "baseAbpS", "baseAbpD", "baseAbpM"]);
             inst.hint = "WARNING: Patient paralyzed with inadequate hypnotic depth (DOA low, HR/BP rising)! Increase volatile agent or give Propofol.";
             CcRaiseHr(inst, 24);
-            var sScale = Math.max(0.6, CurrentState.baseAbpS / 115);
-            CurrentState.baseAbpS = Math.min(200, Math.round(CurrentState.baseAbpS + 32 * sScale));
-            CurrentState.baseAbpD = Math.min(125, Math.round(CurrentState.baseAbpD + 16 * sScale));
-            CurrentState.baseAbpM = Math.round((CurrentState.baseAbpS + 2 * CurrentState.baseAbpD) / 3);
+            var sScale = Math.max(0.6, SimState.case.currentState.baseAbpS / 115);
+            SimState.case.currentState.baseAbpS = Math.min(200, Math.round(SimState.case.currentState.baseAbpS + 32 * sScale));
+            SimState.case.currentState.baseAbpD = Math.min(125, Math.round(SimState.case.currentState.baseAbpD + 16 * sScale));
+            SimState.case.currentState.baseAbpM = Math.round((SimState.case.currentState.baseAbpS + 2 * SimState.case.currentState.baseAbpD) / 3);
         },
         onTick: function () {},
-        isResolved: function () { return PddDoa >= 0.65 || UserSurgeonModeStr !== "operating"; },
+        isResolved: function () { return SimState.drugs.doa >= 0.65 || SimState.case.surgeonModeStr !== "operating"; },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Neuromuscular blockade masks movement while insufficient hypnotic/MAC allows awareness and sympathetic surge.",
         fixSummary: "Deepen volatile anesthetic or give IV hypnotic (Propofol/Midazolam) + analgesia."
@@ -506,10 +506,10 @@ var ComplicationCatalog = [
         name: "Volatile / Hypnotic Overdose",
         cat: "Anesthesia",
         phases: ["maintenance"],
-        trigger: function () { return (PrpMac > 2.4 || PddDoa > 1.8) && PddAbpM < 55; },
+        trigger: function () { return (SimState.gas.mac > 2.4 || SimState.drugs.doa > 1.8) && SimState.hemo.abpM < 55; },
         onStart: function (inst) { inst.hint = "Severe hypotension from excessive anesthetic depth! Dial down vaporizer & support BP."; },
         onTick: function () {},
-        isResolved: function () { return PrpMac <= 1.6 && PddAbpM >= 60; },
+        isResolved: function () { return SimState.gas.mac <= 1.6 && SimState.hemo.abpM >= 60; },
         onResolve: function () {},
         explain: "Excessive MAC causes profound myocardial depression and systemic vasodilation.",
         fixSummary: "Decrease vaporizer concentration, increase FGF, and give Ephedrine/Phenylephrine."
@@ -519,10 +519,10 @@ var ComplicationCatalog = [
         name: "Nitrous Oxide Diffusion Hypoxia",
         cat: "Gas",
         phases: ["emergence"],
-        trigger: function () { return PrpAlvN2O > 25 && UserCarrierStr === "AIR" && UserSetO2Pct < 30 && PrpSpO2 < 91; },
+        trigger: function () { return SimState.gas.alvN2O > 25 && SimState.vent.carrierStr === "AIR" && SimState.vent.setO2Pct < 30 && SimState.gas.spo2 < 91; },
         onStart: function (inst) { inst.hint = "Diffusion hypoxia on emergence after N2O! Deliver 100% O2 for 3-5 minutes."; },
         onTick: function () {},
-        isResolved: function () { return PrpAlvN2O < 8 || PrpSpO2 >= 94; },
+        isResolved: function () { return SimState.gas.alvN2O < 8 || SimState.gas.spo2 >= 94; },
         onResolve: function () {},
         explain: "Rapid outpouring of N2O into alveoli dilutes alveolar O2 and CO2 when discontinuing N2O onto room air.",
         fixSummary: "Switch to 100% O2 at high fresh gas flow."
@@ -532,10 +532,10 @@ var ComplicationCatalog = [
         name: "N2O Expansion of Closed Air Space",
         cat: "Gas",
         phases: ["maintenance"],
-        trigger: function () { return Boolean(PrpPneumothorax) && PrpAlvN2O > 20; },
+        trigger: function () { return Boolean(PrpPneumothorax) && SimState.gas.alvN2O > 20; },
         onStart: function (inst) { inst.hint = "N2O is expanding pneumothorax gas space! Switch carrier gas immediately from N2O to AIR / 100% O2."; },
         onTick: function () {},
-        isResolved: function () { return UserCarrierStr === "AIR"; },
+        isResolved: function () { return SimState.vent.carrierStr === "AIR"; },
         onResolve: function () {},
         explain: "Nitrous oxide diffuses into closed gas cavities 34x faster than nitrogen leaves.",
         fixSummary: "Discontinue N2O immediately and switch to 100% O2."
@@ -546,7 +546,7 @@ var ComplicationCatalog = [
         cat: "Equipment",
         phases: ["maintenance"],
         eligible: function () { return true; },
-        trigger: function () { return UserVaporizerAmount > 0.4 && UserSurgeonModeStr === "operating"; },
+        trigger: function () { return SimState.vent.vaporizerAmount > 0.4 && SimState.case.surgeonModeStr === "operating"; },
         onStart: function (inst) {
             inst.hint = "ALERT: Delivered agent falling despite dial set! Use 'Check Circuit' on Airway and Vent tab to refill/reseat vaporizer.";
             if (typeof AddCircuitFault === "function") AddCircuitFault("vaporizerEmpty");
@@ -559,7 +559,7 @@ var ComplicationCatalog = [
         },
         onResolve: function () {
             if (typeof RenderDarkVaporizerCanister === "function") {
-                RenderDarkVaporizerCanister(UserVaporizerStr, UserVaporizerAmount);
+                RenderDarkVaporizerCanister(SimState.vent.vaporizerStr, SimState.vent.vaporizerAmount);
             }
         },
         explain: "Depleted or unseated vaporizer drops inspired anesthetic concentration causing light anesthesia.",
@@ -570,10 +570,10 @@ var ComplicationCatalog = [
         name: "Excessive PEEP Hypotension",
         cat: "Ventilation",
         phases: ["maintenance"],
-        trigger: function () { return UserPeep >= 12.5 && PddAbpM < CcMinMapForPatient() && PddCvp >= 12; },
+        trigger: function () { return SimState.vent.peep >= 12.5 && SimState.hemo.abpM < CcMinMapForPatient() && SimState.hemo.cvp >= 12; },
         onStart: function (inst) { inst.hint = "High PEEP reducing venous return and cardiac output! Lower PEEP and give IV fluid bolus."; },
         onTick: function () {},
-        isResolved: function () { return UserPeep <= 7.5 && PddAbpM >= CcMinMapForPatient(); },
+        isResolved: function () { return SimState.vent.peep <= 7.5 && SimState.hemo.abpM >= CcMinMapForPatient(); },
         onResolve: function () {},
         explain: "High intrathoracic pressure compresses vena cava, lowering preload and cardiac output.",
         fixSummary: "Reduce PEEP and administer IV crystalloid."
@@ -589,23 +589,23 @@ var ComplicationCatalog = [
             CcSaveState(inst, ["rhythm"]);
             inst.hint = "CRISIS: Severe hyperkalemia and peaked T-waves/VT after Succinylcholine! Give Calcium, Insulin+D50, SodiumBicarb, hyperventilate!";
             inst.kAdded = 2.3;
-            PddDeltaPot += inst.kAdded;
-            CurrentState.rhythm = "St3";
+            SimState.abg.deltaPot += inst.kAdded;
+            SimState.case.currentState.rhythm = "St3";
         },
         onTick: function (inst) {
             if (CcDrugCe("Calcium") >= 0.15) {
                 inst.caProtected = true;
-                if (CurrentState.rhythm === "Vtach3" || CurrentState.rhythm === "St3") {
-                    CurrentState.rhythm = inst.saved.rhythm || "Sinus1";
+                if (SimState.case.currentState.rhythm === "Vtach3" || SimState.case.currentState.rhythm === "St3") {
+                    SimState.case.currentState.rhythm = inst.saved.rhythm || "Sinus1";
                 }
             }
-            if (!inst.caProtected && PrpPotassium >= 6.8 && CurrentState.rhythm === "St3") {
-                CurrentState.rhythm = "Vtach3";
+            if (!inst.caProtected && SimState.abg.potassium >= 6.8 && SimState.case.currentState.rhythm === "St3") {
+                SimState.case.currentState.rhythm = "Vtach3";
             }
         },
-        isResolved: function () { return PrpPotassium <= 5.5; },
+        isResolved: function () { return SimState.abg.potassium <= 5.5; },
         onResolve: function (inst) {
-            PddDeltaPot -= (inst.kAdded || 0);
+            SimState.abg.deltaPot -= (inst.kAdded || 0);
             inst.kAdded = 0;
             inst.caProtected = false;
             CcRestoreState(inst);
@@ -619,10 +619,10 @@ var ComplicationCatalog = [
         cat: "Pharmacology",
         phases: ["induction", "maintenance"],
         eligible: function (ctx) { return ctx.demo && (ctx.demo.cat === "neonatal" || ctx.demo.cat === "pediatric"); },
-        trigger: function () { return (PddDoa > 1.7 || CcDrugCe("Propofol") > 3.2) && PddAbpM < 44; },
+        trigger: function () { return (SimState.drugs.doa > 1.7 || CcDrugCe("Propofol") > 3.2) && SimState.hemo.abpM < 44; },
         onStart: function (inst) { inst.hint = "Pediatric hypotension from relative induction overdose! Support BP & give fluid bolus."; },
         onTick: function () {},
-        isResolved: function () { return PddAbpM >= 50; },
+        isResolved: function () { return SimState.hemo.abpM >= 50; },
         onResolve: function () {},
         explain: "Weight-unadjusted bolus dosing rapidly depresses pediatric cardiac output and SVR.",
         fixSummary: "Pause anesthetic agent, support BP with Epinephrine/Ephedrine and LR bolus."
@@ -632,11 +632,11 @@ var ComplicationCatalog = [
         name: "Unreversed Heparin Surgical Bleeding",
         cat: "Hematology",
         phases: ["maintenance"],
-        trigger: function () { return CcDrugCe("Heparin") >= 0.35 && CcDrugCe("Protamine") < 0.05 && PddTebl > CcFluidScaled(250); },
+        trigger: function () { return CcDrugCe("Heparin") >= 0.35 && CcDrugCe("Protamine") < 0.05 && SimState.fluids.totalEbl > CcFluidScaled(250); },
         onStart: function (inst) {
             CcSaveState(inst, ["rateEbl"]);
             inst.hint = "Persistent surgical bleeding from active Heparin anticoagulation! Reverse with Protamine and transfuse if Hct low.";
-            CurrentState.rateEbl = Math.max(CurrentState.rateEbl || 0, Math.round(260 * (CcPatientWeight() / 70)));
+            SimState.case.currentState.rateEbl = Math.max(SimState.case.currentState.rateEbl || 0, Math.round(260 * (CcPatientWeight() / 70)));
         },
         onTick: function () {},
         isResolved: function () { return CcDrugCe("Protamine") >= 0.12; },
@@ -649,10 +649,10 @@ var ComplicationCatalog = [
         name: "Premature Extubation / Residual NMB",
         cat: "Emergence",
         phases: ["emergence"],
-        trigger: function () { return UserSurgeonModeStr !== "done" && PddNmb >= 0.35 && UserAirwayStr === "none" && ctxHasTubeEarlier(); },
+        trigger: function () { return SimState.case.surgeonModeStr !== "done" && SimState.drugs.nmb >= 0.35 && SimState.airway.airwayStr === "none" && ctxHasTubeEarlier(); },
         onStart: function (inst) { inst.hint = "CRISIS: Airway lost while still paralyzed! Mask ventilate, reverse NMB (Sugammadex/Neostigmine), or re-intubate."; },
         onTick: function () {},
-        isResolved: function () { return PddNmb < 0.2 || UserAirwayStr === "tube" || UserAirwayStr === "lma"; },
+        isResolved: function () { return SimState.drugs.nmb < 0.2 || SimState.airway.airwayStr === "tube" || SimState.airway.airwayStr === "lma"; },
         onResolve: function () {},
         explain: "Removing ETT with TOF <4/4 causes upper airway obstruction and hypoventilation.",
         fixSummary: "Support airway with mask/oral AW and reverse NMB completely."
@@ -662,10 +662,10 @@ var ComplicationCatalog = [
         name: "Stage 2 Excitement Laryngospasm on Extubation",
         cat: "Emergence",
         phases: ["emergence"],
-        trigger: function () { return UserAirwayStr === "none" && PddDoa >= 0.35 && PddDoa <= 0.65 && PrpLaryngospasm > 0.35; },
+        trigger: function () { return SimState.airway.airwayStr === "none" && SimState.drugs.doa >= 0.35 && SimState.drugs.doa <= 0.65 && PrpLaryngospasm > 0.35; },
         onStart: function (inst) { inst.hint = "Laryngospasm during Stage 2 emergence! Apply jaw thrust + CPAP/100% O2 + small Propofol bolus (or Succinylcholine if refractory)."; },
         onTick: function () {},
-        isResolved: function () { return PrpLaryngospasm < 0.2 && PrpSpO2 >= 92; },
+        isResolved: function () { return PrpLaryngospasm < 0.2 && SimState.gas.spo2 >= 92; },
         onResolve: function () {},
         explain: "Airway stimulation in Plane 1 / Stage 2 light anesthesia triggers protective glottic closure.",
         fixSummary: "Head tilt / jaw thrust, CPAP with 100% O2, deepen briefly with Propofol or give low-dose Succinylcholine."
@@ -679,33 +679,33 @@ var ComplicationCatalog = [
         phases: ["maintenance"],
         clue: "Family history concerning for malignant hyperthermia.",
         eligible: function (ctx) { return Boolean(ctx.mhSusceptible); },
-        trigger: function () { return UserVaporizerAmount > 0.2 && (UserVaporizerStr === "Sevoflurane" || UserVaporizerStr === "Desflurane" || UserVaporizerStr === "Isoflurane"); },
+        trigger: function () { return SimState.vent.vaporizerAmount > 0.2 && (SimState.vent.vaporizerStr === "Sevoflurane" || SimState.vent.vaporizerStr === "Desflurane" || SimState.vent.vaporizerStr === "Isoflurane"); },
         onStart: function (inst) {
             CcSaveState(inst, ["hiCo2ProdFlag", "baseHr", "spRate"]);
             inst.hint = "CRISIS: Malignant Hyperthermia! Rising EtCO2, tachycardia, hyperthermia! Turn OFF volatile gas, flush 100% O2, give DANTROLENE, cool patient!";
             inst.kAdded = 0;
-            CurrentState.hiCo2ProdFlag = true;
+            SimState.case.currentState.hiCo2ProdFlag = true;
             CcRaiseHr(inst, 48);
         },
         onTick: function (inst, dt) {
             if (CcDrugCe("Dantrolene") < 0.35) {
-                PddDeltaTemp = Math.min(4.5, PddDeltaTemp + 0.04 * dt);
+                SimState.hemo.deltaTemp = Math.min(4.5, SimState.hemo.deltaTemp + 0.04 * dt);
                 var dk = Math.min(0.025 * dt, Math.max(0, 2.2 - (inst.kAdded || 0)));
-                PddDeltaPot += dk;
+                SimState.abg.deltaPot += dk;
                 inst.kAdded = (inst.kAdded || 0) + dk;
                 PrpLactate = Math.min(10, PrpLactate + 0.04 * dt);
             } else {
                 inst.dantroleneGiven = true;
-                CurrentState.hiCo2ProdFlag = false;
-                PddDeltaTemp = Math.max(0, PddDeltaTemp - 0.04 * dt);
+                SimState.case.currentState.hiCo2ProdFlag = false;
+                SimState.hemo.deltaTemp = Math.max(0, SimState.hemo.deltaTemp - 0.04 * dt);
                 var kDecay = Math.min(0.03 * dt, inst.kAdded || 0);
-                PddDeltaPot -= kDecay;
+                SimState.abg.deltaPot -= kDecay;
                 inst.kAdded = Math.max(0, (inst.kAdded || 0) - kDecay);
             }
         },
-        isResolved: function (inst) { return Boolean(inst.dantroleneGiven && UserVaporizerAmount === 0 && PrpTemperature < 38.2); },
+        isResolved: function (inst) { return Boolean(inst.dantroleneGiven && SimState.vent.vaporizerAmount === 0 && SimState.hemo.temperature < 38.2); },
         onResolve: function (inst) {
-            PddDeltaPot -= (inst.kAdded || 0);
+            SimState.abg.deltaPot -= (inst.kAdded || 0);
             inst.kAdded = 0;
             CcRestoreState(inst);
         },
@@ -723,28 +723,28 @@ var ComplicationCatalog = [
             CcSaveState(inst, ["hiCo2ProdFlag", "baseHr", "spRate"]);
             inst.hint = "CRISIS: Masseter spasm and Malignant Hyperthermia after Succinylcholine! Stop volatile gas, 100% O2, give DANTROLENE!";
             inst.kAdded = 0;
-            CurrentState.hiCo2ProdFlag = true;
+            SimState.case.currentState.hiCo2ProdFlag = true;
             CcRaiseHr(inst, 45);
         },
         onTick: function (inst, dt) {
             if (CcDrugCe("Dantrolene") < 0.35) {
-                PddDeltaTemp = Math.min(4.5, PddDeltaTemp + 0.045 * dt);
+                SimState.hemo.deltaTemp = Math.min(4.5, SimState.hemo.deltaTemp + 0.045 * dt);
                 var dk = Math.min(0.025 * dt, Math.max(0, 2.2 - (inst.kAdded || 0)));
-                PddDeltaPot += dk;
+                SimState.abg.deltaPot += dk;
                 inst.kAdded = (inst.kAdded || 0) + dk;
                 PrpLactate = Math.min(10, PrpLactate + 0.04 * dt);
             } else {
                 inst.dantroleneGiven = true;
-                CurrentState.hiCo2ProdFlag = false;
-                PddDeltaTemp = Math.max(0, PddDeltaTemp - 0.04 * dt);
+                SimState.case.currentState.hiCo2ProdFlag = false;
+                SimState.hemo.deltaTemp = Math.max(0, SimState.hemo.deltaTemp - 0.04 * dt);
                 var kDecay = Math.min(0.03 * dt, inst.kAdded || 0);
-                PddDeltaPot -= kDecay;
+                SimState.abg.deltaPot -= kDecay;
                 inst.kAdded = Math.max(0, (inst.kAdded || 0) - kDecay);
             }
         },
-        isResolved: function (inst) { return Boolean(inst.dantroleneGiven && UserVaporizerAmount === 0 && PrpTemperature < 38.2); },
+        isResolved: function (inst) { return Boolean(inst.dantroleneGiven && SimState.vent.vaporizerAmount === 0 && SimState.hemo.temperature < 38.2); },
         onResolve: function (inst) {
-            PddDeltaPot -= (inst.kAdded || 0);
+            SimState.abg.deltaPot -= (inst.kAdded || 0);
             inst.kAdded = 0;
             CcRestoreState(inst);
         },
@@ -758,14 +758,14 @@ var ComplicationCatalog = [
         phases: ["induction"],
         clue: "Anticipated difficult airway; backup airway plan advised.",
         eligible: function (ctx) { return Boolean(ctx.difficultAirway); },
-        trigger: function () { return UserAirwayStr !== "tube" && UserAirwayStr !== "crico"; },
+        trigger: function () { return SimState.airway.airwayStr !== "tube" && SimState.airway.airwayStr !== "crico"; },
         onStart: function (inst) {
             CcSaveState(inst, ["laryTubeSuccess"]);
             inst.hint = "DIFFICULT AIRWAY: Standard DL unsuccessful! Attempt Fiberoptic intubation, LMA rescue, or emergency Cricothyroidotomy.";
-            CurrentState.laryTubeSuccess = -1;
+            SimState.case.currentState.laryTubeSuccess = -1;
         },
         onTick: function () {},
-        isResolved: function () { return UserAirwayStr === "tube" || UserAirwayStr === "lma" || UserAirwayStr === "crico"; },
+        isResolved: function () { return SimState.airway.airwayStr === "tube" || SimState.airway.airwayStr === "lma" || SimState.airway.airwayStr === "crico"; },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Anatomical difficult airway preventing conventional direct laryngoscopy.",
         fixSummary: "Secure airway via Fiberoptic intubation, LMA rescue, or surgical Crico."
@@ -776,13 +776,13 @@ var ComplicationCatalog = [
         cat: "Airway",
         phases: ["induction", "emergence"],
         eligible: function () { return true; },
-        trigger: function () { return UserAirwayStr !== "tube" && UserAirwayStr !== "crico"; },
+        trigger: function () { return SimState.airway.airwayStr !== "tube" && SimState.airway.airwayStr !== "crico"; },
         onStart: function (inst) {
             inst.hint = "CRISIS: Complete Laryngospasm! High PIP, stridor/silent chest, falling SpO2. Jaw thrust, 100% O2 + CPAP, Propofol or Succinylcholine!";
             PrpLaryngospasm = 0.95;
         },
         onTick: function () {},
-        isResolved: function () { return PrpLaryngospasm < 0.2 && PrpSpO2 >= 92; },
+        isResolved: function () { return PrpLaryngospasm < 0.2 && SimState.gas.spo2 >= 92; },
         onResolve: function () {},
         explain: "Sustained reflexive adduction of vocal cords occluding the glottic aperture.",
         fixSummary: "Head tilt/jaw thrust, 100% O2 positive pressure, deepen with Propofol or relax with Succinylcholine/Rocuronium."
@@ -794,18 +794,18 @@ var ComplicationCatalog = [
         phases: ["induction"],
         clue: "Full stomach / delayed gastric emptying.",
         eligible: function (ctx) { return Boolean(ctx.fullStomach); },
-        trigger: function () { return !UserDoingCricoidFlag && UserAirwayStr !== "tube"; },
+        trigger: function () { return !SimState.airway.doingCricoidFlag && SimState.airway.airwayStr !== "tube"; },
         onStart: function (inst) {
             CcSaveState(inst, ["contPip", "sat20", "sat40", "sputumAmount", "breathSoundsMsg"]);
             inst.hint = "CRISIS: Regurgitation and aspiration! Suction airway immediately, secure cuffed ETT, increase FiO2/PEEP, consider bronchodilator.";
             PrpAspirated = true;
-            CurrentState.sputumAmount = 2;
-            CurrentState.contPip = CcScaledPip(36);
-            CurrentState.sat20 = 80; CurrentState.sat40 = 88;
-            CurrentState.breathSoundsMsg = "Coarse rhonchi and wheezing from aspirated secretions.";
+            SimState.case.currentState.sputumAmount = 2;
+            SimState.case.currentState.contPip = CcScaledPip(36);
+            SimState.case.currentState.sat20 = 80; SimState.case.currentState.sat40 = 88;
+            SimState.case.currentState.breathSoundsMsg = "Coarse rhonchi and wheezing from aspirated secretions.";
         },
         onTick: function () {},
-        isResolved: function () { return UserSuctionedFlag && (CurrentState.sputumAmount || 0) === 0 && UserAirwayStr === "tube" && PrpSpO2 >= 92; },
+        isResolved: function () { return SimState.airway.suctionedFlag && (SimState.case.currentState.sputumAmount || 0) === 0 && SimState.airway.airwayStr === "tube" && SimState.gas.spo2 >= 92; },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Gastric contents aspirated into tracheobronchial tree causing chemical pneumonitis and V/Q mismatch.",
         fixSummary: "Suction airway, intubate with cuffed ETT, optimize FiO2 & PEEP."
@@ -817,26 +817,26 @@ var ComplicationCatalog = [
         phases: ["maintenance"],
         clue: "History of reactive airway disease / asthma.",
         eligible: function () { return true; },
-        trigger: function () { return UserConnectedFlag; },
+        trigger: function () { return SimState.monitor.connectedFlag; },
         onStart: function (inst) {
             CcSaveState(inst, ["contPip", "airwayStr", "sat20", "sat40", "sat100", "breathSoundsMsg"]);
             inst.hint = "CRISIS: Acute Bronchospasm! Rising PIP, shark-fin EtCO2, falling SpO2. Give Albuterol, deepen Sevoflurane, consider Epinephrine/Hydrocortisone.";
-            CurrentState.contPip = CcScaledPip(40);
-            CurrentState.airwayStr = "restricted";
-            CurrentState.sat20 = 80; CurrentState.sat40 = 88; CurrentState.sat100 = 92;
-            CurrentState.breathSoundsMsg = "Tight expiratory wheezes throughout all lung fields.";
+            SimState.case.currentState.contPip = CcScaledPip(40);
+            SimState.case.currentState.airwayStr = "restricted";
+            SimState.case.currentState.sat20 = 80; SimState.case.currentState.sat40 = 88; SimState.case.currentState.sat100 = 92;
+            SimState.case.currentState.breathSoundsMsg = "Tight expiratory wheezes throughout all lung fields.";
         },
         onTick: function (inst, dt) {
-            if (CcDrugCe("Albuterol") >= 0.08 || CcDrugCe("Epinephrine") >= 0.06 || PrpAlvSev >= 2.2) {
-                CurrentState.contPip = Math.max(inst.saved.contPip || 22, CurrentState.contPip - 1.2 * dt);
-                CurrentState.sat20 = Math.min(inst.saved.sat20 || 93, CurrentState.sat20 + 1.4 * dt);
-                CurrentState.sat40 = Math.min(inst.saved.sat40 || 98, CurrentState.sat40 + 1.2 * dt);
-                CurrentState.sat100 = Math.min(inst.saved.sat100 || 100, CurrentState.sat100 + 0.9 * dt);
+            if (CcDrugCe("Albuterol") >= 0.08 || CcDrugCe("Epinephrine") >= 0.06 || SimState.gas.alvSev >= 2.2) {
+                SimState.case.currentState.contPip = Math.max(inst.saved.contPip || 22, SimState.case.currentState.contPip - 1.2 * dt);
+                SimState.case.currentState.sat20 = Math.min(inst.saved.sat20 || 93, SimState.case.currentState.sat20 + 1.4 * dt);
+                SimState.case.currentState.sat40 = Math.min(inst.saved.sat40 || 98, SimState.case.currentState.sat40 + 1.2 * dt);
+                SimState.case.currentState.sat100 = Math.min(inst.saved.sat100 || 100, SimState.case.currentState.sat100 + 0.9 * dt);
             }
         },
         isResolved: function (inst) {
-            return (CcDrugCe("Albuterol") >= 0.05 || CcDrugCe("Epinephrine") >= 0.05 || PrpAlvSev >= 2.0) &&
-                   CurrentState.contPip <= 28 && PrpSpO2 >= 92;
+            return (CcDrugCe("Albuterol") >= 0.05 || CcDrugCe("Epinephrine") >= 0.05 || SimState.gas.alvSev >= 2.0) &&
+                   SimState.case.currentState.contPip <= 28 && SimState.gas.spo2 >= 92;
         },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Bronchiolar smooth muscle constriction increasing airway resistance and peak pressures.",
@@ -849,23 +849,23 @@ var ComplicationCatalog = [
         phases: ["maintenance"],
         clue: "Major vascular dissection planned; ensure adequate IV access.",
         eligible: function () { return true; },
-        trigger: function () { return UserSurgeonModeStr === "operating"; },
+        trigger: function () { return SimState.case.surgeonModeStr === "operating"; },
         onStart: function (inst) {
             CcSaveState(inst, ["rateEbl", "baseHr", "spRate", "baseAbpS", "baseAbpD", "baseAbpM"]);
             inst.hint = "CRISIS: Major surgical hemorrhage! Rapid hypotension and falling Hct. Give IVF + PRBC boluses, TranexamicAcid, Vasopressors, ask Surgeon to control bleeding!";
-            CurrentState.rateEbl = Math.round(450 * (CcPatientWeight() / 70));
+            SimState.case.currentState.rateEbl = Math.round(450 * (CcPatientWeight() / 70));
             CcDropBp(inst, 0.36, 0.32);
             CcRaiseHr(inst, 34);
         },
         onTick: function (inst, dt) {
-            PrpHct = Math.max(18, PrpHct - 0.14 * dt);
-            if (CcDrugCe("TranexamicAcid") >= 0.1 || PddTfluid >= CcFluidScaled(600) || PddTprbc >= CcFluidScaled(250)) {
-                CurrentState.rateEbl = Math.max(Math.round(20 * (CcPatientWeight() / 70)), CurrentState.rateEbl - 22 * (CcPatientWeight() / 70) * dt);
+            SimState.abg.hct = Math.max(18, SimState.abg.hct - 0.14 * dt);
+            if (CcDrugCe("TranexamicAcid") >= 0.1 || SimState.fluids.totalFluid >= CcFluidScaled(600) || SimState.fluids.totalPrbc >= CcFluidScaled(250)) {
+                SimState.case.currentState.rateEbl = Math.max(Math.round(20 * (CcPatientWeight() / 70)), SimState.case.currentState.rateEbl - 22 * (CcPatientWeight() / 70) * dt);
                 CcRecoverBp(inst, dt, 1.8, 1.0);
             }
         },
         isResolved: function () {
-            return (PddTfluid >= CcFluidScaled(400) || PddTprbc >= CcFluidScaled(200) || CcDrugCe("TranexamicAcid") >= 0.1) && PddAbpM >= CcMinMapForPatient();
+            return (SimState.fluids.totalFluid >= CcFluidScaled(400) || SimState.fluids.totalPrbc >= CcFluidScaled(200) || CcDrugCe("TranexamicAcid") >= 0.1) && SimState.hemo.abpM >= CcMinMapForPatient();
         },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Rapid intravascular blood loss reducing preload, stroke volume, and oxygen-carrying capacity.",
@@ -878,7 +878,7 @@ var ComplicationCatalog = [
         phases: ["maintenance"],
         clue: "Patient takes chronic ACE-inhibitor / ARB antihypertensive.",
         eligible: function () { return true; },
-        trigger: function () { return UserSurgeonModeStr === "operating"; },
+        trigger: function () { return SimState.case.surgeonModeStr === "operating"; },
         onStart: function (inst) {
             CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM"]);
             inst.treated = false;
@@ -891,7 +891,7 @@ var ComplicationCatalog = [
                 CcRecoverBp(inst, dt, 2.0, 1.2);
             }
         },
-        isResolved: function (inst) { return Boolean(inst.treated && PddAbpM >= CcMinMapForPatient() + 5); },
+        isResolved: function (inst) { return Boolean(inst.treated && SimState.hemo.abpM >= CcMinMapForPatient() + 5); },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Loss of systemic vascular tone refractory to light anesthetic adjustments.",
         fixSummary: "Titrate Norepinephrine, Vasopressin, or Phenylephrine alongside crystalloid preload."
@@ -903,24 +903,24 @@ var ComplicationCatalog = [
         phases: ["maintenance"],
         clue: "History of coronary artery disease.",
         eligible: function (ctx) { return !ctx.demo || (ctx.demo.cat !== "neonatal" && ctx.demo.cat !== "pediatric"); },
-        trigger: function () { return UserSurgeonModeStr === "operating"; },
+        trigger: function () { return SimState.case.surgeonModeStr === "operating"; },
         onStart: function (inst) {
             CcSaveState(inst, ["stSegII", "stSegV5", "rhythm", "baseAbpS", "baseAbpD", "baseAbpM", "cardiacOutput"]);
             inst.hint = "CRISIS: ST-segment depression and cardiogenic hypotension! Give Dobutamine/Norepinephrine, Nitroglycerin (if BP allows), 100% O2, optimize Hct.";
-            CurrentState.stSegII = -1.8;
-            CurrentState.stSegV5 = -2.4;
-            CurrentState.rhythm = "St2";
+            SimState.case.currentState.stSegII = -1.8;
+            SimState.case.currentState.stSegV5 = -2.4;
+            SimState.case.currentState.rhythm = "St2";
             CcDropBp(inst, 0.32, 0.26);
-            CurrentState.cardiacOutput = Math.max(1.2, CurrentState.cardiacOutput * 0.60);
+            SimState.case.currentState.cardiacOutput = Math.max(1.2, SimState.case.currentState.cardiacOutput * 0.60);
         },
         onTick: function (inst, dt) {
             if (CcDrugCe("Dobutamine") >= 0.05 || CcDrugCe("Epinephrine") >= 0.04 || CcDrugCe("Norepinephrine") >= 0.05 || CcDrugCe("Nitroglycerin") >= 0.05) {
-                CurrentState.cardiacOutput = Math.min(inst.saved.cardiacOutput, CurrentState.cardiacOutput + 0.12 * dt);
+                SimState.case.currentState.cardiacOutput = Math.min(inst.saved.cardiacOutput, SimState.case.currentState.cardiacOutput + 0.12 * dt);
                 CcRecoverBp(inst, dt, 1.5, 0.9);
             }
         },
         isResolved: function () {
-            return PddAbpM >= CcMinMapForPatient() + 2 && (CcDrugCe("Dobutamine") >= 0.05 || CcDrugCe("Norepinephrine") >= 0.04 || CcDrugCe("Nitroglycerin") >= 0.05);
+            return SimState.hemo.abpM >= CcMinMapForPatient() + 2 && (CcDrugCe("Dobutamine") >= 0.05 || CcDrugCe("Norepinephrine") >= 0.04 || CcDrugCe("Nitroglycerin") >= 0.05);
         },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Supply-demand myocardial ischemia impairs ventricular contractility.",
@@ -932,22 +932,22 @@ var ComplicationCatalog = [
         cat: "Hemodynamic",
         phases: ["maintenance"],
         eligible: function () { return true; },
-        trigger: function () { return UserSurgeonModeStr === "operating"; },
+        trigger: function () { return SimState.case.surgeonModeStr === "operating"; },
         onStart: function (inst) {
             CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM", "cvp", "papS", "papD", "papM"]);
             inst.hint = "CRISIS: Sudden EtCO2 drop, elevated CVP/PAP and hypotension (RV strain/embolus)! Ask Surgeon to Flood Field, Aspirate CVP, 100% O2, support RV (Epi/Milrinone)!";
             CcDropBp(inst, 0.34, 0.30);
-            CurrentState.cvp = (CurrentState.cvp || 8) + 9;
-            CurrentState.papS = (CurrentState.papS || 24) + CcScaledPapDelta(20);
-            CurrentState.papM = (CurrentState.papM || 15) + CcScaledPapDelta(14);
+            SimState.case.currentState.cvp = (SimState.case.currentState.cvp || 8) + 9;
+            SimState.case.currentState.papS = (SimState.case.currentState.papS || 24) + CcScaledPapDelta(20);
+            SimState.case.currentState.papM = (SimState.case.currentState.papM || 15) + CcScaledPapDelta(14);
             inst.etco2Drop = 12;
-            PddTransientEtco2 -= inst.etco2Drop;
+            SimState.gas.transientEtco2 -= inst.etco2Drop;
         },
         onTick: function () {},
-        isResolved: function () { return (CcDrugCe("Epinephrine") >= 0.04 || CcDrugCe("Milrinone") >= 0.04 || UserAspiratedCvpFlag || UserFloodedFieldFlag) && PddAbpM >= CcMinMapForPatient(); },
+        isResolved: function () { return (CcDrugCe("Epinephrine") >= 0.04 || CcDrugCe("Milrinone") >= 0.04 || SimState.ui.aspiratedCvpFlag || SimState.ui.floodedFieldFlag) && SimState.hemo.abpM >= CcMinMapForPatient(); },
         onResolve: function (inst) {
-            var rec = Math.min(inst.etco2Drop || 0, Math.max(0, -PddTransientEtco2));
-            PddTransientEtco2 += rec;
+            var rec = Math.min(inst.etco2Drop || 0, Math.max(0, -SimState.gas.transientEtco2));
+            SimState.gas.transientEtco2 += rec;
             inst.etco2Drop = 0;
             CcRestoreState(inst);
         },
@@ -960,20 +960,20 @@ var ComplicationCatalog = [
         cat: "Obstetric",
         phases: ["maintenance"],
         eligible: function (ctx) { return Boolean(ctx.isPregnant); },
-        trigger: function () { return UserSurgeonModeStr === "operating"; },
+        trigger: function () { return SimState.case.surgeonModeStr === "operating"; },
         onStart: function (inst) {
             CcSaveState(inst, ["rateEbl", "baseAbpS", "baseAbpD", "baseAbpM"]);
             inst.hint = "OB CRISIS: Postpartum hemorrhage! Resuscitate with PRBCs + LR, TranexamicAcid, and Ephedrine/Phenylephrine.";
-            CurrentState.rateEbl = Math.round(550 * (CcPatientWeight() / 70));
+            SimState.case.currentState.rateEbl = Math.round(550 * (CcPatientWeight() / 70));
             CcDropBp(inst, 0.34, 0.30);
         },
         onTick: function (inst, dt) {
-            if (PddTprbc >= CcFluidScaled(250) || PddTfluid >= CcFluidScaled(600) || CcDrugCe("TranexamicAcid") >= 0.08) {
-                CurrentState.rateEbl = Math.max(20, CurrentState.rateEbl - 25 * dt);
+            if (SimState.fluids.totalPrbc >= CcFluidScaled(250) || SimState.fluids.totalFluid >= CcFluidScaled(600) || CcDrugCe("TranexamicAcid") >= 0.08) {
+                SimState.case.currentState.rateEbl = Math.max(20, SimState.case.currentState.rateEbl - 25 * dt);
                 CcRecoverBp(inst, dt, 2.0, 1.1);
             }
         },
-        isResolved: function () { return (PddTprbc >= CcFluidScaled(200) || PddTfluid >= CcFluidScaled(500)) && PddAbpM >= CcMinMapForPatient() + 2; },
+        isResolved: function () { return (SimState.fluids.totalPrbc >= CcFluidScaled(200) || SimState.fluids.totalFluid >= CcFluidScaled(500)) && SimState.hemo.abpM >= CcMinMapForPatient() + 2; },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Refractory postpartum uterine bleeding rapidly depletes maternal blood volume.",
         fixSummary: "Transfuse PRBCs, give crystalloid, Tranexamic Acid, and vasopressors."
@@ -984,16 +984,16 @@ var ComplicationCatalog = [
         cat: "Hemodynamic",
         phases: ["maintenance"],
         eligible: function (ctx) { return !ctx.demo || ctx.demo.cat === "adult"; },
-        trigger: function () { return UserSurgeonModeStr === "operating"; },
+        trigger: function () { return SimState.case.surgeonModeStr === "operating"; },
         onStart: function (inst) {
             CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM", "cvp", "baseHr", "spRate"]);
             inst.hint = "CRISIS: Narrow pulse pressure, rising CVP, hypotension - cardiac tamponade physiology! Preload IVF, Epinephrine, reduce PEEP, notify surgeon.";
             CcDropBp(inst, 0.35, 0.22);
-            CurrentState.cvp = (CurrentState.cvp || 8) + 11;
+            SimState.case.currentState.cvp = (SimState.case.currentState.cvp || 8) + 11;
             CcRaiseHr(inst, 30);
         },
         onTick: function () {},
-        isResolved: function () { return (CcDrugCe("Epinephrine") >= 0.04 || PddTfluid >= CcFluidScaled(500)) && PddAbpM >= CcMinMapForPatient(); },
+        isResolved: function () { return (CcDrugCe("Epinephrine") >= 0.04 || SimState.fluids.totalFluid >= CcFluidScaled(500)) && SimState.hemo.abpM >= CcMinMapForPatient(); },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Pericardial pressure restricts ventricular diastolic filling, equalizing CVP and reducing stroke volume.",
         fixSummary: "Maintain preload and heart rate, avoid high PEEP, support with Epinephrine."
@@ -1010,7 +1010,7 @@ var ComplicationCatalog = [
             PrpLaryngospasm = 0.90;
         },
         onTick: function () {},
-        isResolved: function () { return PrpLaryngospasm < 0.2 && PrpSpO2 >= 92; },
+        isResolved: function () { return PrpLaryngospasm < 0.2 && SimState.gas.spo2 >= 92; },
         onResolve: function () {},
         explain: "Children have heightened airway reflexes and desaturate rapidly during glottic spasm.",
         fixSummary: "Jaw thrust, CPAP 100% O2, small Propofol bolus or Succinylcholine."
@@ -1021,14 +1021,14 @@ var ComplicationCatalog = [
         cat: "Airway",
         phases: ["induction"],
         eligible: function (ctx) { return Boolean(ctx.isPregnant); },
-        trigger: function () { return UserAirwayStr !== "tube"; },
+        trigger: function () { return SimState.airway.airwayStr !== "tube"; },
         onStart: function (inst) {
             CcSaveState(inst, ["lmaSuccessFlag"]);
             inst.hint = "OB AIRWAY: Edematous glottis and reduced FRC! Preoxygenate 100% O2, use Fiberoptic or LMA backup if needed.";
-            CurrentState.lmaSuccessFlag = true;
+            SimState.case.currentState.lmaSuccessFlag = true;
         },
         onTick: function () {},
-        isResolved: function () { return UserAirwayStr === "tube" || UserAirwayStr === "lma"; },
+        isResolved: function () { return SimState.airway.airwayStr === "tube" || SimState.airway.airwayStr === "lma"; },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Pregnancy decreases FRC and causes airway mucosal engorgement.",
         fixSummary: "Maintain 100% O2, secure airway smoothly with smaller ETT / Fiberoptic / LMA."
@@ -1039,28 +1039,28 @@ var ComplicationCatalog = [
         cat: "Cardiac Arrest",
         phases: ["maintenance"],
         eligible: function (ctx) { return !ctx.demo || ctx.demo.cat === "adult"; },
-        trigger: function () { return UserSurgeonModeStr === "operating"; },
+        trigger: function () { return SimState.case.surgeonModeStr === "operating"; },
         onStart: function (inst) {
             CcSaveState(inst, ["rhythm"]);
             inst.shockCount = 0;
             inst.hint = "CODE BLUE: Ventricular Fibrillation! Open CRISIS overlay: Call For Help, Start CPR, DEFIBRILLATE (200J), give Epinephrine and Amiodarone!";
-            CurrentState.rhythm = "Vfib2";
+            SimState.case.currentState.rhythm = "Vfib2";
         },
         onTick: function (inst) {
             var lbm = CcPatientWeight();
             var minShockJ = (lbm < 40) ? Math.max(4, Math.round(lbm * 2)) : 150;
-            var gotShock = Boolean(UserDefibedEnergy >= minShockJ && !UserSyncedFlag);
+            var gotShock = Boolean(SimState.hemo.defibedEnergy >= minShockJ && !SimState.hemo.syncedFlag);
             if (gotShock) {
-                UserDefibedEnergy = 0;
+                SimState.hemo.defibedEnergy = 0;
                 inst.shockCount = (inst.shockCount || 0) + 1;
             }
             if (inst.shockCount >= 1 && (CcDrugCe("Epinephrine") >= 0.05 || CcDrugCe("Amiodarone") >= 0.05 || inst.shockCount >= 2)) {
-                CurrentState.rhythm = "Sinus1";
+                SimState.case.currentState.rhythm = "Sinus1";
             }
         },
-        isResolved: function () { return CurrentState.rhythm === "Sinus1" && PddHr >= 45; },
+        isResolved: function () { return SimState.case.currentState.rhythm === "Sinus1" && SimState.hemo.hr >= 45; },
         onResolve: function (inst) {
-            UserDefibedEnergy = 0;
+            SimState.hemo.defibedEnergy = 0;
             if (inst && inst.saved && inst.saved.rhythm && inst.saved.rhythm !== "Asystole1" && inst.saved.rhythm !== "Vfib2") {
                 CcRestoreState(inst);
             }
@@ -1074,23 +1074,23 @@ var ComplicationCatalog = [
         cat: "Cardiac Arrest",
         phases: ["maintenance"],
         eligible: function () { return true; },
-        trigger: function () { return UserSurgeonModeStr === "operating"; },
+        trigger: function () { return SimState.case.surgeonModeStr === "operating"; },
         onStart: function (inst) {
             CcSaveState(inst, ["rhythm"]);
             inst.hint = "CODE BLUE: Asystole! Stop surgery ('Stop Now!'), Start CPR, give Epinephrine 1 mg + Atropine!";
-            CurrentState.rhythm = "Asystole1";
+            SimState.case.currentState.rhythm = "Asystole1";
         },
         onTick: function () {
-            var vagalRemoved = (UserSurgeonModeStr === "stopped" || CcDrugCe("Atropine") >= 0.06 || CcDrugCe("Glycopyrrolate") >= 0.08);
-            var resusActive = (UserDoingCprFlag && (CcDrugCe("Epinephrine") >= 0.06 || CcDrugCe("Atropine") >= 0.06));
+            var vagalRemoved = (SimState.case.surgeonModeStr === "stopped" || CcDrugCe("Atropine") >= 0.06 || CcDrugCe("Glycopyrrolate") >= 0.08);
+            var resusActive = (SimState.hemo.doingCprFlag && (CcDrugCe("Epinephrine") >= 0.06 || CcDrugCe("Atropine") >= 0.06));
             if (vagalRemoved && resusActive) {
-                CurrentState.rhythm = "Sinus1";
+                SimState.case.currentState.rhythm = "Sinus1";
             }
         },
         isResolved: function () {
             var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
             var okHr = (cat === "neonatal") ? 85 : ((cat === "pediatric") ? 65 : 45);
-            return CurrentState.rhythm === "Sinus1" && PddHr >= okHr;
+            return SimState.case.currentState.rhythm === "Sinus1" && SimState.hemo.hr >= okHr;
         },
         onResolve: function (inst) {
             if (inst && inst.saved && inst.saved.rhythm && inst.saved.rhythm !== "Asystole1" && inst.saved.rhythm !== "Vfib2") {
@@ -1106,7 +1106,7 @@ var ComplicationCatalog = [
         cat: "Equipment",
         phases: ["maintenance"],
         eligible: function () { return true; },
-        trigger: function () { return UserConnectedFlag && UserBreathModeStr === "ventilator"; },
+        trigger: function () { return SimState.monitor.connectedFlag && SimState.vent.breathModeStr === "ventilator"; },
         onStart: function (inst) {
             inst.hint = "ALARM: Zero EtCO2 and low airway pressure - breathing circuit disconnected! Click 'Check Circuit' in Airway and Vent tab!";
             if (typeof AddCircuitFault === "function") AddCircuitFault("disconnect");
@@ -1127,7 +1127,7 @@ var ComplicationCatalog = [
         cat: "Equipment",
         phases: ["maintenance"],
         eligible: function () { return true; },
-        trigger: function () { return UserConnectedFlag; },
+        trigger: function () { return SimState.monitor.connectedFlag; },
         onStart: function (inst) {
             inst.hint = "ALERT: Rising baseline inspired and end-tidal CO2! Increase FGF or click 'Check Circuit' to replace CO2 absorbent canister!";
             if (typeof AddCircuitFault === "function") AddCircuitFault("exhaustedAbsorbent");
@@ -1149,13 +1149,13 @@ var ComplicationCatalog = [
         phases: ["maintenance"],
         clue: "Central line or upper abdominal/thoracic dissection.",
         eligible: function () { return true; },
-        trigger: function () { return UserSurgeonModeStr === "operating"; },
+        trigger: function () { return SimState.case.surgeonModeStr === "operating"; },
         onStart: function (inst) {
             inst.hint = "CRISIS: Tension Pneumothorax! Hypotension, falling SpO2, very high PIP! Go to 100% O2, switch N2O off, and click 'Insert Chest Tube' (OR & Setup tab)!";
             PrpPneumothorax = true;
         },
         onTick: function () {},
-        isResolved: function () { return !PrpPneumothorax && UserInsertedChestTubeFlag; },
+        isResolved: function () { return !PrpPneumothorax && SimState.airway.insertedChestTubeFlag; },
         onResolve: function () {},
         explain: "Pleural air accumulation collapses ipsilateral lung and compresses mediastinum/vena cava.",
         fixSummary: "Ask surgeon to 'Insert Chest Tube' (OR & Setup tab), deliver 100% O2, avoid N2O."
@@ -1163,5 +1163,5 @@ var ComplicationCatalog = [
 ];
 
 function ctxHasTubeEarlier() {
-    return Boolean(CurrentCase && CurrentCase.ctx && CurrentCase.ctx.hadAdvancedAirway);
+    return Boolean(SimState.case.currentCase && SimState.case.currentCase.ctx && SimState.case.currentCase.ctx.hadAdvancedAirway);
 }

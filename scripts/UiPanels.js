@@ -94,7 +94,7 @@ function uiCheck(id, labelText, checked, onClick) {
 }
 
 function ResetCenterScreen() {
-    UserShowingWhatNowFlag = false;
+    SimState.ui.showingWhatNowFlag = false;
     if ($("divDisplayContent")) {
         $("divDisplayContent").innerHTML = "";
         $("divDisplayContent").style.height = "";
@@ -103,7 +103,7 @@ function ResetCenterScreen() {
 }
 
 function GetPedsScale() {
-    var lbm = (typeof CurrentCase !== "undefined" && CurrentCase && CurrentCase.leanBodyMass) ? CurrentCase.leanBodyMass : 70;
+    var lbm = (typeof SimState.case.currentCase !== "undefined" && SimState.case.currentCase && SimState.case.currentCase.leanBodyMass) ? SimState.case.currentCase.leanBodyMass : 70;
     if (lbm < 12) return 10;
     if (lbm < 25) return 4;
     if (lbm < 45) return 2;
@@ -115,10 +115,10 @@ function GetPedsScale() {
  * @return {boolean} Whether the active patient is neonatal or pediatric.
  */
 function IsPedsOrNeoPatient() {
-    if (typeof CurrentCase === "undefined" || !CurrentCase) return false;
-    var cat = CurrentCase.patientCategory || "";
+    if (typeof SimState.case.currentCase === "undefined" || !SimState.case.currentCase) return false;
+    var cat = SimState.case.currentCase.patientCategory || "";
     if (cat === "neonatal" || cat === "pediatric") return true;
-    var lbm = Number(CurrentCase.leanBodyMass);
+    var lbm = Number(SimState.case.currentCase.leanBodyMass);
     return Number.isFinite(lbm) && lbm > 0 && lbm < 12;
 }
 
@@ -141,9 +141,9 @@ function FormatPedsDoseNum(val, dec) {
  */
 function BuildPedsDoseCardElement() {
     if (!IsPedsOrNeoPatient()) return null;
-    var rawLbm = Number(CurrentCase && CurrentCase.leanBodyMass);
+    var rawLbm = Number(SimState.case.currentCase && SimState.case.currentCase.leanBodyMass);
     var lbm = (Number.isFinite(rawLbm) && rawLbm > 0) ? rawLbm : 10;
-    var isNeo = (CurrentCase.patientCategory === "neonatal" || lbm < 12);
+    var isNeo = (SimState.case.currentCase.patientCategory === "neonatal" || lbm < 12);
     var catLabel = isNeo ? "Neonatal" : "Pediatric";
 
     var rows = [
@@ -259,7 +259,7 @@ function SwitchWorkspaceTab(tabName, subTab) {
     }
     SyncWorkflowTabStyles();
 
-    if (!UserCaseRunning || !CurrentCase) {
+    if (!SimState.case.running || !SimState.case.currentCase) {
         ShowNewCaseScreen();
         return;
     }
@@ -276,7 +276,7 @@ function SwitchWorkspaceTab(tabName, subTab) {
 }
 
 function CloseOverlay() {
-    UserShowingWhatNowFlag = false;
+    SimState.ui.showingWhatNowFlag = false;
     var layer = $("divOverlayLayer");
     if (layer) {
         layer.innerHTML = "";
@@ -311,7 +311,7 @@ function OpenOverlay(name) {
     if (typeof CloseQuickEditPopover === "function") CloseQuickEditPopover();
 
     if (name === "resus" || name === "help" || name === "newcase" || name === "debrief" || name === "druginfo" || name === "alarms") {
-        if (!UserCaseRunning && name !== "logbook") return;
+        if (!SimState.case.running && name !== "logbook") return;
     }
     if (name === "debug") {
         if (!SimState || !SimState.debug || !SimState.debug.unlocked) return;
@@ -322,7 +322,7 @@ function OpenOverlay(name) {
     if (SimState && SimState.ui) {
         SimState.ui.activeOverlay = name;
     }
-    UserShowingWhatNowFlag = false;
+    SimState.ui.showingWhatNowFlag = false;
 
     if (name === "resus") {
         RenderResusOverlay(layer);
@@ -385,21 +385,17 @@ function ShowDebriefOverlay() { OpenOverlay("debrief"); }
 // 3. TAB 1: AIRWAY & VENT (2-Column Unified Layout + Canvas Views)
 
 function GetAirwayTofAssessment() {
-    if (typeof PddNmb !== "number" || PddNmb <= 0.12) {
+    if (typeof SimState.drugs.nmb !== "number" || SimState.drugs.nmb <= 0.12) {
         return { badge: "TOF 4/4", detail: "TOF 4/4 (No fade)" };
     }
     if (typeof IsDepolarizingBlock === "function" && IsDepolarizingBlock()) {
-        var pct = Math.round(PddNmb * 100);
+        var pct = Math.round(SimState.drugs.nmb * 100);
         return { badge: "Depol " + pct + "%", detail: "Depolarizing NMB (" + pct + "% block)" };
     }
-    if (PddNmb < 0.30) return { badge: "TOF 3/4", detail: "TOF 3/4" };
-    if (PddNmb < 0.50) return { badge: "TOF 2/4", detail: "TOF 2/4" };
-    if (PddNmb < 0.75) return { badge: "TOF 1/4", detail: "TOF 1/4" };
+    if (SimState.drugs.nmb < 0.30) return { badge: "TOF 3/4", detail: "TOF 3/4" };
+    if (SimState.drugs.nmb < 0.50) return { badge: "TOF 2/4", detail: "TOF 2/4" };
+    if (SimState.drugs.nmb < 0.75) return { badge: "TOF 1/4", detail: "TOF 1/4" };
     return { badge: "TOF 0/4", detail: "TOF 0/4 (Deep block)" };
-}
-
-function UpdatePatientAirwayImage() {
-    RefreshAirwayStatusText();
 }
 
 function RefreshAirwayStatusText() {
@@ -407,7 +403,7 @@ function RefreshAirwayStatusText() {
     var badgeCirc = $("badgeCircStatus");
     if (badgeCirc) {
         var fault = (typeof SimState !== "undefined" && SimState.vent) ? SimState.vent.circuitFault : null;
-        if (!UserCheckedCircuitFlag) {
+        if (!SimState.vent.checkedCircuitFlag) {
             badgeCirc.textContent = "Unchecked";
             badgeCirc.className = "circ-badge-idle";
         } else {
@@ -420,15 +416,15 @@ function RefreshAirwayStatusText() {
     if ($("pAirwayComment").dataset && $("pAirwayComment").dataset.locked === "1") return;
 
     var parts = [];
-    if (UserAirwayStr === "mask") parts.push("Mask");
-    else if (UserAirwayStr === "lma") parts.push("LMA (seal ≤24)");
-    else if (UserAirwayStr === "tube") parts.push("ETT " + UserDepthTubeCurrent + "cm");
-    else if (UserAirwayStr === "crico") parts.push("Crico");
+    if (SimState.airway.airwayStr === "mask") parts.push("Mask");
+    else if (SimState.airway.airwayStr === "lma") parts.push("LMA (seal ≤24)");
+    else if (SimState.airway.airwayStr === "tube") parts.push("ETT " + SimState.airway.depthTubeCurrent + "cm");
+    else if (SimState.airway.airwayStr === "crico") parts.push("Crico");
 
-    if (UserInsertedOralFlag) parts.push("oral AW");
-    if (UserInsertedNasalFlag) parts.push("nasal AW");
-    if (UserAdjustedHeadFlag && UserAirwayStr !== "tube" && UserAirwayStr !== "lma") parts.push("head tilt");
-    if (UserDoingCricoidFlag) parts.push("cricoid");
+    if (SimState.airway.insertedOralFlag) parts.push("oral AW");
+    if (SimState.airway.insertedNasalFlag) parts.push("nasal AW");
+    if (SimState.airway.adjustedHeadFlag && SimState.airway.airwayStr !== "tube" && SimState.airway.airwayStr !== "lma") parts.push("head tilt");
+    if (SimState.airway.doingCricoidFlag) parts.push("cricoid");
     $("pAirwayComment").textContent = parts.length ? ("Active: " + parts.join(" + ")) : "Native AW.";
 }
 
@@ -481,13 +477,13 @@ function ShowAirwayAndVentTab() {
     var btnConfRm = uiBtn("btnConfirmRemoveTube", "Confirm", true, function () {
         setExtubateConfirmMode(false);
         SetBtnEnabled("btnRemoveTube", true);
-        UserAirwayStr = "none"; UserConnectedFlag = false;
-        UserBreathModeStr = "spontaneous"; UserPeep = UserSpontCpap;
+        SimState.airway.airwayStr = "none"; SimState.monitor.connectedFlag = false;
+        SimState.vent.breathModeStr = "spontaneous"; SimState.vent.peep = UserSpontCpap;
         SetAirwayCommentFlash("", false);
         SyncAirwayPhysiology();
         SetAirwayButtons();
         RenderVentControls();
-        CaseLogStr2 += "Endotracheal tube removed.\n";
+        SimState.ui.caseLogStr2 += "Endotracheal tube removed.\n";
     });
     var btnCancRm = uiBtn("btnCancelRemoveTube", "Cancel", true, function () {
         setExtubateConfirmMode(false);
@@ -500,12 +496,12 @@ function ShowAirwayAndVentTab() {
 
     var ettStrip = uiEl("div", { id: "divEttStrip", cls: "ett-strip" }, [
         uiEl("span", { id: "pTubeDepth", text: "ETT:" }),
-        uiSelect("selTubeDepth", depthOpts, UserDepthTubeCurrent, function () {
+        uiSelect("selTubeDepth", depthOpts, SimState.airway.depthTubeCurrent, function () {
             SetAirwayCommentFlash("", false);
-            UserCheckedTubeFlag = true;
-            UserDepthTubeCurrent = parseFloat($("selTubeDepth").value);
-            if ($("pAirwayComment")) $("pAirwayComment").textContent = "Tube taped at " + UserDepthTubeCurrent + " cm.";
-            CaseLogStr2 += "Tube taped at " + UserDepthTubeCurrent + " cm\n";
+            SimState.airway.checkedTubeFlag = true;
+            SimState.airway.depthTubeCurrent = parseFloat($("selTubeDepth").value);
+            if ($("pAirwayComment")) $("pAirwayComment").textContent = "Tube taped at " + SimState.airway.depthTubeCurrent + " cm.";
+            SimState.ui.caseLogStr2 += "Tube taped at " + SimState.airway.depthTubeCurrent + " cm\n";
         }),
         uiEl("span", { id: "spanEttCm", text: "cm" }),
         uiBtn("btnRemoveTube", "Extubate", true, function () {
@@ -533,7 +529,7 @@ function ShowAirwayAndVentTab() {
                         window._lastCheckedAirwayTof = res.badge;
                         this.textContent = res.badge;
                         SetAirwayCommentFlash("NMB: " + res.detail, true);
-                        CaseLogStr2 += "Quick Nerve Stim Check: " + res.detail + "\n";
+                        SimState.ui.caseLogStr2 += "Quick Nerve Stim Check: " + res.detail + "\n";
                     }
                 }
             })
@@ -574,32 +570,32 @@ function ShowAirwayAndVentTab() {
 
 function SetAirwayButtons() {
     if (!$("btnMask")) return;
-    var a = UserAirwayStr;
+    var a = SimState.airway.airwayStr;
     if (a === "tube" || a === "lma" || a === "crico") {
-        UserInsertedOralFlag = false;
-        UserInsertedNasalFlag = false;
+        SimState.airway.insertedOralFlag = false;
+        SimState.airway.insertedNasalFlag = false;
     }
     var upperFree = (a === "none" || a === "mask");
 
-    $("btnCricoid").innerHTML = UserDoingCricoidFlag ? "Remove Cricoid" : "Cricoid";
+    $("btnCricoid").innerHTML = SimState.airway.doingCricoidFlag ? "Remove Cricoid" : "Cricoid";
     SetBtnEnabled("btnCricoid", a !== "lma");
-    $("btnCricoid").classList.toggle("clsModeActive", Boolean(UserDoingCricoidFlag && a !== "lma"));
+    $("btnCricoid").classList.toggle("clsModeActive", Boolean(SimState.airway.doingCricoidFlag && a !== "lma"));
 
     $("btnMask").innerHTML = (a === "mask") ? "Remove Mask" : "Place Mask";
     SetBtnEnabled("btnMask", upperFree);
     $("btnMask").classList.toggle("clsModeActive", a === "mask");
 
-    $("btnAdjustHead").innerHTML = UserAdjustedHeadFlag ? "Reset Head" : "Head Tilt";
+    $("btnAdjustHead").innerHTML = SimState.airway.adjustedHeadFlag ? "Reset Head" : "Head Tilt";
     SetBtnEnabled("btnAdjustHead", upperFree);
-    $("btnAdjustHead").classList.toggle("clsModeActive", Boolean(UserAdjustedHeadFlag && upperFree));
+    $("btnAdjustHead").classList.toggle("clsModeActive", Boolean(SimState.airway.adjustedHeadFlag && upperFree));
 
-    $("btnInsertOral").innerHTML = UserInsertedOralFlag ? "Remove Oral" : "Oral AW";
+    $("btnInsertOral").innerHTML = SimState.airway.insertedOralFlag ? "Remove Oral" : "Oral AW";
     SetBtnEnabled("btnInsertOral", upperFree);
-    $("btnInsertOral").classList.toggle("clsModeActive", Boolean(UserInsertedOralFlag && upperFree));
+    $("btnInsertOral").classList.toggle("clsModeActive", Boolean(SimState.airway.insertedOralFlag && upperFree));
 
-    $("btnInsertNasal").innerHTML = UserInsertedNasalFlag ? "Remove Nasal" : "Nasal AW";
+    $("btnInsertNasal").innerHTML = SimState.airway.insertedNasalFlag ? "Remove Nasal" : "Nasal AW";
     SetBtnEnabled("btnInsertNasal", upperFree);
-    $("btnInsertNasal").classList.toggle("clsModeActive", Boolean(UserInsertedNasalFlag && upperFree));
+    $("btnInsertNasal").classList.toggle("clsModeActive", Boolean(SimState.airway.insertedNasalFlag && upperFree));
 
     $("btnLma").innerHTML = (a === "lma") ? "Remove LMA" : "Place LMA";
     SetBtnEnabled("btnLma", upperFree || a === "lma");
@@ -621,7 +617,7 @@ function SetAirwayButtons() {
     if ($("pExtubatePrompt")) $("pExtubatePrompt").hide();
     if ($("btnConfirmRemoveTube")) $("btnConfirmRemoveTube").hide();
     if ($("btnCancelRemoveTube")) $("btnCancelRemoveTube").hide();
-    if (a === "tube" && $("selTubeDepth")) $("selTubeDepth").value = UserDepthTubeCurrent;
+    if (a === "tube" && $("selTubeDepth")) $("selTubeDepth").value = SimState.airway.depthTubeCurrent;
     RefreshAirwayStatusText();
 }
 
@@ -653,24 +649,24 @@ function CloseAirwaySubView() {
 }
 
 function ClickBtnCricoid() {
-    UserDoingCricoidFlag = !UserDoingCricoidFlag;
+    SimState.airway.doingCricoidFlag = !SimState.airway.doingCricoidFlag;
     SetAirwayCommentFlash("", false);
-    CaseLogStr2 += (UserDoingCricoidFlag ? "Cricoid pressure placed.\n" : "Cricoid pressure removed.\n");
-    if (UserDoingCricoidFlag && typeof RecordAirwayEvent === "function") RecordAirwayEvent("Cricoid");
+    SimState.ui.caseLogStr2 += (SimState.airway.doingCricoidFlag ? "Cricoid pressure placed.\n" : "Cricoid pressure removed.\n");
+    if (SimState.airway.doingCricoidFlag && typeof RecordAirwayEvent === "function") RecordAirwayEvent("Cricoid");
     SetAirwayButtons();
-    UpdatePatientAirwayImage();
+    RefreshAirwayStatusText();
 }
 
 function ClickBtnMask() {
     SetAirwayCommentFlash("", false);
-    if (UserAirwayStr === "none") {
-        UserAirwayStr = "mask"; UserConnectedFlag = true; UserConnectedThisCaseFlag = true;
-        CaseLogStr2 += "Anesthesia mask placed.\n";
+    if (SimState.airway.airwayStr === "none") {
+        SimState.airway.airwayStr = "mask"; SimState.monitor.connectedFlag = true; SimState.monitor.connectedThisCaseFlag = true;
+        SimState.ui.caseLogStr2 += "Anesthesia mask placed.\n";
         if (typeof RecordAirwayEvent === "function") RecordAirwayEvent("Place Mask");
-    } else if (UserAirwayStr === "mask") {
-        UserAirwayStr = "none"; UserConnectedFlag = false;
-        UserBreathModeStr = "spontaneous"; UserPeep = UserSpontCpap;
-        CaseLogStr2 += "Anesthesia mask removed.\n";
+    } else if (SimState.airway.airwayStr === "mask") {
+        SimState.airway.airwayStr = "none"; SimState.monitor.connectedFlag = false;
+        SimState.vent.breathModeStr = "spontaneous"; SimState.vent.peep = UserSpontCpap;
+        SimState.ui.caseLogStr2 += "Anesthesia mask removed.\n";
         if (typeof RecordAirwayEvent === "function") RecordAirwayEvent("Remove Mask");
     }
     SyncAirwayPhysiology();
@@ -679,14 +675,14 @@ function ClickBtnMask() {
 }
 
 function ClickBtnAdjustHead() {
-    UserAdjustedHeadFlag = !UserAdjustedHeadFlag;
+    SimState.airway.adjustedHeadFlag = !SimState.airway.adjustedHeadFlag;
     SetAirwayCommentFlash("", false);
-    CaseLogStr2 += (UserAdjustedHeadFlag ? "Head position adjusted (chin lift / jaw thrust).\n" : "Head position returned to normal.\n");
+    SimState.ui.caseLogStr2 += (SimState.airway.adjustedHeadFlag ? "Head position adjusted (chin lift / jaw thrust).\n" : "Head position returned to normal.\n");
     if (typeof RecordAirwayEvent === "function") {
-        RecordAirwayEvent(UserAdjustedHeadFlag ? "Head Tilt" : "Head Normal");
+        RecordAirwayEvent(SimState.airway.adjustedHeadFlag ? "Head Tilt" : "Head Normal");
     }
     SetAirwayButtons();
-    UpdatePatientAirwayImage();
+    RefreshAirwayStatusText();
 }
 
 function IsAirwayBluntedByLidocaine() {
@@ -700,12 +696,12 @@ function IsAirwayBluntedByLidocaine() {
 }
 
 function TriggerAwakeAirwayCrisis(sourceLabel) {
-    UserAirwayStr = "none";
-    PrpTubeStatusStr = "noTube";
-    UserDepthTubeCurrent = 0;
-    UserConnectedFlag = false;
-    UserBreathModeStr = "spontaneous";
-    UserPeep = UserSpontCpap;
+    SimState.airway.airwayStr = "none";
+    SimState.airway.tubeStatusStr = "noTube";
+    SimState.airway.depthTubeCurrent = 0;
+    SimState.monitor.connectedFlag = false;
+    SimState.vent.breathModeStr = "spontaneous";
+    SimState.vent.peep = UserSpontCpap;
     if (typeof PrpLaryngospasm === "number") PrpLaryngospasm = 1.0;
     if (typeof SimState !== "undefined" && SimState && SimState.airway) {
         SimState.airway.prevAirwayStr = "none";
@@ -713,85 +709,85 @@ function TriggerAwakeAirwayCrisis(sourceLabel) {
     }
     if (typeof RecordComplication === "function") RecordComplication("Laryngospasm");
     if (typeof RecordAirwayEvent === "function") RecordAirwayEvent("Laryngospasm");
-    if (CurrentState) {
-        CurrentState.breathSoundsMsg = "High-pitched inspiratory stridor / silent chest..";
-        CurrentState.whatNextMsg = "CRISIS: " + sourceLabel + " triggered complete laryngospasm! Give Propofol or Succinylcholine/Rocuronium + 100% O2.";
-        CurrentState.recordMsg = "Severe laryngospasm & sympathetic surge from unmedicated " + sourceLabel.toLowerCase() + ".";
+    if (SimState.case.currentState) {
+        SimState.case.currentState.breathSoundsMsg = "High-pitched inspiratory stridor / silent chest..";
+        SimState.case.currentState.whatNextMsg = "CRISIS: " + sourceLabel + " triggered complete laryngospasm! Give Propofol or Succinylcholine/Rocuronium + 100% O2.";
+        SimState.case.currentState.recordMsg = "Severe laryngospasm & sympathetic surge from unmedicated " + sourceLabel.toLowerCase() + ".";
     }
-    if ((CurrentState.fullStomach || CurrentCase.fullStomach) && typeof PrpRegurgCooldown === "number" && PrpRegurgCooldown <= 0) {
+    if ((SimState.case.currentState.fullStomach || SimState.case.currentCase.fullStomach) && typeof PrpRegurgCooldown === "number" && PrpRegurgCooldown <= 0) {
         PrpRegurgCooldown = 45;
         PrpAspirated = true;
         if (typeof RecordComplication === "function") RecordComplication("Aspiration");
-        CurrentState.sputumAmount = 2;
-        CurrentState.contPip = Math.max(CurrentState.contPip || 24, 36);
-        CurrentState.sat20 = Math.min(CurrentState.sat20, 82);
-        CurrentState.sat40 = Math.min(CurrentState.sat40, 88);
-        CurrentState.sat100 = Math.min(CurrentState.sat100, 93);
-        CaseLogStr2 += "ASPIRATION ALERT: Patient vomited and aspirated during unmedicated airway instrumentation!\n";
+        SimState.case.currentState.sputumAmount = 2;
+        SimState.case.currentState.contPip = Math.max(SimState.case.currentState.contPip || 24, 36);
+        SimState.case.currentState.sat20 = Math.min(SimState.case.currentState.sat20, 82);
+        SimState.case.currentState.sat40 = Math.min(SimState.case.currentState.sat40, 88);
+        SimState.case.currentState.sat100 = Math.min(SimState.case.currentState.sat100, 93);
+        SimState.ui.caseLogStr2 += "ASPIRATION ALERT: Patient vomited and aspirated during unmedicated airway instrumentation!\n";
     }
     if (typeof RecordHeader === "function") RecordHeader();
-    if (UserShowingWhatNowFlag && $("pWhatNow")) {
-        $("pWhatNow").innerHTML = "What Now:<br /><br />" + CurrentState.whatNextMsg;
+    if (SimState.ui.showingWhatNowFlag && $("pWhatNow")) {
+        $("pWhatNow").innerHTML = "What Now:<br /><br />" + SimState.case.currentState.whatNextMsg;
     }
-    CaseLogStr2 += "CRISIS: " + sourceLabel + " without Lidocaine/anesthesia/NMB triggered complete laryngospasm & sympathetic surge!\n";
+    SimState.ui.caseLogStr2 += "CRISIS: " + sourceLabel + " without Lidocaine/anesthesia/NMB triggered complete laryngospasm & sympathetic surge!\n";
     SyncAirwayPhysiology();
 }
 
 function ClickBtnOralAirway() {
-    if (!UserInsertedOralFlag) {
+    if (!SimState.airway.insertedOralFlag) {
         var lidoReady = IsAirwayBluntedByLidocaine();
-        if (!lidoReady && typeof PddDoa === "number" && PddDoa < 0.50 && (typeof PddNmb !== "number" || PddNmb < 0.50)) {
+        if (!lidoReady && typeof SimState.drugs.doa === "number" && SimState.drugs.doa < 0.50 && (typeof SimState.drugs.nmb !== "number" || SimState.drugs.nmb < 0.50)) {
             if (typeof PrpLaryngospasm === "number") PrpLaryngospasm = Math.max(PrpLaryngospasm, 0.90);
             if (typeof SimState !== "undefined" && SimState && SimState.airway) SimState.airway.awakeStimSec = 12;
             if (typeof RecordComplication === "function") RecordComplication("Laryngospasm");
-            CaseLogStr2 += "Attempted oral airway insertion while awake/light - patient gagged / laryngospasm!\n";
+            SimState.ui.caseLogStr2 += "Attempted oral airway insertion while awake/light - patient gagged / laryngospasm!\n";
             if (typeof RecordAirwayEvent === "function") RecordAirwayEvent("Gag/Spasm");
             SyncAirwayPhysiology();
             SetAirwayButtons();
             SetAirwayCommentFlash("<span style='color:#ff4444;font-weight:bold;'>Gagged and coughing.</span>", true);
             return;
         }
-        UserInsertedOralFlag = true;
+        SimState.airway.insertedOralFlag = true;
         SetAirwayCommentFlash("", false);
-        CaseLogStr2 += "Oral airway inserted.\n";
+        SimState.ui.caseLogStr2 += "Oral airway inserted.\n";
         if (typeof RecordAirwayEvent === "function") RecordAirwayEvent("Oral AW");
     } else {
-        UserInsertedOralFlag = false;
+        SimState.airway.insertedOralFlag = false;
         SetAirwayCommentFlash("", false);
-        CaseLogStr2 += "Oral airway removed.\n";
+        SimState.ui.caseLogStr2 += "Oral airway removed.\n";
         if (typeof RecordAirwayEvent === "function") RecordAirwayEvent("Oral AW Removed");
     }
     SetAirwayButtons();
-    UpdatePatientAirwayImage();
+    RefreshAirwayStatusText();
     if (typeof RenderVentControls === "function") RenderVentControls();
 }
 
 function ClickBtnNasalAirway() {
-    UserInsertedNasalFlag = !UserInsertedNasalFlag;
+    SimState.airway.insertedNasalFlag = !SimState.airway.insertedNasalFlag;
     SetAirwayCommentFlash("", false);
-    CaseLogStr2 += (UserInsertedNasalFlag ? "Nasal airway inserted.\n" : "Nasal airway removed.\n");
+    SimState.ui.caseLogStr2 += (SimState.airway.insertedNasalFlag ? "Nasal airway inserted.\n" : "Nasal airway removed.\n");
     if (typeof RecordAirwayEvent === "function") {
-        RecordAirwayEvent(UserInsertedNasalFlag ? "Nasal AW" : "Nasal AW Removed");
+        RecordAirwayEvent(SimState.airway.insertedNasalFlag ? "Nasal AW" : "Nasal AW Removed");
     }
     SetAirwayButtons();
-    UpdatePatientAirwayImage();
+    RefreshAirwayStatusText();
     if (typeof RenderVentControls === "function") RenderVentControls();
 }
 
 function ClickBtnSuction() {
-    var amt = CurrentState.sputumAmount || 0;
+    var amt = SimState.case.currentState.sputumAmount || 0;
     var msg = amt === 0 ? "Suctioned - minimal secretions."
         : (amt === 1 ? "Suctioned - moderate secretions cleared."
         : "Suctioned - copious secretions cleared.");
-    CurrentState.sputumAmount = 0;
-    if ((UserAirwayStr === "none" || UserAirwayStr === "mask") && !IsAirwayBluntedByLidocaine() && typeof PddDoa === "number" && PddDoa < 0.45 && (typeof PddNmb !== "number" || PddNmb < 0.5)) {
+    SimState.case.currentState.sputumAmount = 0;
+    if ((SimState.airway.airwayStr === "none" || SimState.airway.airwayStr === "mask") && !IsAirwayBluntedByLidocaine() && typeof SimState.drugs.doa === "number" && SimState.drugs.doa < 0.45 && (typeof SimState.drugs.nmb !== "number" || SimState.drugs.nmb < 0.5)) {
         if (typeof PrpLaryngospasm === "number") PrpLaryngospasm = Math.max(PrpLaryngospasm, 0.30);
     }
     SetAirwayCommentFlash(msg, true);
-    CaseLogStr2 += msg + "\n";
+    SimState.ui.caseLogStr2 += msg + "\n";
     if (typeof RecordAirwayEvent === "function") RecordAirwayEvent("Suction");
-    UserSuctionedFlag = true;
-    UpdatePatientAirwayImage();
+    SimState.airway.suctionedFlag = true;
+    RefreshAirwayStatusText();
 }
 
 function ClickBtnCrico() {
@@ -800,15 +796,15 @@ function ClickBtnCrico() {
         "Emergency cricothyroidotomy performed: air aspirated through a 12-gauge catheter inserted through the cricothyroid membrane.",
         [
             uiBtn("btnCricoVent", "Ventilate through Catheter", true, function () {
-                CaseLogStr2 += "Cricothyroidotomy successfully performed.\n";
+                SimState.ui.caseLogStr2 += "Cricothyroidotomy successfully performed.\n";
                 if (typeof RecordAirwayEvent === "function") RecordAirwayEvent("Crico");
-                UserAirwayStr = "crico"; UserConnectedFlag = true; UserConnectedThisCaseFlag = true; UserBreathModeStr = "spontaneous"; UserPeep = UserSpontCpap;
+                SimState.airway.airwayStr = "crico"; SimState.monitor.connectedFlag = true; SimState.monitor.connectedThisCaseFlag = true; SimState.vent.breathModeStr = "spontaneous"; SimState.vent.peep = UserSpontCpap;
                 SyncAirwayPhysiology();
                 CloseAirwaySubView();
             }),
             uiBtn("btnCricoRemove", "Remove Catheter", true, function () {
-                CaseLogStr2 += "Cricothyroidotomy removed.\n";
-                UserAirwayStr = "none"; UserConnectedFlag = false; UserBreathModeStr = "spontaneous"; UserPeep = UserSpontCpap;
+                SimState.ui.caseLogStr2 += "Cricothyroidotomy removed.\n";
+                SimState.airway.airwayStr = "none"; SimState.monitor.connectedFlag = false; SimState.vent.breathModeStr = "spontaneous"; SimState.vent.peep = UserSpontCpap;
                 SyncAirwayPhysiology();
                 CloseAirwaySubView();
             })
@@ -817,13 +813,13 @@ function ClickBtnCrico() {
 }
 
 function ClickBtnLma() {
-    UserBreathModeStr = "spontaneous"; UserPeep = UserSpontCpap; UserConnectedFlag = false;
+    SimState.vent.breathModeStr = "spontaneous"; SimState.vent.peep = UserSpontCpap; SimState.monitor.connectedFlag = false;
     SyncAirwayPhysiology();
-    if (UserAirwayStr === "none" || UserAirwayStr === "mask") {
-        UserTriedLmaFlag = true;
+    if (SimState.airway.airwayStr === "none" || SimState.airway.airwayStr === "mask") {
+        SimState.airway.triedLmaFlag = true;
         var lidoReady = IsAirwayBluntedByLidocaine();
-        var tooLight = (!lidoReady && typeof PddDoa === "number" && PddDoa < 0.65 && (typeof PddNmb !== "number" || PddNmb < 0.55));
-        var ok = !tooLight && Boolean(CurrentState.lmaSuccessFlag);
+        var tooLight = (!lidoReady && typeof SimState.drugs.doa === "number" && SimState.drugs.doa < 0.65 && (typeof SimState.drugs.nmb !== "number" || SimState.drugs.nmb < 0.55));
+        var ok = !tooLight && Boolean(SimState.case.currentState.lmaSuccessFlag);
         var viewKey = tooLight ? "lary_2" : (ok ? "fo_lma" : "lary_2");
         var lmaMsg = tooLight
             ? "<span style='color:#ff4444;font-weight:bold;'>The patient gags and coughs!</span>"
@@ -832,14 +828,14 @@ function ClickBtnLma() {
         if (tooLight) {
             TriggerAwakeAirwayCrisis("Awake LMA insertion");
         } else {
-            UserAirwayStr = ok ? "lma" : "none";
-            CaseLogStr2 += ok ? "LMA inserted.\n" : "Unable to insert LMA.\n";
+            SimState.airway.airwayStr = ok ? "lma" : "none";
+            SimState.ui.caseLogStr2 += ok ? "LMA inserted.\n" : "Unable to insert LMA.\n";
             if (ok && typeof RecordAirwayEvent === "function") RecordAirwayEvent("LMA");
         }
 
         var btnLmaOk = uiBtn("btnLmaOkay", "OK", true, function () {
-            UserDoingCricoidFlag = false;
-            if (UserAirwayStr === "lma") { UserConnectedFlag = true; UserConnectedThisCaseFlag = true; }
+            SimState.airway.doingCricoidFlag = false;
+            if (SimState.airway.airwayStr === "lma") { SimState.monitor.connectedFlag = true; SimState.monitor.connectedThisCaseFlag = true; }
             SyncAirwayPhysiology();
             CloseAirwaySubView();
             if (tooLight) {
@@ -848,8 +844,8 @@ function ClickBtnLma() {
         });
         OpenAirwaySubView(viewKey, lmaMsg, [btnLmaOk]);
     } else {
-        CaseLogStr2 += "LMA removed.\n";
-        UserAirwayStr = "none";
+        SimState.ui.caseLogStr2 += "LMA removed.\n";
+        SimState.airway.airwayStr = "none";
         SetAirwayCommentFlash("", false);
         SyncAirwayPhysiology();
         SetAirwayButtons();
@@ -858,31 +854,31 @@ function ClickBtnLma() {
 }
 
 function ClickBtnFiberoptic() {
-    UserBreathModeStr = "spontaneous"; UserConnectedFlag = false; UserDoingCricoidFlag = false;
+    SimState.vent.breathModeStr = "spontaneous"; SimState.monitor.connectedFlag = false; SimState.airway.doingCricoidFlag = false;
     SyncAirwayPhysiology();
-    UserTriedFoFlag = true; UserSuctionedFlag = true; UserCheckedTubeFlag = true;
+    SimState.airway.triedFoFlag = true; SimState.airway.suctionedFlag = true; SimState.airway.checkedTubeFlag = true;
 
     var lidoReady = IsAirwayBluntedByLidocaine();
-    var awakeUnblunted = (!lidoReady && typeof PddDoa === "number" && PddDoa < 0.35 && (typeof PddNmb !== "number" || PddNmb < 0.45));
-    var awakeWithLido = (lidoReady && typeof PddDoa === "number" && PddDoa < 0.50 && (typeof PddNmb !== "number" || PddNmb < 0.50));
-    var hasSecretions = (CurrentState.sputumAmount || 0) >= 1;
+    var awakeUnblunted = (!lidoReady && typeof SimState.drugs.doa === "number" && SimState.drugs.doa < 0.35 && (typeof SimState.drugs.nmb !== "number" || SimState.drugs.nmb < 0.45));
+    var awakeWithLido = (lidoReady && typeof SimState.drugs.doa === "number" && SimState.drugs.doa < 0.50 && (typeof SimState.drugs.nmb !== "number" || SimState.drugs.nmb < 0.50));
+    var hasSecretions = (SimState.case.currentState.sputumAmount || 0) >= 1;
     var foCrisisMsg = "";
     var viewKey = "fo_carina", msg = "Passed the vocal cords; tracheal rings and carina clearly visualized.", canPlace = true, placeLabel = "Place Tube";
 
-    if (UserAirwayStr === "lma") {
+    if (SimState.airway.airwayStr === "lma") {
         if (hasSecretions) {
             viewKey = "fo_secretions"; msg = "Secretions obscure the view beyond the LMA. Suction the airway first."; canPlace = false;
         } else {
             viewKey = "fo_lma"; msg = "The glottic opening is clearly visualized beyond the LMA bars.";
         }
-    } else if (UserAirwayStr === "tube" && PrpTubeStatusStr === "tubeInTrachea") {
+    } else if (SimState.airway.airwayStr === "tube" && SimState.airway.tubeStatusStr === "tubeInTrachea") {
         canPlace = false;
         viewKey = !hasSecretions ? "fo_carina" : "fo_secretions";
         msg = !hasSecretions ? "The carina is clearly visualized beyond the tip of the endotracheal tube." : "Thick secretions are obstructing the distal fiberoptic view.";
-    } else if (UserAirwayStr === "tube" && PrpTubeStatusStr === "tubeInRightMainstem") {
+    } else if (SimState.airway.airwayStr === "tube" && SimState.airway.tubeStatusStr === "tubeInRightMainstem") {
         canPlace = false;
         viewKey = "fo_rightmainstem"; msg = "The ETT has entered the right mainstem bronchus. Pull back 2-3 cm.";
-    } else if (UserAirwayStr === "tube") {
+    } else if (SimState.airway.airwayStr === "tube") {
         canPlace = false;
         viewKey = "fo_esophagus"; msg = "Collapsed mucosal folds - the tube is NOT in the trachea (esophageal placement)!";
     } else {
@@ -899,7 +895,7 @@ function ClickBtnFiberoptic() {
     }
 
     var btnPlace = uiBtn("btnFoContinue", placeLabel, true, function () {
-        var stillUnblunted = (!IsAirwayBluntedByLidocaine() && typeof PddDoa === "number" && PddDoa < 0.35 && (typeof PddNmb !== "number" || PddNmb < 0.45));
+        var stillUnblunted = (!IsAirwayBluntedByLidocaine() && typeof SimState.drugs.doa === "number" && SimState.drugs.doa < 0.35 && (typeof SimState.drugs.nmb !== "number" || SimState.drugs.nmb < 0.45));
         if (stillUnblunted) {
             TriggerAwakeAirwayCrisis("Awake fiberoptic intubation");
             foCrisisMsg = "<span style='color:#ff4444;font-weight:bold;'>Cords slammed shut! Complete laryngospasm triggered.</span>";
@@ -908,14 +904,14 @@ function ClickBtnFiberoptic() {
             $("btnFoCancel").innerHTML = "OK";
             return;
         }
-        CaseLogStr2 += awakeWithLido
+        SimState.ui.caseLogStr2 += awakeWithLido
             ? "Awake endotracheal tube placed smoothly via fiberoptic (Lidocaine blunted reflexes).\n"
             : "Endotracheal tube placed with fiberoptic visualization.\n";
         if (typeof RecordAirwayEvent === "function") RecordAirwayEvent("ETT");
-        UserAirwayStr = "tube"; PrpTubeStatusStr = "tubeInTrachea";
+        SimState.airway.airwayStr = "tube"; SimState.airway.tubeStatusStr = "tubeInTrachea";
         if (typeof SimState !== "undefined" && SimState && SimState.airway) SimState.airway.prevAirwayStr = "tube";
-        UserDepthTubeCurrent = CurrentCase.depthTubeInitial;
-        UserConnectedFlag = true; UserConnectedThisCaseFlag = true; UserBreathModeStr = "spontaneous";
+        SimState.airway.depthTubeCurrent = SimState.case.currentCase.depthTubeInitial;
+        SimState.monitor.connectedFlag = true; SimState.monitor.connectedThisCaseFlag = true; SimState.vent.breathModeStr = "spontaneous";
         SyncAirwayPhysiology();
         CloseAirwaySubView();
         if (awakeWithLido) {
@@ -927,14 +923,14 @@ function ClickBtnFiberoptic() {
     OpenAirwaySubView(viewKey, msg, [
         btnPlace,
         uiBtn("btnFoCancel", canPlace ? "Do NOT Place Tube" : "OK", true, function () {
-            if (UserAirwayStr === "tube" || UserAirwayStr === "lma") {
-                UserConnectedFlag = true; UserConnectedThisCaseFlag = true;
-                CaseLogStr2 += "Fiberoptic visualization performed through " + (UserAirwayStr === "tube" ? "endotracheal tube.\n" : "LMA.\n");
+            if (SimState.airway.airwayStr === "tube" || SimState.airway.airwayStr === "lma") {
+                SimState.monitor.connectedFlag = true; SimState.monitor.connectedThisCaseFlag = true;
+                SimState.ui.caseLogStr2 += "Fiberoptic visualization performed through " + (SimState.airway.airwayStr === "tube" ? "endotracheal tube.\n" : "LMA.\n");
             } else {
-                UserConnectedFlag = false; UserAirwayStr = "none";
-                CaseLogStr2 += "Fiberoptic visualization performed.\n";
+                SimState.monitor.connectedFlag = false; SimState.airway.airwayStr = "none";
+                SimState.ui.caseLogStr2 += "Fiberoptic visualization performed.\n";
             }
-            UserBreathModeStr = "spontaneous";
+            SimState.vent.breathModeStr = "spontaneous";
             SyncAirwayPhysiology();
             CloseAirwaySubView();
             if (foCrisisMsg) {
@@ -945,26 +941,26 @@ function ClickBtnFiberoptic() {
 }
 
 function ClickBtnLaryngoscopy() {
-    UserConnectedFlag = false;
+    SimState.monitor.connectedFlag = false;
     SyncAirwayPhysiology();
 
     var lidoReady = IsAirwayBluntedByLidocaine();
-    var awakeUnblunted = (UserAirwayStr !== "tube" && !lidoReady && typeof PddDoa === "number" && PddDoa < 0.50 && (typeof PddNmb !== "number" || PddNmb < 0.50));
-    var awakeWithLido = (UserAirwayStr !== "tube" && lidoReady && typeof PddDoa === "number" && PddDoa < 0.50 && (typeof PddNmb !== "number" || PddNmb < 0.50));
+    var awakeUnblunted = (SimState.airway.airwayStr !== "tube" && !lidoReady && typeof SimState.drugs.doa === "number" && SimState.drugs.doa < 0.50 && (typeof SimState.drugs.nmb !== "number" || SimState.drugs.nmb < 0.50));
+    var awakeWithLido = (SimState.airway.airwayStr !== "tube" && lidoReady && typeof SimState.drugs.doa === "number" && SimState.drugs.doa < 0.50 && (typeof SimState.drugs.nmb !== "number" || SimState.drugs.nmb < 0.50));
     var laryCrisisMsg = "";
 
     var viewKey = "lary_1", msg = "Good Grade 1 view of the glottis and vocal cords.", doLabel = "Place Tube", canIntubate = true;
-    if (UserAirwayStr === "tube" && (PrpTubeStatusStr === "tubeInEsophagus" || PrpTubeStatusStr === "tubeAboveCords")) {
+    if (SimState.airway.airwayStr === "tube" && (SimState.airway.tubeStatusStr === "tubeInEsophagus" || SimState.airway.tubeStatusStr === "tubeAboveCords")) {
         viewKey = "lary_4"; msg = "The ETT IS NOT between the vocal cords (posterior/esophageal path)."; doLabel = "Remove Tube";
-    } else if (UserAirwayStr === "tube") {
+    } else if (SimState.airway.airwayStr === "tube") {
         viewKey = "lary_3"; msg = "Confirmed: the endotracheal tube IS passing between the vocal cords."; doLabel = "Remove Tube";
     } else {
-        UserAirwayStr = "none"; UserBreathModeStr = "spontaneous"; UserPeep = UserSpontCpap;
-        if ((CurrentState.sputumAmount || 0) >= 2) {
+        SimState.airway.airwayStr = "none"; SimState.vent.breathModeStr = "spontaneous"; SimState.vent.peep = UserSpontCpap;
+        if ((SimState.case.currentState.sputumAmount || 0) >= 2) {
             viewKey = "lary_2";
             msg = "Copious secretions obscure the vocal cords. Suction the airway first.";
             canIntubate = false;
-        } else if (UserDoingCricoidFlag) {
+        } else if (SimState.airway.doingCricoidFlag) {
             viewKey = "lary_2";
             msg = "Cricoid pressure is distorting the laryngeal view - release cricoid pressure to pass tube.";
             canIntubate = false;
@@ -972,45 +968,45 @@ function ClickBtnLaryngoscopy() {
             viewKey = "lary_2";
             msg = "Gagging, bucking, and vocal cords clamping shut!";
             doLabel = "Force Tube";
-            UserTriedLaryTubeFlag = true;
+            SimState.airway.triedLaryTubeFlag = true;
             if (typeof SimState !== "undefined" && SimState && SimState.airway) {
                 SimState.airway.awakeStimSec = Math.max(SimState.airway.awakeStimSec || 0, 8);
             }
-        } else if (CurrentState.laryTubeSuccess === 1) {
+        } else if (SimState.case.currentState.laryTubeSuccess === 1) {
             msg = awakeWithLido
                 ? "Awake laryngoscopy tolerated (Lidocaine blunting) - Grade 1 view of the larynx."
                 : "Grade 1 view of the larynx. Vocal cords widely abducted.";
-        } else if (CurrentState.laryTubeSuccess === -1) {
-            viewKey = "lary_2"; msg = "Cormak-Lehane Grade 4 view (only soft palate / posterior arytenoids visible)."; UserTriedLaryTubeFlag = true;
-        } else if (CurrentState.laryTubeSuccess === -2) {
-            msg = "Good view of the vocal cords."; UserTriedLaryTubeFlag = true;
-        } else if (CurrentState.laryTubeSuccess === 0) {
-            viewKey = "lary_2"; msg = "Poor view - the patient is coughing."; UserTriedLaryTubeFlag = true;
+        } else if (SimState.case.currentState.laryTubeSuccess === -1) {
+            viewKey = "lary_2"; msg = "Cormak-Lehane Grade 4 view (only soft palate / posterior arytenoids visible)."; SimState.airway.triedLaryTubeFlag = true;
+        } else if (SimState.case.currentState.laryTubeSuccess === -2) {
+            msg = "Good view of the vocal cords."; SimState.airway.triedLaryTubeFlag = true;
+        } else if (SimState.case.currentState.laryTubeSuccess === 0) {
+            viewKey = "lary_2"; msg = "Poor view - the patient is coughing."; SimState.airway.triedLaryTubeFlag = true;
         }
     }
 
     var btnConf = uiBtn("btnTempConfirm", "Confirm", true, function () {
-        UserAirwayStr = "none"; UserConnectedFlag = false;
+        SimState.airway.airwayStr = "none"; SimState.monitor.connectedFlag = false;
         SyncAirwayPhysiology();
-        CaseLogStr2 += "Endotracheal tube removed.\n";
+        SimState.ui.caseLogStr2 += "Endotracheal tube removed.\n";
         CloseAirwaySubView();
     });
     var btnCanc = uiBtn("btnTempCancel", "Cancel", true, function () {
-        UserTriedLaryTubeFlag = true;
-        if (UserAirwayStr === "tube") { UserConnectedFlag = true; UserConnectedThisCaseFlag = true; }
+        SimState.airway.triedLaryTubeFlag = true;
+        if (SimState.airway.airwayStr === "tube") { SimState.monitor.connectedFlag = true; SimState.monitor.connectedThisCaseFlag = true; }
         SyncAirwayPhysiology();
         CloseAirwaySubView();
     });
     btnConf.hide(); btnCanc.hide();
 
     var btnLaryDo = uiBtn("btnLaryDo", doLabel, true, function () {
-        if (UserAirwayStr === "tube") {
-            CaseLogStr2 += "Laryngoscopy performed around tube.\n";
+        if (SimState.airway.airwayStr === "tube") {
+            SimState.ui.caseLogStr2 += "Laryngoscopy performed around tube.\n";
             SetBtnEnabled("btnLaryDo", false);
             $("btnLaryDone").hide(); $("btnTempConfirm").show(); $("btnTempCancel").show();
         } else {
-            UserTriedLaryTubeFlag = true;
-            var stillUnblunted = (!IsAirwayBluntedByLidocaine() && typeof PddDoa === "number" && PddDoa < 0.50 && (typeof PddNmb !== "number" || PddNmb < 0.50));
+            SimState.airway.triedLaryTubeFlag = true;
+            var stillUnblunted = (!IsAirwayBluntedByLidocaine() && typeof SimState.drugs.doa === "number" && SimState.drugs.doa < 0.50 && (typeof SimState.drugs.nmb !== "number" || SimState.drugs.nmb < 0.50));
             if (stillUnblunted) {
                 TriggerAwakeAirwayCrisis("Awake direct laryngoscopy");
                 laryCrisisMsg = "<span style='color:#ff4444;font-weight:bold;'>Patient gagged and vocal cords slammed shut!</span>";
@@ -1019,16 +1015,16 @@ function ClickBtnLaryngoscopy() {
                 $("btnLaryDone").innerHTML = "OK";
                 return;
             }
-            UserAirwayStr = "tube";
-            UserConnectedFlag = true; UserConnectedThisCaseFlag = true;
-            CaseLogStr2 += awakeWithLido
+            SimState.airway.airwayStr = "tube";
+            SimState.monitor.connectedFlag = true; SimState.monitor.connectedThisCaseFlag = true;
+            SimState.ui.caseLogStr2 += awakeWithLido
                 ? "Awake endotracheal tube inserted smoothly via direct laryngoscopy (Lidocaine blunted reflexes).\n"
                 : "Endotracheal tube inserted via direct laryngoscopy.\n";
             if (typeof RecordAirwayEvent === "function") RecordAirwayEvent("ETT");
-            PrpTubeStatusStr = (CurrentState.laryTubeSuccess === 1) ? "tubeInTrachea" : "tubeInEsophagus";
+            SimState.airway.tubeStatusStr = (SimState.case.currentState.laryTubeSuccess === 1) ? "tubeInTrachea" : "tubeInEsophagus";
             if (typeof SimState !== "undefined" && SimState && SimState.airway) SimState.airway.prevAirwayStr = "tube";
-            UserBreathModeStr = "spontaneous"; UserPeep = UserSpontCpap;
-            UserDepthTubeCurrent = CurrentCase.depthTubeInitial;
+            SimState.vent.breathModeStr = "spontaneous"; SimState.vent.peep = UserSpontCpap;
+            SimState.airway.depthTubeCurrent = SimState.case.currentCase.depthTubeInitial;
             SyncAirwayPhysiology();
             CloseAirwaySubView();
             if (awakeWithLido) {
@@ -1041,8 +1037,8 @@ function ClickBtnLaryngoscopy() {
     OpenAirwaySubView(viewKey, msg, [
         btnLaryDo,
         uiBtn("btnLaryDone", "Done", true, function () {
-            if (UserAirwayStr === "tube") { UserConnectedFlag = true; UserConnectedThisCaseFlag = true; }
-            else { UserConnectedFlag = false; UserAirwayStr = "none"; }
+            if (SimState.airway.airwayStr === "tube") { SimState.monitor.connectedFlag = true; SimState.monitor.connectedThisCaseFlag = true; }
+            else { SimState.monitor.connectedFlag = false; SimState.airway.airwayStr = "none"; }
             SyncAirwayPhysiology();
             CloseAirwaySubView();
             if (laryCrisisMsg) {
@@ -1066,24 +1062,24 @@ function RenderVentControls() {
     panel.innerHTML = "";
     footer.innerHTML = "";
 
-    var canBag = (UserAirwayStr !== "none");
-    var canVent = (UserAirwayStr === "lma" || UserAirwayStr === "tube");
-    if (UserBreathModeStr === "ventilator" && !canVent) {
-        UserBreathModeStr = "spontaneous";
-        UserPeep = UserSpontCpap;
+    var canBag = (SimState.airway.airwayStr !== "none");
+    var canVent = (SimState.airway.airwayStr === "lma" || SimState.airway.airwayStr === "tube");
+    if (SimState.vent.breathModeStr === "ventilator" && !canVent) {
+        SimState.vent.breathModeStr = "spontaneous";
+        SimState.vent.peep = UserSpontCpap;
     }
-    if (UserBreathModeStr === "bagControl" && !canBag) {
-        UserBreathModeStr = "spontaneous";
-        UserPeep = UserSpontCpap;
+    if (SimState.vent.breathModeStr === "bagControl" && !canBag) {
+        SimState.vent.breathModeStr = "spontaneous";
+        SimState.vent.peep = UserSpontCpap;
     }
 
     var txtMode = $("txtBellowsMode");
     if (txtMode) {
         txtMode.textContent = (UserVentPausedSec > 0)
             ? "PAUSED"
-            : (UserBreathModeStr === "ventilator"
+            : (SimState.vent.breathModeStr === "ventilator"
                 ? ("VENT: " + UserVentSubMode)
-                : (UserBreathModeStr === "bagControl" ? "BAG" : "SPONT"));
+                : (SimState.vent.breathModeStr === "bagControl" ? "BAG" : "SPONT"));
     }
 
     [
@@ -1093,7 +1089,7 @@ function RenderVentControls() {
         { id: "btnModePause", label: "PAUSE", mode: "pause" }
     ].forEach(function (item) {
         var disabled = (item.mode === "bagControl" && !canBag) || (item.mode === "ventilator" && !canVent);
-        var isActive = (item.mode === "pause") ? (UserVentPausedSec > 0) : (UserVentPausedSec <= 0 && UserBreathModeStr === item.mode);
+        var isActive = (item.mode === "pause") ? (UserVentPausedSec > 0) : (UserVentPausedSec <= 0 && SimState.vent.breathModeStr === item.mode);
         var b = uiBtn(item.id, item.label, !disabled, function () { SelectBreathingTab(item.mode); });
         if (item.mode === "bagControl" && disabled) {
             b.title = "Place Mask, LMA, ETT, or Crico before manual bagging";
@@ -1134,38 +1130,38 @@ function RenderVentControls() {
             cls: "breathPauseMsg",
             text: "Ventilation & fresh-gas flow paused (" + Math.ceil(UserVentPausedSec) + "s remaining)."
         }));
-    } else if (UserBreathModeStr === "spontaneous") {
+    } else if (SimState.vent.breathModeStr === "spontaneous") {
         var cpapOpts = [{ v: 0, t: "Off" }, { v: 2.5, t: "2.5" }, { v: 5, t: "5.0" }, { v: 7.5, t: "7.5" }, { v: 10, t: "10.0" }, { v: 12.5, t: "12.5" }];
         addRow("CPAP:", "selSpontCpap", cpapOpts, UserSpontCpap, "cm H2O", function () {
             UserSpontCpap = parseFloat($("selSpontCpap").value);
-            UserPeep = UserSpontCpap;
+            SimState.vent.peep = UserSpontCpap;
             if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
-            CaseLogStr2 += "Spontaneous CPAP set to " + (UserSpontCpap > 0 ? UserSpontCpap + " cm H2O" : "Off") + ".\n";
+            SimState.ui.caseLogStr2 += "Spontaneous CPAP set to " + (UserSpontCpap > 0 ? UserSpontCpap + " cm H2O" : "Off") + ".\n";
             RefreshAirwayStatusText();
         });
         var spontNote = "";
-        if (UserAirwayStr === "none" && (UserInsertedOralFlag || UserInsertedNasalFlag)) {
+        if (SimState.airway.airwayStr === "none" && (SimState.airway.insertedOralFlag || SimState.airway.insertedNasalFlag)) {
             spontNote = "Oral/Nasal AWs maintain upper patency only.";
-        } else if (UserAirwayStr === "mask") {
+        } else if (SimState.airway.airwayStr === "mask") {
             spontNote = "";
-        } else if (UserAirwayStr === "crico") {
+        } else if (SimState.airway.airwayStr === "crico") {
             spontNote = "12G crico catheter placed.";
         }
         panel.appendChild(uiEl("p", { cls: "breathNote", text: spontNote }));
-    } else if (UserBreathModeStr === "bagControl") {
-        addRow("Tidal Volume:", "selTv", tvOpts, UserBagTv, "mL", SetBagAndVent);
-        addRow("Resp Rate:", "selRr", rrOpts, UserBagRr, "BPM", SetBagAndVent);
+    } else if (SimState.vent.breathModeStr === "bagControl") {
+        addRow("Tidal Volume:", "selTv", tvOpts, SimState.vent.bagTv, "mL", SetBagAndVent);
+        addRow("Resp Rate:", "selRr", rrOpts, SimState.vent.bagRr, "BPM", SetBagAndVent);
         var aplOpts = [0, 10, 20, 30, 40, 50, 60, 70].map(function (v) { return { v: v, t: v }; });
         addRow("APL Valve:", "selBagApl", aplOpts, UserBagApl, "cm H2O", function () {
             UserBagApl = parseFloat($("selBagApl").value);
             if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
             RefreshAirwayStatusText();
-            CaseLogStr2 += "APL valve set to " + UserBagApl + " cm H2O.\n";
+            SimState.ui.caseLogStr2 += "APL valve set to " + UserBagApl + " cm H2O.\n";
         });
         panel.appendChild(uiBtn("btnDeliverBreath", "Deliver Manual Breath", true, function () {
-            if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
+            if (!SimState.case.running || (SimState.case.currentState && SimState.case.currentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
             UserManualBreathPending = true;
-            CaseLogStr2 += "Manual bag breath delivered.\n";
+            SimState.ui.caseLogStr2 += "Manual bag breath delivered.\n";
             if (typeof RecordEvent === "function") RecordEvent("Bag Breath", "vent");
         }));
     } else {
@@ -1176,7 +1172,7 @@ function RenderVentControls() {
                 var prev = UserVentSubMode;
                 if (prev === sm) return;
                 if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
-                var estDeltaP = Math.max(8, Math.round((PrpMonPip || 16) - UserVentPeep));
+                var estDeltaP = Math.max(8, Math.round((SimState.resp.monPip || 16) - UserVentPeep));
                 var maxTv = 1000 / peds, minTv = 10 / peds;
                 var snapTv = function (rawTv) {
                     var step = (rawTv * peds <= 100) ? (10 / peds) : (20 / peds);
@@ -1184,12 +1180,12 @@ function RenderVentControls() {
                 };
                 if (prev === "VC-CMV" && sm === "PC-CMV") UserVentPinsp = Math.max(8, Math.min(35, estDeltaP));
                 else if (prev === "VC-CMV" && sm === "PSV") UserVentPs = Math.max(4, Math.min(24, Math.round(estDeltaP / 2) * 2));
-                else if ((prev === "PC-CMV" || prev === "PSV") && sm === "VC-CMV") { if (PrpMonTv > 20) UserVentTv = snapTv(PrpMonTv); }
+                else if ((prev === "PC-CMV" || prev === "PSV") && sm === "VC-CMV") { if (SimState.resp.monTv > 20) SimState.vent.ventTv = snapTv(SimState.resp.monTv); }
                 else if (prev === "PC-CMV" && sm === "PSV") UserVentPs = Math.max(4, Math.min(24, Math.round(UserVentPinsp / 2) * 2));
                 else if (prev === "PSV" && sm === "PC-CMV") UserVentPinsp = Math.max(8, Math.min(35, UserVentPs));
 
                 UserVentSubMode = sm;
-                CaseLogStr2 += "Ventilator mode set to " + sm + ".\n";
+                SimState.ui.caseLogStr2 += "Ventilator mode set to " + sm + ".\n";
                 RenderVentControls();
             });
             if (UserVentSubMode === sm) sb.className = "clsButtonEnabled clsModeActive";
@@ -1198,8 +1194,8 @@ function RenderVentControls() {
 
         var ieOpts = [{ v: "1:3", t: "1:3" }, { v: "1:2", t: "1:2" }, { v: "1:1.5", t: "1:1.5" }, { v: "1:1", t: "1:1" }];
         if (UserVentSubMode === "VC-CMV") {
-            addRow("Tidal Volume:", "selTv", tvOpts, UserVentTv, "mL", SetBagAndVent);
-            addRow("Resp Rate:", "selRr", rrOpts, UserVentRr, "BPM", SetBagAndVent);
+            addRow("Tidal Volume:", "selTv", tvOpts, SimState.vent.ventTv, "mL", SetBagAndVent);
+            addRow("Resp Rate:", "selRr", rrOpts, SimState.vent.ventRr, "BPM", SetBagAndVent);
             addRow("PEEP:", "selPeep", peepOpts, UserVentPeep, "cm H2O", SetBagAndVent);
             addRow("I:E Ratio:", "selIe", ieOpts, UserVentIe, "", function () {
                 UserVentIe = $("selIe").value;
@@ -1212,9 +1208,9 @@ function RenderVentControls() {
                 UserVentPinsp = parseFloat($("selPinsp").value);
                 if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
                 RefreshAirwayStatusText();
-                CaseLogStr2 += MakeTimeStr() + "  Pinsp set to " + UserVentPinsp + " cm H2O.\n";
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Pinsp set to " + UserVentPinsp + " cm H2O.\n";
             });
-            addRow("Resp Rate:", "selRr", rrOpts, UserVentRr, "BPM", SetBagAndVent);
+            addRow("Resp Rate:", "selRr", rrOpts, SimState.vent.ventRr, "BPM", SetBagAndVent);
             addRow("PEEP:", "selPeep", peepOpts, UserVentPeep, "cm H2O", SetBagAndVent);
             addRow("I:E Ratio:", "selIe", ieOpts, UserVentIe, "", function () {
                 UserVentIe = $("selIe").value;
@@ -1227,7 +1223,7 @@ function RenderVentControls() {
                 UserVentPs = parseFloat($("selPs").value);
                 if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
                 RefreshAirwayStatusText();
-                CaseLogStr2 += MakeTimeStr() + "  Pressure Support set to " + UserVentPs + " cm H2O.\n";
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Pressure Support set to " + UserVentPs + " cm H2O.\n";
             });
             addRow("PEEP:", "selPeep", peepOpts, UserVentPeep, "cm H2O", SetBagAndVent);
             addRow("Apnea Bkup:", "selApneaBk", [{ v: "1", t: "On" }, { v: "0", t: "Off" }], UserApneaBackup ? "1" : "0", "", function () {
@@ -1270,30 +1266,30 @@ function RenderVentControls() {
             var fn = fixed[fi];
             if (fn === "disconnect") {
                 msgs.push("reconnected loose circuit elbow");
-                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: reconnected loose breathing circuit.\n";
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Checked circuit: reconnected loose breathing circuit.\n";
             } else if (fn === "exhaustedAbsorbent") {
                 msgs.push("replaced exhausted CO2 absorbent");
-                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: replaced exhausted CO2 absorbent.\n";
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Checked circuit: replaced exhausted CO2 absorbent.\n";
             } else if (fn === "vaporizerEmpty") {
                 clearedVapEmpty = true;
                 msgs.push("refilled and reseated vaporizer");
-                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: refilled and reseated vaporizer.\n";
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Checked circuit: refilled and reseated vaporizer.\n";
             } else if (fn === "sampleLineOccluded") {
                 msgs.push("cleared occluded gas sample line");
-                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: cleared occluded gas sample line.\n";
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Checked circuit: cleared occluded gas sample line.\n";
             } else if (fn === "waterTrapFull") {
                 msgs.push("emptied gas analyzer water trap");
-                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: emptied gas analyzer water trap.\n";
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Checked circuit: emptied gas analyzer water trap.\n";
             } else if (fn === "o2SupplyLow") {
                 msgs.push("verified pipeline O2 supply");
-                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: verified pipeline O2 supply.\n";
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Checked circuit: verified pipeline O2 supply.\n";
             } else if (fn) {
                 msgs.push("corrected " + fn);
-                CaseLogStr2 += MakeTimeStr() + "  Checked circuit: corrected " + fn + ".\n";
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Checked circuit: corrected " + fn + ".\n";
             }
         }
         if (clearedVapEmpty && typeof RenderDarkVaporizerCanister === "function") {
-            RenderDarkVaporizerCanister(UserVaporizerStr, UserVaporizerAmount);
+            RenderDarkVaporizerCanister(SimState.vent.vaporizerStr, SimState.vent.vaporizerAmount);
         }
         if (msgs.length > 0) {
             $("pCircleStatus").textContent = "FAULT FIXED: " + msgs.join("; ") + ".";
@@ -1302,7 +1298,7 @@ function RenderVentControls() {
             $("pCircleStatus").textContent = "";
             $("pCircleStatus").hide();
         }
-        UserCheckedCircuitFlag = true;
+        SimState.vent.checkedCircuitFlag = true;
         RefreshAirwayStatusText();
     }));
     footer.appendChild(pChk);
@@ -1312,16 +1308,16 @@ function RenderVentControls() {
 }
 
 function SelectBreathingTab(mode) {
-    if (mode === "bagControl" && UserAirwayStr === "none") return;
-    if (mode === "ventilator" && UserAirwayStr !== "lma" && UserAirwayStr !== "tube") return;
+    if (mode === "bagControl" && SimState.airway.airwayStr === "none") return;
+    if (mode === "ventilator" && SimState.airway.airwayStr !== "lma" && SimState.airway.airwayStr !== "tube") return;
     if (mode === "pause") {
         UserVentPausedSec = (UserVentPausedSec > 0) ? 0 : 30;
-        CaseLogStr2 += (UserVentPausedSec > 0 ? "Ventilation & gas flow paused (30s).\n" : "Ventilation resumed.\n");
+        SimState.ui.caseLogStr2 += (UserVentPausedSec > 0 ? "Ventilation & gas flow paused (30s).\n" : "Ventilation resumed.\n");
     } else {
-        UserVentPausedSec = 0; UserBreathModeStr = mode;
-        UserPeep = (mode === "ventilator") ? UserVentPeep : (mode === "spontaneous" ? UserSpontCpap : 0);
+        UserVentPausedSec = 0; SimState.vent.breathModeStr = mode;
+        SimState.vent.peep = (mode === "ventilator") ? UserVentPeep : (mode === "spontaneous" ? UserSpontCpap : 0);
         if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
-        CaseLogStr2 += (mode === "spontaneous" ? "Breathing mode set to Spontaneous.\n"
+        SimState.ui.caseLogStr2 += (mode === "spontaneous" ? "Breathing mode set to Spontaneous.\n"
             : (mode === "bagControl" ? "Breathing mode set to Manual Bag (APL " + UserBagApl + " cm H2O).\n"
             : "Ventilator set to " + UserVentSubMode + ".\n"));
     }
@@ -1334,33 +1330,33 @@ function SetBreathMode() {}
 var VentLogTimer = null;
 function SetBagAndVent() {
     var uiState = (typeof SimState !== "undefined" && SimState && SimState.ui) ? SimState.ui : null;
-    if (UserBreathModeStr === "bagControl") {
-        if ($("selTv")) UserBagTv = parseFloat($("selTv").value);
-        if ($("selRr")) UserBagRr = parseFloat($("selRr").value);
+    if (SimState.vent.breathModeStr === "bagControl") {
+        if ($("selTv")) SimState.vent.bagTv = parseFloat($("selTv").value);
+        if ($("selRr")) SimState.vent.bagRr = parseFloat($("selRr").value);
         if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
         if (uiState && uiState.ventLogTimer != null) clearTimeout(uiState.ventLogTimer);
         var bagTimer = setTimeout(function () {
             if (uiState) uiState.ventLogTimer = null;
             VentLogTimer = null;
-            CaseLogStr2 += MakeTimeStr() + "  Bag TV: " + UserBagTv + " mL, RR: " + UserBagRr + " bpm, APL: " + UserBagApl + " cm H2O\n";
+            SimState.ui.caseLogStr2 += MakeTimeStr() + "  Bag TV: " + SimState.vent.bagTv + " mL, RR: " + SimState.vent.bagRr + " bpm, APL: " + UserBagApl + " cm H2O\n";
         }, 800);
         VentLogTimer = bagTimer;
         if (uiState) uiState.ventLogTimer = bagTimer;
-    } else if (UserBreathModeStr === "ventilator") {
-        if ($("selTv")) UserVentTv = parseFloat($("selTv").value);
-        if ($("selRr")) UserVentRr = parseFloat($("selRr").value);
-        if ($("selPeep")) { UserVentPeep = parseFloat($("selPeep").value); UserPeep = UserVentPeep; }
+    } else if (SimState.vent.breathModeStr === "ventilator") {
+        if ($("selTv")) SimState.vent.ventTv = parseFloat($("selTv").value);
+        if ($("selRr")) SimState.vent.ventRr = parseFloat($("selRr").value);
+        if ($("selPeep")) { UserVentPeep = parseFloat($("selPeep").value); SimState.vent.peep = UserVentPeep; }
         if (typeof StepPhysiologyResp === "function") StepPhysiologyResp(0.05);
         if (uiState && uiState.ventLogTimer != null) clearTimeout(uiState.ventLogTimer);
         var ventTimer = setTimeout(function () {
             if (uiState) uiState.ventLogTimer = null;
             VentLogTimer = null;
             var settingStr = (UserVentSubMode === "VC-CMV")
-                ? ("TV: " + UserVentTv + " mL, RR: " + UserVentRr)
+                ? ("TV: " + SimState.vent.ventTv + " mL, RR: " + SimState.vent.ventRr)
                 : (UserVentSubMode === "PC-CMV"
-                    ? ("Pinsp: " + UserVentPinsp + ", RR: " + UserVentRr)
+                    ? ("Pinsp: " + UserVentPinsp + ", RR: " + SimState.vent.ventRr)
                     : ("PS: " + UserVentPs));
-            CaseLogStr2 += MakeTimeStr() + "  Vent (" + UserVentSubMode + ") " + settingStr + ", PEEP: " + UserVentPeep + " cm H2O\n";
+            SimState.ui.caseLogStr2 += MakeTimeStr() + "  Vent (" + UserVentSubMode + ") " + settingStr + ", PEEP: " + UserVentPeep + " cm H2O\n";
         }, 800);
         VentLogTimer = ventTimer;
         if (uiState) uiState.ventLogTimer = ventTimer;
@@ -1573,7 +1569,7 @@ function ShowDrugsAndIvsTab() {
     if (!root) return;
 
     var prep = GetPreparedDrugState();
-    var savedIdx = parseInt(UserDrugIndex, 10) || 0;
+    var savedIdx = parseInt(SimState.drugs.selectedIndex, 10) || 0;
     var savedBolus = prep.preparedBolus || 0;
     var savedInfusion = prep.preparedInfusion;
     var savedSearch = prep.searchText || "";
@@ -1640,7 +1636,7 @@ function ShowDrugsAndIvsTab() {
     }
     if (savedIdx > 0 && (!DrugInfo.Drugs[savedIdx] || !IsDrugVisibleForAccess(DrugInfo.Drugs[savedIdx]))) {
         savedIdx = 0;
-        UserDrugIndex = 0;
+        SimState.drugs.selectedIndex = 0;
         prep.preparedBolus = 0;
         prep.preparedInfusion = null;
     }
@@ -1800,7 +1796,7 @@ function ShowDrugsAndIvsTab() {
     ]);
 
     var btnConfIv = uiBtn("btnConfirmIv", "Confirm IV Order", false, function () {
-        if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
+        if (!SimState.case.running || (SimState.case.currentState && SimState.case.currentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
         if (IvAdmin.Iv[0].fluidStr === "None") {
             $("selIvRate1").value = 0; $("selIvBolus1").value = 0;
         }
@@ -1814,14 +1810,14 @@ function ShowDrugsAndIvsTab() {
         RecordFluids();
         for (var i = 0; i <= 1; i++) {
             var fs = IvAdmin.Iv[i].fluidStr, ba = IvAdmin.Iv[i].bolusAmount;
-            if (fs === IvFluidStr[1]) PddTlr += ba;
-            else if (fs === IvFluidStr[2]) PddTns += ba;
-            else if (fs === IvFluidStr[3]) PddTpl += ba;
-            else if (fs === IvFluidStr[4]) PddTalb += ba;
-            else if (fs === IvFluidStr[5]) PddTprbc += ba;
+            if (fs === IvFluidStr[1]) SimState.fluids.totalLr += ba;
+            else if (fs === IvFluidStr[2]) SimState.fluids.totalNs += ba;
+            else if (fs === IvFluidStr[3]) SimState.fluids.totalPl += ba;
+            else if (fs === IvFluidStr[4]) SimState.fluids.totalAlb += ba;
+            else if (fs === IvFluidStr[5]) SimState.fluids.totalPrbc += ba;
             IvAdmin.Iv[i].bolusAmount = 0;
         }
-        PddTfluid = PddTlr + PddTns + PddTpl + PddTalb + PddTprbc;
+        SimState.fluids.totalFluid = SimState.fluids.totalLr + SimState.fluids.totalNs + SimState.fluids.totalPl + SimState.fluids.totalAlb + SimState.fluids.totalPrbc;
         $("selIvBolus1").value = 0; $("selIvBolus2").value = 0;
         RefreshFluidIoTable();
         SetBtnEnabled("btnConfirmIv", false);
@@ -1881,7 +1877,7 @@ function ShowDrugsAndIvsTab() {
         }
         ChangeDrugSelection(true, savedBolus, savedInfusion);
     } else {
-        UserDrugIndex = 0;
+        SimState.drugs.selectedIndex = 0;
         UpdateDrugIsoBadge(0);
     }
 
@@ -1890,19 +1886,19 @@ function ShowDrugsAndIvsTab() {
 }
 
 function RefreshFluidIoTable() {
-    if ($("tdLr")) $("tdLr").textContent = Math.floor(Number(PddTlr) || 0) + " mL";
-    if ($("tdNs")) $("tdNs").textContent = Math.floor(Number(PddTns) || 0) + " mL";
-    if ($("tdPl")) $("tdPl").textContent = Math.floor(Number(PddTpl) || 0) + " mL";
-    if ($("tdAlb")) $("tdAlb").textContent = Math.floor(Number(PddTalb) || 0) + " mL";
-    if ($("tdPrbc")) $("tdPrbc").textContent = Math.floor(Number(PddTprbc) || 0) + " mL";
-    if ($("tdUo")) $("tdUo").textContent = UserInsertedFoleyFlag ? (Math.floor(Number(PddTuo) || 0) + " mL") : "No Foley";
-    if ($("tdEbl")) $("tdEbl").textContent = Math.floor(Number(PddTebl) || 0) + " mL";
+    if ($("tdLr")) $("tdLr").textContent = Math.floor(Number(SimState.fluids.totalLr) || 0) + " mL";
+    if ($("tdNs")) $("tdNs").textContent = Math.floor(Number(SimState.fluids.totalNs) || 0) + " mL";
+    if ($("tdPl")) $("tdPl").textContent = Math.floor(Number(SimState.fluids.totalPl) || 0) + " mL";
+    if ($("tdAlb")) $("tdAlb").textContent = Math.floor(Number(SimState.fluids.totalAlb) || 0) + " mL";
+    if ($("tdPrbc")) $("tdPrbc").textContent = Math.floor(Number(SimState.fluids.totalPrbc) || 0) + " mL";
+    if ($("tdUo")) $("tdUo").textContent = SimState.ui.insertedFoleyFlag ? (Math.floor(Number(SimState.fluids.totalUo) || 0) + " mL") : "No Foley";
+    if ($("tdEbl")) $("tdEbl").textContent = Math.floor(Number(SimState.fluids.totalEbl) || 0) + " mL";
 }
 
 function ChangeDrugSelection(isRestore, restoredBolus, restoredInfusion) {
     var prep = GetPreparedDrugState();
     var nextIdx = parseInt($("selDrugList").value, 10) || 0;
-    UserDrugIndex = nextIdx;
+    SimState.drugs.selectedIndex = nextIdx;
     UpdateDrugIsoBadge(nextIdx);
 
     if (nextIdx <= 0) {
@@ -1976,24 +1972,24 @@ function ChangeDrugSelection(isRestore, restoredBolus, restoredInfusion) {
 function ApplyDrugBolusImmediateEffects(d, bAmt) {
     if (!d || bAmt <= 0 || !isFinite(bAmt)) return;
     if (d.nameStr === "SodiumBicarb") {
-        var rawLbm = (CurrentCase && typeof CurrentCase.leanBodyMass === "number" && isFinite(CurrentCase.leanBodyMass))
-            ? CurrentCase.leanBodyMass
+        var rawLbm = (SimState.case.currentCase && typeof SimState.case.currentCase.leanBodyMass === "number" && isFinite(SimState.case.currentCase.leanBodyMass))
+            ? SimState.case.currentCase.leanBodyMass
             : 70;
         var safeLbm = Math.max(2, rawLbm);
-        PddAddedBicarb += (3.33 * bAmt) / safeLbm;
-        PddTransientEtco2 += Math.min(8, 0.12 * bAmt);
-        PddDeltaPot -= Math.min(0.5, 0.008 * bAmt);
+        SimState.abg.addedBicarb += (3.33 * bAmt) / safeLbm;
+        SimState.gas.transientEtco2 += Math.min(8, 0.12 * bAmt);
+        SimState.abg.deltaPot -= Math.min(0.5, 0.008 * bAmt);
     }
 }
 
 function ClickBtnConfirmDrugOrder() {
-    if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
+    if (!SimState.case.running || (SimState.case.currentState && SimState.case.currentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
     var prep = GetPreparedDrugState();
     var bAmt = parseFloat($("selDrugBolus").value) || 0;
     $("selDrugBolus").value = 0;
     var iAmt = ($("divDrugInfusion").style.display !== "none") ? (parseFloat($("selDrugInfusion").value) || 0) : 0;
-    var d = DrugInfo.Drugs[UserDrugIndex];
-    if (!d || UserDrugIndex <= 0) return;
+    var d = DrugInfo.Drugs[SimState.drugs.selectedIndex];
+    if (!d || SimState.drugs.selectedIndex <= 0) return;
 
     var prevInfActive = Boolean(d.adminInfusionFlag || d.adminInfusionRate > 0);
     var isNeuraxial = (d.route === "spinal" || d.route === "epidural");
@@ -2002,19 +1998,19 @@ function ClickBtnConfirmDrugOrder() {
         var okInf = true;
         var okBol = true;
         if ($("divDrugInfusion").style.display !== "none" && typeof SetNeuraxialInfusion === "function") {
-            var infRes = SetNeuraxialInfusion(UserDrugIndex, iAmt);
+            var infRes = SetNeuraxialInfusion(SimState.drugs.selectedIndex, iAmt);
             okInf = infRes.ok;
             nxMsg = infRes.msg;
         }
         if (bAmt > 0 && typeof DeliverNeuraxialBolus === "function") {
-            var bolRes = DeliverNeuraxialBolus(UserDrugIndex, bAmt);
+            var bolRes = DeliverNeuraxialBolus(SimState.drugs.selectedIndex, bAmt);
             okBol = bolRes.ok;
             nxMsg = bolRes.msg;
             if (okBol) {
                 d.adminBolusAmount = bAmt;
                 d.adminBolusLevel += bAmt;
                 d.adminBolusFlag = true;
-                d.adminBolusTime = CaseTimeInSec;
+                d.adminBolusTime = SimState.case.timeInSec;
             }
         }
         if (okBol && okInf) {
@@ -2039,8 +2035,8 @@ function ClickBtnConfirmDrugOrder() {
         d.adminBolusAmount = bAmt;
         d.adminBolusLevel += bAmt;
         d.adminBolusFlag = true;
-        d.adminBolusTime = CaseTimeInSec;
-        PkDeliverBolus(UserDrugIndex, bAmt);
+        d.adminBolusTime = SimState.case.timeInSec;
+        PkDeliverBolus(SimState.drugs.selectedIndex, bAmt);
         ApplyDrugBolusImmediateEffects(d, bAmt);
     }
 
@@ -2089,14 +2085,14 @@ function ClickBtnDisplayInfusions() {
                 uiEl("span", { html: drug.nameStr + " <strong>" + drug.adminInfusionRate + "</strong> " + drug.infusionUnit })
             ]);
             var stopBtn = uiBtn(null, "Stop", true, function () {
-                if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
+                if (!SimState.case.running || (SimState.case.currentState && SimState.case.currentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
                 if ((drug.route === "epidural" || drug.route === "spinal") && typeof SetNeuraxialInfusion === "function") {
                     SetNeuraxialInfusion(drugIdx, 0);
                 } else {
                     drug.adminInfusionRate = 0; drug.adminInfusionFlag = false;
                 }
-                CaseLogStr2 += MakeTimeStr() + "  " + drug.nameStr + " infusion stopped.\n";
-                if (UserDrugIndex == drugIdx) {
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  " + drug.nameStr + " infusion stopped.\n";
+                if (SimState.drugs.selectedIndex == drugIdx) {
                     GetPreparedDrugState().preparedInfusion = 0;
                     if ($("selDrugInfusion")) $("selDrugInfusion").value = 0;
                     if (!($("selDrugBolus") && (parseFloat($("selDrugBolus").value) || 0) > 0)) {
@@ -2118,7 +2114,7 @@ function ClickBtnDisplayInfusions() {
             style: { color: "#9aa4b2", fontSize: "11.5px", padding: "6px 4px" }
         }));
     }
-    if (UserDrugIndex > 0) SetBtnEnabled("btnDrugInfo", true);
+    if (SimState.drugs.selectedIndex > 0) SetBtnEnabled("btnDrugInfo", true);
 }
 
 function HideDrugSearchDropdown() {
@@ -2279,35 +2275,35 @@ function ShowChartTab(subTab) {
 
 function RenderChartPreop(body) {
     var scroller = uiEl("div", { id: "preopScroller", cls: "desktopScroll" }, [
-        uiEl("pre", { html: CurrentCase.preopMsg })
+        uiEl("pre", { html: SimState.case.currentCase.preopMsg })
     ]);
     body.appendChild(uiEl("div", { id: "divPreopWrapper", cls: "ws-card" }, [scroller]));
 }
 
 function RenderChartExamTemp(body) {
-    var bs = CurrentState.breathSoundsMsg;
-    var mv = PrpMonTv * PrpMonRr;
-    if (UserAirwayStr === "tube" && PrpTubeStatusStr === "tubeInEsophagus" && mv > 8.0 * CurrentCase.leanBodyMass) {
+    var bs = SimState.case.currentState.breathSoundsMsg;
+    var mv = SimState.resp.monTv * SimState.resp.monRr;
+    if (SimState.airway.airwayStr === "tube" && SimState.airway.tubeStatusStr === "tubeInEsophagus" && mv > 8.0 * SimState.case.currentCase.leanBodyMass) {
         bs = "The breath sounds are louder over the stomach than the lungs.";
-    } else if (UserAirwayStr === "tube" && PrpTubeStatusStr === "tubeInRightMainstem" && mv > 8.0 * CurrentCase.leanBodyMass) {
+    } else if (SimState.airway.airwayStr === "tube" && SimState.airway.tubeStatusStr === "tubeInRightMainstem" && mv > 8.0 * SimState.case.currentCase.leanBodyMass) {
         bs = "The breath sounds are louder on the right than the left.";
-    } else if (UserAirwayStr === "tube" && PrpTubeStatusStr === "tubeAboveCords") {
+    } else if (SimState.airway.airwayStr === "tube" && SimState.airway.tubeStatusStr === "tubeAboveCords") {
         bs = "There are noisy glottic sounds.";
     } else if (typeof PrpPneumothorax !== "undefined" && PrpPneumothorax) {
-        bs = CurrentState.breathSoundsMsg;
-    } else if (typeof PrpLaryngospasm === "number" && PrpLaryngospasm > 0.25 && UserAirwayStr !== "tube" && UserAirwayStr !== "crico") {
+        bs = SimState.case.currentState.breathSoundsMsg;
+    } else if (typeof PrpLaryngospasm === "number" && PrpLaryngospasm > 0.25 && SimState.airway.airwayStr !== "tube" && SimState.airway.airwayStr !== "crico") {
         bs = "High-pitched inspiratory stridor (laryngospasm!).";
-    } else if (PrpAlvTv < 2.0 * CurrentCase.leanBodyMass || PrpAlvRr < 2) {
+    } else if (SimState.resp.alvTv < 2.0 * SimState.case.currentCase.leanBodyMass || SimState.resp.alvRr < 2) {
         bs = "The breath sounds are absent.";
-    } else if (PrpAlvTv < 5.0 * CurrentCase.leanBodyMass || PrpAlvRr < 6) {
+    } else if (SimState.resp.alvTv < 5.0 * SimState.case.currentCase.leanBodyMass || SimState.resp.alvRr < 6) {
         bs = "The breath sounds are reduced.";
     }
 
     var examItems = [
-        CurrentState.mentalStatusMsg, CurrentState.pupilsMsg, CurrentState.lidReflexMsg,
-        bs, CurrentState.heartSoundsMsg, CurrentState.pulseMsg, CurrentState.skinMsg
+        SimState.case.currentState.mentalStatusMsg, SimState.case.currentState.pupilsMsg, SimState.case.currentState.lidReflexMsg,
+        bs, SimState.case.currentState.heartSoundsMsg, SimState.case.currentState.pulseMsg, SimState.case.currentState.skinMsg
     ];
-    if (typeof SimState !== "undefined" && SimState && SimState.neuraxial && (SimState.neuraxial.placed || SimState.neuraxial.blockLevel >= 1)) {
+    if (typeof SimState !== "undefined" && SimState && SimState.neuraxial && (SimState.neuraxial.placed || SimState.neuraxial.blockLevel >= 1 || SimState.neuraxial.tinnitusActive || SimState.neuraxial.highSpinalActive)) {
         var nxExam = SimState.neuraxial;
         var dermLbl = (typeof GetDermatomeLabel === "function") ? GetDermatomeLabel(nxExam.blockLevel) : "None";
         var densPct = Math.round((nxExam.blockDensity || 0) * 100);
@@ -2343,10 +2339,10 @@ function RenderChartExamTemp(body) {
         { v: "lateral", t: "Lateral" },
         { v: "beachChair", t: "Beach Chair" }
     ];
-    var selPos = uiSelect("selPosition", posMap, UserPositionStr, function () {
-        UserPositionStr = $("selPosition").value;
+    var selPos = uiSelect("selPosition", posMap, SimState.ui.positionStr, function () {
+        SimState.ui.positionStr = $("selPosition").value;
         var label = $("selPosition").options[$("selPosition").selectedIndex].text.toLowerCase();
-        CaseLogStr2 += MakeTimeStr() + "  Position changed to " + label + ".\n";
+        SimState.ui.caseLogStr2 += MakeTimeStr() + "  Position changed to " + label + ".\n";
     });
     var cardPos = uiEl("div", { id: "divPatient2", cls: "ws-card" }, [
         uiEl("p", { id: "pPosition", cls: "ws-card-title", text: "Patient Position" }),
@@ -2357,28 +2353,28 @@ function RenderChartExamTemp(body) {
         return uiCheck(cbId, flagName, getter(), function () {
             var on = $(cbId).checked;
             setter(on);
-            CaseLogStr2 += MakeTimeStr() + "  " + (on ? onMsg : offMsg) + "\n";
+            SimState.ui.caseLogStr2 += MakeTimeStr() + "  " + (on ? onMsg : offMsg) + "\n";
         });
     };
     var cardTemp = uiEl("div", { id: "divPatient3", cls: "ws-card" }, [
         uiEl("p", { id: "pTemp", cls: "ws-card-title", text: "Thermoregulation" }),
         tempToggle("Warm IV", "cbWarmIv", "IV fluid warmer placed.", "IV fluid warmer removed.",
-            function () { return UserDoingWarmIvFlag; }, function (v) { UserDoingWarmIvFlag = v; }),
+            function () { return SimState.ui.doingWarmIvFlag; }, function (v) { SimState.ui.doingWarmIvFlag = v; }),
         tempToggle("Warm Blanket", "cbWarmBlanket", "Warm blanket in place.", "Warm blanket removed.",
-            function () { return UserDoingWarmBlanketFlag; }, function (v) { UserDoingWarmBlanketFlag = v; }),
+            function () { return SimState.ui.doingWarmBlanketFlag; }, function (v) { SimState.ui.doingWarmBlanketFlag = v; }),
         tempToggle("Iced IV", "cbIcedIv", "IV fluid iced.", "Iced IV fluid removed.",
-            function () { return UserDoingIcedIvFlag; }, function (v) { UserDoingIcedIvFlag = v; }),
+            function () { return SimState.ui.doingIcedIvFlag; }, function (v) { SimState.ui.doingIcedIvFlag = v; }),
         tempToggle("Ice Pack", "cbIcePack", "Ice pack in place.", "Ice pack removed.",
-            function () { return UserDoingIcePackFlag; }, function (v) { UserDoingIcePackFlag = v; }),
+            function () { return SimState.ui.doingIcePackFlag; }, function (v) { SimState.ui.doingIcePackFlag = v; }),
         tempToggle("Iced Lavage", "cbIcedLavage", "Iced lavage started.", "Iced lavage stopped.",
-            function () { return UserDoingIcedLavageFlag; }, function (v) { UserDoingIcedLavageFlag = v; })
+            function () { return SimState.ui.doingIcedLavageFlag; }, function (v) { SimState.ui.doingIcedLavageFlag = v; })
     ]);
 
     body.appendChild(uiEl("div", { cls: "exam-split" }, [cardPos, cardTemp]));
     var examUi = (typeof SimState !== "undefined" && SimState && SimState.ui) ? SimState.ui : null;
-    if (!examUi || examUi.lastExamLogSec < 0 || (CaseTimeInSec - examUi.lastExamLogSec) >= 5) {
-        if (examUi) examUi.lastExamLogSec = CaseTimeInSec;
-        CaseLogStr2 += MakeTimeStr() + "  Assessed the patient.\n";
+    if (!examUi || examUi.lastExamLogSec < 0 || (SimState.case.timeInSec - examUi.lastExamLogSec) >= 5) {
+        if (examUi) examUi.lastExamLogSec = SimState.case.timeInSec;
+        SimState.ui.caseLogStr2 += MakeTimeStr() + "  Assessed the patient.\n";
     }
 }
 
@@ -2387,7 +2383,7 @@ function RenderChartExamTemp(body) {
  * @return {object} Map of metric key to lo, hi, critLo, critHi, and label strings.
  */
 function GetPocRefRanges() {
-    var cat = (typeof CurrentCase !== "undefined" && CurrentCase && CurrentCase.patientCategory) ? CurrentCase.patientCategory : "adult";
+    var cat = (typeof SimState.case.currentCase !== "undefined" && SimState.case.currentCase && SimState.case.currentCase.patientCategory) ? SimState.case.currentCase.patientCategory : "adult";
     var isNeo = (cat === "neonatal");
     var isPeds = (cat === "pediatric");
     return {
@@ -2729,7 +2725,7 @@ function RenderChartLabs(body) {
         uiCheck("cbGluc", "Blood Glucose", false, onLabCb),
         uiCheck("cbAct", "ACT (Coag)", false, onLabCb),
         uiBtn("btnOrderLabs", "Order Selected Labs", false, function () {
-            if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0)) return;
+            if (!SimState.case.running || (SimState.case.currentState && SimState.case.currentState.finalState !== 0)) return;
             var map = [
                 { cb: "cbAbg", key: "abg" },
                 { cb: "cbHct", key: "hct" },
@@ -2758,12 +2754,12 @@ function RenderChartLabs(body) {
 }
 
 function RenderChartLog(body) {
-    CaseLogStr1 = "Anesthesia " + CurrentCase.title + "\n"
-        + "Grade: " + GradeStr + "\n"
-        + "Score: " + Score + " / " + CurrentCase.possiblePoints + "\n\n";
+    SimState.ui.caseLogStr1 = "Anesthesia " + SimState.case.currentCase.title + "\n"
+        + "Grade: " + SimState.case.gradeStr + "\n"
+        + "Score: " + SimState.case.score + " / " + SimState.case.currentCase.possiblePoints + "\n\n";
 
     var scroller = uiEl("div", { id: "caseLogScroller", cls: "desktopScroll" }, [
-        uiEl("pre", { html: CaseLogStr1 + CaseLogStr2 + (typeof BuildCaseSummaryFooter === "function" ? BuildCaseSummaryFooter() : "") })
+        uiEl("pre", { html: SimState.ui.caseLogStr1 + SimState.ui.caseLogStr2 + (typeof BuildCaseSummaryFooter === "function" ? BuildCaseSummaryFooter() : "") })
     ]);
     body.appendChild(uiEl("div", { id: "divCaseLogWrapper", cls: "ws-card" }, [scroller]));
     scroller.scrollTop = scroller.scrollHeight;
@@ -2811,7 +2807,7 @@ function RenderChartTrend(body) {
 // 7. TAB 4: OR & SETUP (Surgeon + Invasive Monitors + Nerve Stimulator)
 
 function SetSurgeonMode(mode) {
-    UserSurgeonModeStr = mode;
+    SimState.case.surgeonModeStr = mode;
     if (typeof SimState !== "undefined" && SimState && SimState.case) {
         SimState.case.surgicalPhase = mode;
     }
@@ -2823,7 +2819,7 @@ function ShowOrSetupTab() {
     var root = $("divDisplayContent");
     if (!root) return;
 
-    var m = UserSurgeonModeStr;
+    var m = SimState.case.surgeonModeStr;
     var cfg = {
         waitingForPrep:      ["I am ready to prep.", "Is the patient ready?", true, false, false, false, false],
         prepping:            ["I am prepping and draping the patient now.", "I will be ready to make the incision soon.", false, false, false, false, false],
@@ -2844,19 +2840,19 @@ function ShowOrSetupTab() {
         uiEl("div", { id: "surgeonReqBox", cls: "surgeon-req-box", style: { display: "none" } }),
         uiEl("div", { cls: "or-btn-grid" }, [
             uiBtn("btnPrep", "Start prep", cfg[2], function () {
-                SetSurgeonMode("prepping"); SurgeonStartTime = CaseTimeInSec;
-                CaseLogStr2 += MakeTimeStr() + "  Prep started.\n";
+                SetSurgeonMode("prepping"); SimState.case.surgeonStartTime = SimState.case.timeInSec;
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Prep started.\n";
                 ShowOrSetupTab();
             }),
             uiBtn("btnMakeIncision", "Begin", cfg[3], function () {
-                SetSurgeonMode("makingIncision"); UserMakeIncisionFlag = true; SurgeonStartTime = CaseTimeInSec;
-                CaseLogStr2 += MakeTimeStr() + "  Procedure started.\n";
+                SetSurgeonMode("makingIncision"); SimState.case.makeIncisionFlag = true; SimState.case.surgeonStartTime = SimState.case.timeInSec;
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Procedure started.\n";
                 ShowOrSetupTab();
             }),
             uiBtn("btnStopNow", "Stop!", cfg[4], ClickBtnStopNow),
             uiBtn("btnResumeSurgery", "Resume", cfg[5], function () {
-                SetSurgeonMode("operating"); SurgeonStartTime += (CaseTimeInSec - SurgeonStopTime);
-                CaseLogStr2 += MakeTimeStr() + "  Surgery resumed.\n";
+                SetSurgeonMode("operating"); SimState.case.surgeonStartTime += (SimState.case.timeInSec - SimState.case.surgeonStopTime);
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Surgery resumed.\n";
                 ShowOrSetupTab();
             })
         ])
@@ -2865,16 +2861,16 @@ function ShowOrSetupTab() {
     var maneuversCard = uiEl("div", { id: "divSurgeon2", cls: "ws-card" }, [
         uiEl("p", { id: "pSurgicalManeuvers", cls: "ws-card-title", text: "Surgical Maneuvers" }),
         uiBtn("btnFloodField", "Flood Field", cfg[6], function () {
-            CaseLogStr2 += MakeTimeStr() + "  Surgeon flooded the field.\n";
-            UserFloodedFieldFlag = true;
-            var active = (UserSurgeonModeStr === "operating" || UserSurgeonModeStr === "makingIncision");
+            SimState.ui.caseLogStr2 += MakeTimeStr() + "  Surgeon flooded the field.\n";
+            SimState.ui.floodedFieldFlag = true;
+            var active = (SimState.case.surgeonModeStr === "operating" || SimState.case.surgeonModeStr === "makingIncision");
             if (active) ClickBtnStopNow();
             if ($("surgeonMsg3")) $("surgeonMsg3").innerHTML = active ? "Surgical field flooded. Resume?" : "Surgical field flooded.";
         }),
-        uiBtn("btnInsertChestTube", "Insert Chest Tube", !UserInsertedChestTubeFlag, function () {
-            CaseLogStr2 += MakeTimeStr() + "  Chest tube inserted.\n";
-            UserInsertedChestTubeFlag = true;
-            var active = (UserSurgeonModeStr === "operating" || UserSurgeonModeStr === "makingIncision");
+        uiBtn("btnInsertChestTube", "Insert Chest Tube", !SimState.airway.insertedChestTubeFlag, function () {
+            SimState.ui.caseLogStr2 += MakeTimeStr() + "  Chest tube inserted.\n";
+            SimState.airway.insertedChestTubeFlag = true;
+            var active = (SimState.case.surgeonModeStr === "operating" || SimState.case.surgeonModeStr === "makingIncision");
             if (active) ClickBtnStopNow();
             if ($("surgeonMsg3")) $("surgeonMsg3").innerHTML = active ? "Chest tube inserted. Resume?" : "Chest tube inserted.";
         }),
@@ -2908,9 +2904,9 @@ function ShowOrSetupTab() {
                     ? ("Reconnected: " + clearedNames.join(", ") + ".")
                     : "All leads + sensors OK.";
                 if (clearedNames.length > 0) {
-                    CaseLogStr2 += MakeTimeStr() + "  Reconnected monitor sensors/lines (" + clearedNames.join(", ") + ").\n";
+                    SimState.ui.caseLogStr2 += MakeTimeStr() + "  Reconnected monitor sensors/lines (" + clearedNames.join(", ") + ").\n";
                 } else {
-                    CaseLogStr2 += MakeTimeStr() + "  Checked monitor leads and gas sample line (OK).\n";
+                    SimState.ui.caseLogStr2 += MakeTimeStr() + "  Checked monitor leads and gas sample line (OK).\n";
                 }
                 if (typeof RecordEvent === "function") RecordEvent(tickerMsg, "event");
                 if (typeof RefreshQuickDockTicker === "function") RefreshQuickDockTicker();
@@ -2925,21 +2921,21 @@ function ShowOrSetupTab() {
     var catCard = uiEl("div", { id: "divMonitors1", cls: "ws-card" }, [
         uiEl("p", { id: "pCatheters", cls: "ws-card-title", text: "Invasive Lines" }),
         uiEl("div", { cls: "mon-btn-list" }, [
-            uiBtn("btnInsertArtLine", "Insert Art-Line", !UserInsertedArtLineFlag, function () {
-                UserInsertedArtLineFlag = true; UserMonitorDisplayStr = "abp"; SetMonitorButtons();
-                CaseLogStr2 += MakeTimeStr() + "  Arterial line inserted.\n";
+            uiBtn("btnInsertArtLine", "Insert Art-Line", !SimState.monitor.insertedArtLineFlag, function () {
+                SimState.monitor.insertedArtLineFlag = true; SimState.monitor.displayStr = "abp"; SetMonitorButtons();
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Arterial line inserted.\n";
             }),
-            uiBtn("btnInsertCvp", "Insert CVP", !UserInsertedCvpFlag, function () {
-                UserInsertedCvpFlag = true; UserMonitorDisplayStr = "cvp"; SetMonitorButtons();
-                CaseLogStr2 += MakeTimeStr() + "  Central venous line inserted.\n";
+            uiBtn("btnInsertCvp", "Insert CVP", !SimState.monitor.insertedCvpFlag, function () {
+                SimState.monitor.insertedCvpFlag = true; SimState.monitor.displayStr = "cvp"; SetMonitorButtons();
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Central venous line inserted.\n";
             }),
-            uiBtn("btnInsertPaCath", "Insert PA Cath", !UserInsertedPaCathFlag, function () {
-                UserInsertedCvpFlag = true; UserInsertedPaCathFlag = true; UserMonitorDisplayStr = "pap"; SetMonitorButtons();
-                CaseLogStr2 += MakeTimeStr() + "  Pulmonary artery catheter inserted.\n";
+            uiBtn("btnInsertPaCath", "Insert PA Cath", !SimState.monitor.insertedPaCathFlag, function () {
+                SimState.monitor.insertedCvpFlag = true; SimState.monitor.insertedPaCathFlag = true; SimState.monitor.displayStr = "pap"; SetMonitorButtons();
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Pulmonary artery catheter inserted.\n";
             }),
-            uiBtn("btnInsertFoley", "Insert Foley", !UserInsertedFoleyFlag, function () {
-                UserInsertedFoleyFlag = true; SetMonitorButtons();
-                CaseLogStr2 += MakeTimeStr() + "  Foley catheter inserted (initial output: " + Math.floor(Number(PddTuo) || 0) + " mL).\n";
+            uiBtn("btnInsertFoley", "Insert Foley", !SimState.ui.insertedFoleyFlag, function () {
+                SimState.ui.insertedFoleyFlag = true; SetMonitorButtons();
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Foley catheter inserted (initial output: " + Math.floor(Number(SimState.fluids.totalUo) || 0) + " mL).\n";
             })
         ])
     ]);
@@ -2948,19 +2944,19 @@ function ShowOrSetupTab() {
         uiEl("p", { id: "pMonDisplay", cls: "ws-card-title", text: "P1 Channel" }),
         uiEl("div", { cls: "mon-btn-list" }, [
             uiBtn("btnMeasureNbp", "Measure NBP", true, function () {
-                UserMonitorDisplayStr = "nbp"; SetMonitorButtons();
-                $("txtM").innerHTML = ""; NbpTimer = UserNbpInterval * 60 - 1; UserNbpModeStr = "inflating"; NbpM = 0;
+                SimState.monitor.displayStr = "nbp"; SetMonitorButtons();
+                $("txtM").innerHTML = ""; SimState.monitor.nbpTimer = SimState.monitor.nbpInterval * 60 - 1; SimState.monitor.nbpModeStr = "inflating"; SimState.monitor.nbpM = 0;
             }),
-            uiBtn("btnDisplayAbp", "Display ABP", false, function () { UserMonitorDisplayStr = "abp"; SetMonitorButtons(); }),
-            uiBtn("btnDisplayCvp", "Display CVP", false, function () { UserMonitorDisplayStr = "cvp"; SetMonitorButtons(); }),
-            uiBtn("btnDisplayPap", "Display PAP", false, function () { UserMonitorDisplayStr = "pap"; SetMonitorButtons(); }),
+            uiBtn("btnDisplayAbp", "Display ABP", false, function () { SimState.monitor.displayStr = "abp"; SetMonitorButtons(); }),
+            uiBtn("btnDisplayCvp", "Display CVP", false, function () { SimState.monitor.displayStr = "cvp"; SetMonitorButtons(); }),
+            uiBtn("btnDisplayPap", "Display PAP", false, function () { SimState.monitor.displayStr = "pap"; SetMonitorButtons(); }),
             uiBtn("btnDisplayPawp", "Display PAWP", false, function () {
-                UserMonitorDisplayStr = "pawp"; SetMonitorButtons();
-                CaseLogStr2 += MakeTimeStr() + "  PAWP: " + PddPapW.toFixed(0) + " mmHg\n";
+                SimState.monitor.displayStr = "pawp"; SetMonitorButtons();
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  PAWP: " + SimState.hemo.papW.toFixed(0) + " mmHg\n";
             }),
             uiBtn("btnMeasureCo", "Cardiac Output", false, function () {
-                UserMonitorDisplayStr = "co"; CoCurrentPoint = -1; P1Y2 = P1Baseline + 20; SetMonitorButtons();
-                CaseLogStr2 += MakeTimeStr() + "  Cardiac output: " + PddCo.toFixed(1) + " L/min\n";
+                SimState.monitor.displayStr = "co"; SimState.monitor.coCurrentPoint = -1; SimState.monitor.p1Y2 = P1Baseline + 20; SetMonitorButtons();
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Cardiac output: " + SimState.hemo.co.toFixed(1) + " L/min\n";
             })
         ])
     ]);
@@ -2987,7 +2983,7 @@ function ShowOrSetupTab() {
                 SimState.neuro.electrodesPlaced = true;
                 SimState.neuro.eegWaveSamples = [];
             }
-            CaseLogStr2 += MakeTimeStr() + "  Frontal EEG electrodes applied.\n";
+            SimState.ui.caseLogStr2 += MakeTimeStr() + "  Frontal EEG electrodes applied.\n";
             if (typeof RecordEvent === "function") RecordEvent("EEG Sensor", "event");
             ShowOrSetupTab();
         });
@@ -3017,23 +3013,23 @@ function ShowOrSetupTab() {
             if (spBtn) spBtn.disabled = (chosenSite === "thoracic");
         });
         var btnSpinal = uiBtn("btnPlaceSpinal", "Place Spinal", (nxState.site || "lumbar") !== "thoracic", function () {
-            if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
+            if (!SimState.case.running || (SimState.case.currentState && SimState.case.currentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
             var res = (typeof PlaceNeuraxialBlock === "function")
-                ? PlaceNeuraxialBlock("spinal", ($("selRegSite") ? $("selRegSite").value : "lumbar"), CurrentCase && CurrentCase.ctx)
+                ? PlaceNeuraxialBlock("spinal", ($("selRegSite") ? $("selRegSite").value : "lumbar"), SimState.case.currentCase && SimState.case.currentCase.ctx)
                 : { ok: false, msg: "Unavailable." };
             if (res.ok) {
-                CaseLogStr2 += MakeTimeStr() + "  " + res.msg + "\n";
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  " + res.msg + "\n";
                 if (typeof RecordEvent === "function") RecordEvent("Spinal placed", "event");
             }
             ShowOrSetupTab();
         });
         var btnEpidural = uiBtn("btnPlaceEpidural", "Place Epidural", true, function () {
-            if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
+            if (!SimState.case.running || (SimState.case.currentState && SimState.case.currentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
             var res = (typeof PlaceNeuraxialBlock === "function")
-                ? PlaceNeuraxialBlock("epidural", ($("selRegSite") ? $("selRegSite").value : "lumbar"), CurrentCase && CurrentCase.ctx)
+                ? PlaceNeuraxialBlock("epidural", ($("selRegSite") ? $("selRegSite").value : "lumbar"), SimState.case.currentCase && SimState.case.currentCase.ctx)
                 : { ok: false, msg: "Unavailable." };
             if (res.ok) {
-                CaseLogStr2 += MakeTimeStr() + "  " + res.msg + "\n";
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  " + res.msg + "\n";
                 if (typeof RecordEvent === "function") RecordEvent("Epidural placed", "event");
             }
             ShowOrSetupTab();
@@ -3058,7 +3054,7 @@ function ShowOrSetupTab() {
         if (nxState.type === "epidural") {
             var testBtnLbl = nxState.testDoseDone ? "Repeat Test Dose" : "Test Dose (3 mL)";
             regBody.push(uiBtn("btnRegTestDose", testBtnLbl, true, function () {
-                if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
+                if (!SimState.case.running || (SimState.case.currentState && SimState.case.currentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
                 var tdIdx = -1;
                 try { tdIdx = ConvertDrugKeyToIndex("Epidural Test Dose"); } catch (e) { tdIdx = -1; }
                 if (tdIdx <= 0 || typeof DeliverNeuraxialBolus !== "function") return;
@@ -3066,14 +3062,14 @@ function ShowOrSetupTab() {
                 var tdRes = DeliverNeuraxialBolus(tdIdx, tdAmt);
                 if (tdRes.ok) {
                     var tdDrug = DrugInfo.Drugs[tdIdx];
-                    var prevIdx = UserDrugIndex;
-                    UserDrugIndex = tdIdx;
+                    var prevIdx = SimState.drugs.selectedIndex;
+                    SimState.drugs.selectedIndex = tdIdx;
                     RecordMeds(tdAmt, 0);
-                    UserDrugIndex = prevIdx;
+                    SimState.drugs.selectedIndex = prevIdx;
                     tdDrug.adminBolusAmount = tdAmt;
                     tdDrug.adminBolusLevel += tdAmt;
                     tdDrug.adminBolusFlag = true;
-                    tdDrug.adminBolusTime = CaseTimeInSec;
+                    tdDrug.adminBolusTime = SimState.case.timeInSec;
                     if (typeof RecordEvent === "function") RecordEvent("Epidural test dose", "event");
                     if (typeof StepPhysiologyDrugs === "function") StepPhysiologyDrugs(0.05);
                     if (typeof UpdateNumberDisplay === "function") UpdateNumberDisplay();
@@ -3083,17 +3079,17 @@ function ShowOrSetupTab() {
             }));
         }
         regBody.push(uiBtn("btnRemoveReg", "Remove", true, function () {
-            if (!UserCaseRunning || (CurrentState && CurrentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
+            if (!SimState.case.running || (SimState.case.currentState && SimState.case.currentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
             var prevType = nxState.type || "neuraxial";
             if (typeof RemoveNeuraxialBlock === "function") RemoveNeuraxialBlock();
-            var curD = (UserDrugIndex > 0 && DrugInfo.Drugs[UserDrugIndex]) ? DrugInfo.Drugs[UserDrugIndex] : null;
+            var curD = (SimState.drugs.selectedIndex > 0 && DrugInfo.Drugs[SimState.drugs.selectedIndex]) ? DrugInfo.Drugs[SimState.drugs.selectedIndex] : null;
             if (curD && (curD.route === "spinal" || curD.route === "epidural")) {
-                UserDrugIndex = 0;
+                SimState.drugs.selectedIndex = 0;
                 var prepClr = GetPreparedDrugState();
                 prepClr.preparedBolus = 0;
                 prepClr.preparedInfusion = null;
             }
-            CaseLogStr2 += MakeTimeStr() + "  Removed " + prevType + " access.\n";
+            SimState.ui.caseLogStr2 += MakeTimeStr() + "  Removed " + prevType + " access.\n";
             if (typeof RecordEvent === "function") RecordEvent("Neuraxial removed", "event");
             ShowOrSetupTab();
         }));
@@ -3142,29 +3138,29 @@ function UpdateSurgeonReqUi() {
 }
 
 function ClickBtnStopNow() {
-    SetSurgeonMode("stopped"); SurgeonStopTime = CaseTimeInSec;
-    CaseLogStr2 += MakeTimeStr() + "  Surgery paused.\n";
+    SetSurgeonMode("stopped"); SimState.case.surgeonStopTime = SimState.case.timeInSec;
+    SimState.ui.caseLogStr2 += MakeTimeStr() + "  Surgery paused.\n";
     ShowOrSetupTab();
 }
 
 function SetMonitorButtons() {
-    SetBtnEnabled("btnInsertArtLine", !UserInsertedArtLineFlag);
-    SetBtnEnabled("btnDisplayAbp", UserInsertedArtLineFlag && UserMonitorDisplayStr !== "abp");
-    SetBtnEnabled("btnInsertCvp", !UserInsertedCvpFlag);
-    SetBtnEnabled("btnDisplayCvp", UserInsertedCvpFlag && UserMonitorDisplayStr !== "cvp");
-    SetBtnEnabled("btnInsertPaCath", !UserInsertedPaCathFlag);
-    SetBtnEnabled("btnDisplayPap", UserInsertedPaCathFlag && UserMonitorDisplayStr !== "pap");
-    SetBtnEnabled("btnDisplayPawp", UserInsertedPaCathFlag && UserMonitorDisplayStr !== "pawp");
-    SetBtnEnabled("btnMeasureCo", UserInsertedPaCathFlag);
-    SetBtnEnabled("btnInsertFoley", !UserInsertedFoleyFlag);
+    SetBtnEnabled("btnInsertArtLine", !SimState.monitor.insertedArtLineFlag);
+    SetBtnEnabled("btnDisplayAbp", SimState.monitor.insertedArtLineFlag && SimState.monitor.displayStr !== "abp");
+    SetBtnEnabled("btnInsertCvp", !SimState.monitor.insertedCvpFlag);
+    SetBtnEnabled("btnDisplayCvp", SimState.monitor.insertedCvpFlag && SimState.monitor.displayStr !== "cvp");
+    SetBtnEnabled("btnInsertPaCath", !SimState.monitor.insertedPaCathFlag);
+    SetBtnEnabled("btnDisplayPap", SimState.monitor.insertedPaCathFlag && SimState.monitor.displayStr !== "pap");
+    SetBtnEnabled("btnDisplayPawp", SimState.monitor.insertedPaCathFlag && SimState.monitor.displayStr !== "pawp");
+    SetBtnEnabled("btnMeasureCo", SimState.monitor.insertedPaCathFlag);
+    SetBtnEnabled("btnInsertFoley", !SimState.ui.insertedFoleyFlag);
 }
 
 function IsDepolarizingBlock() {
     try {
         var iSucc = ConvertDrugKeyToIndex("Succinylcholine");
         var d = DrugInfo.Drugs[iSucc];
-        var succLvl = Math.max(d.pkCe || 0, d.adminBolusLevel * d.effectMagnitude / (d.bolusE100 * CurrentCase.leanBodyMass));
-        return (PddNmb > 0 && (succLvl / PddNmb) > 0.45);
+        var succLvl = Math.max(d.pkCe || 0, d.adminBolusLevel * d.effectMagnitude / (d.bolusE100 * SimState.case.currentCase.leanBodyMass));
+        return (SimState.drugs.nmb > 0 && (succLvl / SimState.drugs.nmb) > 0.45);
     } catch (e) { return false; }
 }
 
@@ -3194,12 +3190,12 @@ function ComputeQuantTof(nmb, depol) {
  */
 function DisplayToF() {
     var depol = IsDepolarizingBlock();
-    var q = ComputeQuantTof(PddNmb, depol);
+    var q = ComputeQuantTof(SimState.drugs.nmb, depol);
     var grade = function (v, t1, t2, t3) { return v < t1 ? "Strong" : (v < t2 ? "Mod" : (v < t3 ? "Weak" : "Abs")); };
-    var t1 = grade(PddNmb, 0.4, 0.6, 0.8);
-    var t2 = depol ? t1 : grade(PddNmb, 0.3, 0.5, 0.7);
-    var t3 = depol ? t1 : grade(PddNmb, 0.2, 0.4, 0.6);
-    var t4 = depol ? t1 : grade(PddNmb, 0.1, 0.3, 0.5);
+    var t1 = grade(SimState.drugs.nmb, 0.4, 0.6, 0.8);
+    var t2 = depol ? t1 : grade(SimState.drugs.nmb, 0.3, 0.5, 0.7);
+    var t3 = depol ? t1 : grade(SimState.drugs.nmb, 0.2, 0.4, 0.6);
+    var t4 = depol ? t1 : grade(SimState.drugs.nmb, 0.1, 0.3, 0.5);
     var summary = "TOF " + q.count + "/4 (" + q.ratioPct + "%" + (depol ? " depol" : (q.count < 4 && q.count > 0 ? " fade" : "")) + ")";
     if ($("pNerveStimResults")) {
         $("pNerveStimResults").innerHTML =
@@ -3207,17 +3203,17 @@ function DisplayToF() {
             "<span>T1: " + t1 + "</span><span>T2: " + t2 + "</span>" +
             "<span>T3: " + t3 + "</span><span>T4: " + t4 + "</span>";
     }
-    CaseLogStr2 += MakeTimeStr() + "  Train of Four: " + summary + " | " + t1 + ", " + t2 + ", " + t3 + ", " + t4 + "\n";
+    SimState.ui.caseLogStr2 += MakeTimeStr() + "  Train of Four: " + summary + " | " + t1 + ", " + t2 + ", " + t3 + ", " + t4 + "\n";
 }
 
 function DisplayTetanus() {
     var depol = IsDepolarizingBlock();
     var suffix = depol ? "." : " with fade.";
-    var res = PddNmb < 0.2 ? "Strong response without fade."
-        : (PddNmb < 0.4 ? ("Moderate response" + suffix)
-        : (PddNmb < 0.8 ? ("Weak response" + suffix) : "No response."));
+    var res = SimState.drugs.nmb < 0.2 ? "Strong response without fade."
+        : (SimState.drugs.nmb < 0.4 ? ("Moderate response" + suffix)
+        : (SimState.drugs.nmb < 0.8 ? ("Weak response" + suffix) : "No response."));
     if ($("pNerveStimResults")) $("pNerveStimResults").innerHTML = res;
-    CaseLogStr2 += MakeTimeStr() + "  Tetanus: " + res + "\n";
+    SimState.ui.caseLogStr2 += MakeTimeStr() + "  Tetanus: " + res + "\n";
 }
 
 // 8. NON-DESTRUCTIVE OVERLAYS (CRISIS, HELP, DRUG INFO, LOGBOOK, DEBRIEF)
@@ -3245,11 +3241,11 @@ function RenderResusOverlay(layer) {
     }
     layer.appendChild(pedsSlotResus);
     var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
-    var rhythm = CurrentState ? (CurrentState.rhythm || "Sinus1") : "Sinus1";
+    var rhythm = SimState.case.currentState ? (SimState.case.currentState.rhythm || "Sinus1") : "Sinus1";
     var isDead = Boolean(hemo && hemo.dead);
     var isPea = Boolean(hemo && hemo.peaActive && !isDead);
     var isPulselessVt = Boolean(hemo && hemo.pulselessVtach && rhythm === "Vtach3" && !isDead);
-    var isArrest = (isDead || isPea || isPulselessVt || rhythm === "Asystole1" || rhythm === "Vfib2" || PddHr < 11);
+    var isArrest = (isDead || isPea || isPulselessVt || rhythm === "Asystole1" || rhythm === "Vfib2" || SimState.hemo.hr < 11);
 
     if (isArrest) {
         var alertTitle = isDead
@@ -3263,7 +3259,7 @@ function RenderResusOverlay(layer) {
                         : "CODE BLUE: Asystole")));
         var alertSub = isDead
             ? "Resuscitation unsuccessful."
-            : (UserDoingCprFlag
+            : (SimState.hemo.doingCprFlag
                 ? "CPR in progress."
                 : "No spontaneous circulation.");
         layer.appendChild(uiEl("div", { cls: "debrief-banner debrief-fail", style: { flexDirection: "column", alignItems: "flex-start", gap: "4px" } }, [
@@ -3273,36 +3269,36 @@ function RenderResusOverlay(layer) {
     }
 
     var pMsg = uiEl("p", { id: "pResusMsg", text: "Called for help. Trained assistants have arrived." });
-    if (!UserCalledForHelpFlag) pMsg.hide();
+    if (!SimState.ui.calledForHelpFlag) pMsg.hide();
 
-    var canResus = !isDead && (!CurrentState || CurrentState.finalState === 0);
+    var canResus = !isDead && (!SimState.case.currentState || SimState.case.currentState.finalState === 0);
     var resusCard = uiEl("div", { id: "divResus1", cls: "ws-card" }, [
         uiEl("span", { cls: "ws-card-title", text: "ACLS / Resuscitation Team" }),
         uiEl("div", { cls: "resus-btn-row" }, [
-            uiBtn("btnCallForHelp", "Call For Help", canResus && !UserCalledForHelpFlag, function () {
+            uiBtn("btnCallForHelp", "Call For Help", canResus && !SimState.ui.calledForHelpFlag, function () {
                 SetBtnEnabled("btnCallForHelp", false);
                 $("pResusMsg").textContent = "Called for help. Assistants have arrived.";
                 $("pResusMsg").show();
-                CaseLogStr2 += MakeTimeStr() + "  Called for help.\n";
-                UserCalledForHelpFlag = true;
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Called for help.\n";
+                SimState.ui.calledForHelpFlag = true;
             }),
-            uiBtn("btnAspirateCvp", "Aspirate CVP", canResus && UserInsertedCvpFlag, function () {
-                $("pResusMsg").textContent = CurrentState.aspirateCvpMsg;
+            uiBtn("btnAspirateCvp", "Aspirate CVP", canResus && SimState.monitor.insertedCvpFlag, function () {
+                $("pResusMsg").textContent = SimState.case.currentState.aspirateCvpMsg;
                 $("pResusMsg").show();
-                CaseLogStr2 += MakeTimeStr() + "  " + CurrentState.aspirateCvpMsg + "\n";
-                UserAspiratedCvpFlag = true;
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  " + SimState.case.currentState.aspirateCvpMsg + "\n";
+                SimState.ui.aspiratedCvpFlag = true;
             }),
-            uiBtn("btnStartCpr", "Start CPR", canResus && !UserDoingCprFlag, function () {
+            uiBtn("btnStartCpr", "Start CPR", canResus && !SimState.hemo.doingCprFlag, function () {
                 SetBtnEnabled("btnStartCpr", false); SetBtnEnabled("btnStopCpr", true);
-                CaseLogStr2 += MakeTimeStr() + "  Started CPR.\n";
-                UserDoingCprFlag = true; HemoCprCount = 1;
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Started CPR.\n";
+                SimState.hemo.doingCprFlag = true; SimState.monitor.hemoCprCount = 1;
                 if (typeof RecordEvent === "function") RecordEvent("CPR", "event");
                 if (typeof RefreshQuickDock === "function") RefreshQuickDock();
             }),
-            uiBtn("btnStopCpr", "Stop CPR", canResus && UserDoingCprFlag, function () {
+            uiBtn("btnStopCpr", "Stop CPR", canResus && SimState.hemo.doingCprFlag, function () {
                 SetBtnEnabled("btnStartCpr", true); SetBtnEnabled("btnStopCpr", false);
-                CaseLogStr2 += MakeTimeStr() + "  Stopped CPR.\n";
-                UserDoingCprFlag = false; HemoCprCount = 0;
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  Stopped CPR.\n";
+                SimState.hemo.doingCprFlag = false; SimState.monitor.hemoCprCount = 0;
                 if (typeof RefreshQuickDock === "function") RefreshQuickDock();
             })
         ]),
@@ -3319,13 +3315,13 @@ function RenderResusOverlay(layer) {
             uiCheck("cbSync", "Synchronize (Cardiovert)", false, null)
         ]),
         uiBtn("btnDischarge", "All Clear! Discharge Shock", canResus, function () {
-            UserDefibedEnergy = parseFloat($("selEnergy").value);
-            UserSyncedFlag = $("cbSync").checked;
-            CaseLogStr2 += MakeTimeStr() + "  " + (UserSyncedFlag ? "Sync:" : "Defib:") + UserDefibedEnergy + " Joules\n";
-            if (typeof RecordEvent === "function") RecordEvent((UserSyncedFlag ? "Sync " : "Defib ") + UserDefibedEnergy + "J", "event");
-            HemoZapCount = 1;
+            SimState.hemo.defibedEnergy = parseFloat($("selEnergy").value);
+            SimState.hemo.syncedFlag = $("cbSync").checked;
+            SimState.ui.caseLogStr2 += MakeTimeStr() + "  " + (SimState.hemo.syncedFlag ? "Sync:" : "Defib:") + SimState.hemo.defibedEnergy + " Joules\n";
+            if (typeof RecordEvent === "function") RecordEvent((SimState.hemo.syncedFlag ? "Sync " : "Defib ") + SimState.hemo.defibedEnergy + "J", "event");
+            SimState.monitor.hemoZapCount = 1;
             SetBtnEnabled("btnStartCpr", true); SetBtnEnabled("btnStopCpr", false);
-            UserDoingCprFlag = false; HemoCprCount = 0;
+            SimState.hemo.doingCprFlag = false; SimState.monitor.hemoCprCount = 0;
         })
     ]);
 
@@ -3350,34 +3346,34 @@ function SetHelpTabState(activeId) {
 }
 
 function ShowWhatNow() {
-    UserShowingWhatNowFlag = true;
+    SimState.ui.showingWhatNowFlag = true;
     SetHelpTabState("btnWhatNow");
-    if (!$("divInfo") || !CurrentState) return;
+    if (!$("divInfo") || !SimState.case.currentState) return;
     $("divInfo").innerHTML = "";
     $("divInfo").appendChild(uiEl("p", {
         id: "pWhatNow",
-        html: "<strong style='color:#8ab4f8'>Current Guidance:</strong><br /><br />" + CurrentState.whatNextMsg
+        html: "<strong style='color:#8ab4f8'>Current Guidance:</strong><br /><br />" + SimState.case.currentState.whatNextMsg
     }));
 }
 
 function ShowLearningObj() {
-    UserShowingWhatNowFlag = false;
+    SimState.ui.showingWhatNowFlag = false;
     SetHelpTabState("btnLearningObj");
-    if (!$("divInfo") || !CurrentCase) return;
+    if (!$("divInfo") || !SimState.case.currentCase) return;
     $("divInfo").innerHTML = "";
-    $("divInfo").appendChild(uiEl("pre", { html: CurrentCase.learningObj || "No objectives listed." }));
+    $("divInfo").appendChild(uiEl("pre", { html: SimState.case.currentCase.learningObj || "No objectives listed." }));
 }
 
 function ShowAbout() {
-    UserShowingWhatNowFlag = false;
+    SimState.ui.showingWhatNowFlag = false;
     SetHelpTabState("btnAbout");
     if (!$("divInfo")) return;
     $("divInfo").innerHTML = "";
-    $("divInfo").appendChild(uiEl("pre", { html: (typeof AboutAnesthSim6 !== "undefined") ? AboutAnesthSim6.aboutinfo : "" }));
+    $("divInfo").appendChild(uiEl("pre", { html: (typeof AboutAnesthSim !== "undefined") ? AboutAnesthSim.aboutinfo : "" }));
 }
 
 function RenderDrugInfoOverlay(layer) {
-    var d = (UserDrugIndex > 0 && DrugInfo.Drugs[UserDrugIndex]) ? DrugInfo.Drugs[UserDrugIndex] : null;
+    var d = (SimState.drugs.selectedIndex > 0 && DrugInfo.Drugs[SimState.drugs.selectedIndex]) ? DrugInfo.Drugs[SimState.drugs.selectedIndex] : null;
     if (!d) {
         CloseOverlay();
         return;
@@ -3444,7 +3440,7 @@ function RenderLogbookOverlay(layer) {
 function RenderDebriefOverlay(layer) {
     layer.appendChild(BuildOverlayHeader("Post-Case Clinical Debriefing"));
 
-    var fs = CurrentState ? CurrentState.finalState : 0;
+    var fs = SimState.case.currentState ? SimState.case.currentState.finalState : 0;
     var includeDiag = (fs !== 0);
     var hemo = (typeof SimState !== "undefined" && SimState) ? SimState.hemo : null;
     var isDead = Boolean(hemo && hemo.dead);
@@ -3454,7 +3450,7 @@ function RenderDebriefOverlay(layer) {
         : (fs === -1
             ? (isDead ? ("OUTCOME: PATIENT EXPIRED - " + (hemo.deathReason || "Irreversible arrest")) : "OUTCOME: CRITICAL FAILURE")
             : "CASE REVIEW (IN PROGRESS)");
-    var scoreText = "Score: " + Score + " / " + (CurrentCase ? CurrentCase.possiblePoints : 1000);
+    var scoreText = "Score: " + SimState.case.score + " / " + (SimState.case.currentCase ? SimState.case.currentCase.possiblePoints : 1000);
 
     layer.appendChild(uiEl("div", { cls: bannerCls }, [
         uiEl("strong", { text: outcomeTitle }),
@@ -3474,12 +3470,12 @@ function RenderDebriefOverlay(layer) {
     layer.appendChild(scroller);
 
     var bodyTxt = "";
-    if (CurrentCase && typeof CurrentCase.debrief === "function") {
-        bodyTxt = CurrentCase.debrief(fs === 0);
-    } else if (CurrentCase && typeof CurrentCase.debrief === "string") {
-        bodyTxt = CurrentCase.debrief;
-    } else if (CurrentCase) {
-        bodyTxt = CurrentCase.debriefMsg || "";
+    if (SimState.case.currentCase && typeof SimState.case.currentCase.debrief === "function") {
+        bodyTxt = SimState.case.currentCase.debrief(fs === 0);
+    } else if (SimState.case.currentCase && typeof SimState.case.currentCase.debrief === "string") {
+        bodyTxt = SimState.case.currentCase.debrief;
+    } else if (SimState.case.currentCase) {
+        bodyTxt = SimState.case.currentCase.debriefMsg || "";
         if (isDead) {
             bodyTxt = "CAUSE OF MORTALITY: " + (hemo.deathReason || "Irreversible hypoxic-ischemic cardiac arrest") + "\n\n" + bodyTxt;
         }
@@ -3554,7 +3550,7 @@ function RenderDebriefOverlay(layer) {
         uiBtn(null, "Download Log", true, DownloadCaseLog),
         uiBtn(null, "Export JSON", true, function () { if (typeof DownloadTimelineFile === "function") DownloadTimelineFile("json"); }),
         uiBtn(null, "Export CSV", true, function () { if (typeof DownloadTimelineFile === "function") DownloadTimelineFile("csv"); }),
-        uiBtn(null, "Retry Case", true, function () { CloseOverlay(); if (typeof SetCurrentCase === "function") SetCurrentCase(CurrentCaseIndex); }),
+        uiBtn(null, "Retry Case", true, function () { CloseOverlay(); if (typeof SetCurrentCase === "function") SetCurrentCase(SimState.case.currentCaseIndex); }),
         uiBtn(null, "Case Library", true, ClickBtnStartNewCase)
     ]));
 }
@@ -3845,12 +3841,12 @@ function GetPatientAgeGroupInfo(overrideGroup) {
             }
         }
     }
-    if (typeof UserCaseRunning !== "undefined" && UserCaseRunning && typeof CurrentCase !== "undefined" && CurrentCase) {
-        var lbm = Number(CurrentCase.leanBodyMass || (CurrentCase.patient && CurrentCase.patient.leanBodyMass)) || 70;
-        var imgSet = Number(CurrentCase.imageSet) || 0;
-        var cat = String(CurrentCase.patientCategory || (CurrentCase.ctx && CurrentCase.ctx.demo && CurrentCase.ctx.demo.cat) || "").toLowerCase();
-        var titleLow = String(CurrentCase.title || "").toLowerCase();
-        var demoLabelLow = String((CurrentCase.ctx && CurrentCase.ctx.demo && CurrentCase.ctx.demo.label) || "").toLowerCase();
+    if (typeof SimState.case.running !== "undefined" && SimState.case.running && typeof SimState.case.currentCase !== "undefined" && SimState.case.currentCase) {
+        var lbm = Number(SimState.case.currentCase.leanBodyMass || (SimState.case.currentCase.patient && SimState.case.currentCase.patient.leanBodyMass)) || 70;
+        var imgSet = Number(SimState.case.currentCase.imageSet) || 0;
+        var cat = String(SimState.case.currentCase.patientCategory || (SimState.case.currentCase.ctx && SimState.case.currentCase.ctx.demo && SimState.case.currentCase.ctx.demo.cat) || "").toLowerCase();
+        var titleLow = String(SimState.case.currentCase.title || "").toLowerCase();
+        var demoLabelLow = String((SimState.case.currentCase.ctx && SimState.case.currentCase.ctx.demo && SimState.case.currentCase.ctx.demo.label) || "").toLowerCase();
 
         var key = "adult", label = "Adult";
         if (cat === "neonatal" || imgSet === 8 || lbm < 12) {
@@ -3966,11 +3962,11 @@ function GetQuickSyringeSlots() {
     var cfg = LoadQuickMedsConfig();
     var isCustom = Boolean(cfg.customized && cfg.customized[info.key]);
 
-    if (!isCustom && UserCaseRunning && CurrentState) {
-        var rhythm = CurrentState.rhythm || "Sinus1";
+    if (!isCustom && SimState.case.running && SimState.case.currentState) {
+        var rhythm = SimState.case.currentState.rhythm || "Sinus1";
         var isPea = Boolean(typeof SimState !== "undefined" && SimState && SimState.hemo && (SimState.hemo.peaActive || SimState.hemo.pulselessVtach));
-        var isArrest = (isPea || rhythm === "Asystole1" || rhythm === "Vfib2" || rhythm === "Vtach3" || PddHr < 11 || UserDoingCprFlag);
-        var isBrady = (!isArrest && PddHr >= 11 && PddHr < 40);
+        var isArrest = (isPea || rhythm === "Asystole1" || rhythm === "Vfib2" || rhythm === "Vtach3" || SimState.hemo.hr < 11 || SimState.hemo.doingCprFlag);
+        var isBrady = (!isArrest && SimState.hemo.hr >= 11 && SimState.hemo.hr < 40);
         var peds = info.pedsScale || 1;
         function sc(v) { return Math.round((v / peds) * 10000) / 10000; }
 
@@ -3997,7 +3993,7 @@ function GetQuickSyringeSlots() {
 }
 
 function TriggerQuickSyringe(drugName, exactDose) {
-    if (!UserCaseRunning || !UserMgmtEnabledFlag || (CurrentState && CurrentState.finalState !== 0)) return;
+    if (!SimState.case.running || !SimState.ui.mgmtEnabledFlag || (SimState.case.currentState && SimState.case.currentState.finalState !== 0)) return;
     if (typeof IsSimPaused === "function" && IsSimPaused()) return;
 
     var idx = 0;
@@ -4012,8 +4008,8 @@ function TriggerQuickSyringe(drugName, exactDose) {
     var dose = Math.round((Number(exactDose) || 0) * 10000) / 10000;
     if (dose <= 0) return;
 
-    var prevIdx = UserDrugIndex;
-    UserDrugIndex = idx;
+    var prevIdx = SimState.drugs.selectedIndex;
+    SimState.drugs.selectedIndex = idx;
 
     if ((d.route === "spinal" || d.route === "epidural") && typeof DeliverNeuraxialBolus === "function") {
         var qNxRes = DeliverNeuraxialBolus(idx, dose);
@@ -4022,9 +4018,9 @@ function TriggerQuickSyringe(drugName, exactDose) {
             d.adminBolusAmount = dose;
             d.adminBolusLevel += dose;
             d.adminBolusFlag = true;
-            d.adminBolusTime = CaseTimeInSec;
+            d.adminBolusTime = SimState.case.timeInSec;
         }
-        UserDrugIndex = prevIdx;
+        SimState.drugs.selectedIndex = prevIdx;
         if (SimState && SimState.ui && SimState.ui.activeTab === "drugs" && $("pDrugConfirmation")) {
             $("pDrugConfirmation").textContent = qNxRes.msg;
             $("pDrugConfirmation").show();
@@ -4034,12 +4030,12 @@ function TriggerQuickSyringe(drugName, exactDose) {
     }
 
     RecordMeds(dose, 0);
-    UserDrugIndex = prevIdx;
+    SimState.drugs.selectedIndex = prevIdx;
 
     d.adminBolusAmount = dose;
     d.adminBolusLevel += dose;
     d.adminBolusFlag = true;
-    d.adminBolusTime = CaseTimeInSec;
+    d.adminBolusTime = SimState.case.timeInSec;
     PkDeliverBolus(idx, dose);
     ApplyDrugBolusImmediateEffects(d, dose);
 
@@ -4060,9 +4056,9 @@ function RefreshQuickDockTicker() {
     var infEl = $("txtDockInfusions");
     var logBtn = $("btnDockViewLog");
 
-    if (logBtn) logBtn.disabled = !UserCaseRunning;
+    if (logBtn) logBtn.disabled = !SimState.case.running;
 
-    if (!UserCaseRunning || !CurrentCase) {
+    if (!SimState.case.running || !SimState.case.currentCase) {
         if (evEl) evEl.textContent = "Select a case from the library to begin";
         if (infEl) {
             infEl._lastSig = "";
@@ -4080,8 +4076,8 @@ function RefreshQuickDockTicker() {
             var ts = (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
             var repSuffix = (last.count && last.count > 1) ? (" (x" + last.count + ")") : "";
             evEl.textContent = ts + "  " + last.label + repSuffix;
-        } else if (CurrentState && CurrentState.recordMsg) {
-            evEl.textContent = CurrentState.recordMsg;
+        } else if (SimState.case.currentState && SimState.case.currentState.recordMsg) {
+            evEl.textContent = SimState.case.currentState.recordMsg;
         } else {
             evEl.textContent = "Case running";
         }
@@ -4123,13 +4119,13 @@ function RefreshQuickDockTicker() {
                             title: "Click to adjust " + item.nameStr + " infusion",
                             on: {
                                 click: function () {
-                                    if (!UserCaseRunning || !CurrentCase) return;
+                                    if (!SimState.case.running || !SimState.case.currentCase) return;
                                     if ($("tabDrugs") && $("tabDrugs").disabled) return;
                                     var prep = GetPreparedDrugState();
                                     prep.searchText = "";
                                     prep.preparedBolus = 0;
                                     prep.preparedInfusion = null;
-                                    UserDrugIndex = item.idx;
+                                    SimState.drugs.selectedIndex = item.idx;
                                     SwitchWorkspaceTab("drugs");
                                 }
                             }
@@ -4153,7 +4149,7 @@ function RefreshQuickDock() {
     if (!row) return;
 
     var slots = GetQuickSyringeSlots();
-    var canAct = Boolean(UserCaseRunning && UserMgmtEnabledFlag && (!CurrentState || CurrentState.finalState === 0));
+    var canAct = Boolean(SimState.case.running && SimState.ui.mgmtEnabledFlag && (!SimState.case.currentState || SimState.case.currentState.finalState === 0));
 
     for (var i = 0; i < 5; i++) {
         var btn = $("btnQuickDrug" + i);
@@ -4212,7 +4208,7 @@ function RefreshQuickDock() {
 
     var bagBtn = $("btnQuickBag");
     if (bagBtn) {
-        var canBag = canAct && (UserAirwayStr !== "none");
+        var canBag = canAct && (SimState.airway.airwayStr !== "none");
         SetBtnEnabled("btnQuickBag", canBag);
     }
 
@@ -4421,7 +4417,7 @@ function RenderQuickEditPopover(groupOverride) {
  * Resets the active simulation, clears monitor waveforms, and returns to the Case Library.
  */
 function ClickBtnStartNewCase() {
-    clearTimeout(MyTimeout);
+    clearTimeout(SimState.case.timeoutId);
     clearTimeout(VentLogTimer);
     if (typeof SimState !== "undefined" && SimState && SimState.ui && SimState.ui.ventLogTimer) {
         clearTimeout(SimState.ui.ventLogTimer);
@@ -4463,14 +4459,14 @@ function ClickBtnStartNewCase() {
     if ($("txtTv")) $("txtTv").innerHTML = "";
     if ($("txtRr")) $("txtRr").innerHTML = "";
     if (typeof ResetWaveformSynth === "function") ResetWaveformSynth();
-    if (typeof HemoContext !== "undefined" && HemoContext) HemoContext.clearRect(0, 0, 320, 352);
-    if (typeof RespContext !== "undefined" && RespContext) RespContext.clearRect(0, 0, 320, 74);
+    if (typeof SimState.canvas.hemoContext !== "undefined" && SimState.canvas.hemoContext) SimState.canvas.hemoContext.clearRect(0, 0, 320, 352);
+    if (typeof SimState.canvas.respContext !== "undefined" && SimState.canvas.respContext) SimState.canvas.respContext.clearRect(0, 0, 320, 74);
     ShowNewCaseScreen();
 }
 
 function ShowNewCaseScreen() {
     ResetCenterScreen();
-    UserCaseRunning = false;
+    SimState.case.running = false;
     if ($("divMonitor")) $("divMonitor").classList.remove("sim-paused");
     if (typeof UpdateAlarmHeaderUi === "function") UpdateAlarmHeaderUi();
     if (typeof UpdateEhrHeader === "function") UpdateEhrHeader();
@@ -4478,9 +4474,9 @@ function ShowNewCaseScreen() {
     if ($("tableAgm")) $("tableAgm").style.display = "none";
     ["lblPip", "lblPeep", "lblTv", "lblRr", "txtTemperature"].forEach(function (id) { if ($(id)) $(id).hide(); });
 
-    UserVaporizerAmount = 0;
+    SimState.vent.vaporizerAmount = 0;
     if ($("selVapAmount")) $("selVapAmount").value = 0;
-    if (typeof RenderDarkVaporizerCanister === "function") RenderDarkVaporizerCanister(UserVaporizerStr, 0);
+    if (typeof RenderDarkVaporizerCanister === "function") RenderDarkVaporizerCanister(SimState.vent.vaporizerStr, 0);
     if (typeof ResetA500GasMixer === "function") ResetA500GasMixer(true);
     if (typeof DisableSideMenu === "function") DisableSideMenu();
     if (typeof RefreshQuickDock === "function") RefreshQuickDock();
