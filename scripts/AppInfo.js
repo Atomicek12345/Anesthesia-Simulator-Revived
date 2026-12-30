@@ -2,7 +2,7 @@
 
 var AboutAnesthSim = {
     aboutinfo:
-        "Modern Anesthesia Simulator\n\n" +
+        "Anevia Simulator\n\n" +
         "Features:\n" +
         "- Procedural 60fps Canvas Monitor (ECG II/V5, ABP, CVP, PAP, PAWP, CO, SpO2, Capnography, Airway Pressure)\n" +
         "- Web Audio API SpO2 Pitch-Modulated Tone Synthesizer\n" +

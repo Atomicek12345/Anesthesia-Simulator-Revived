@@ -1,348 +1,248 @@
-#!/usr/bin/env python3
-import atexit
-import mimetypes
-import os
-import platform
-import select
-import shutil
-import signal
-import subprocess
-import sys
-import threading
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlparse
+@echo off
+setlocal EnableDelayedExpansion
 
-ROOT = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
-PROFILES = os.path.join(ROOT, "profiles")
-PAGES = {"game": "index.html", "lookup": "lookup.html"}
-HAS_LOOKUP = os.path.isfile(os.path.join(ROOT, "lookup.html"))
-IS_MAC = platform.system() == "Darwin"
-DEVNULL = subprocess.DEVNULL
+:: ============================================================
+:: 1. VERIFY THESE PATHS ONCE BEFORE YOUR FIRST RUN
+:: ============================================================
+set "LIVE_DIR=D:\Games\anesth6"
+set "BACKUP_ROOT=C:\Users\Tomas\Desktop\ANESTH\BACKUP"
+set "REPO_DIR=D:\Games\Anevia-Simulator-Repo"
+set "WORK_DIR=%TEMP%\AneviaSimulator_release_builder"
+set "GH_REPO=Atomicek12345/Anevia-Simulator"
 
-MIME = {
-    ".html": "text/html; charset=utf-8",
-    ".js": "application/javascript; charset=utf-8",
-    ".mjs": "application/javascript; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".json": "application/json; charset=utf-8",
-    ".wasm": "application/wasm",
-    ".wav": "audio/wav",
-    ".mp3": "audio/mpeg",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".png": "image/png",
-    ".gif": "image/gif",
-    ".svg": "image/svg+xml",
-    ".ico": "image/x-icon",
-}
+set "SCRIPT_DIR=%~dp0"
+if "%SCRIPT_DIR:~-1%"=="\" set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 
-# Appended script: notifies server immediately on open/close and auto-closes browser window if server shuts down
-INJECT = (
-    "<script>(function(){var p='@@',byeSent=false;"
-    "function s(u){try{navigator.sendBeacon('/__'+u+'?p='+p)}catch(e){}}"
-    "function sendBye(){if(byeSent)return;byeSent=true;s('bye');}"
-    "s('hello');"
-    "window.addEventListener('beforeunload',sendBye);"
-    "window.addEventListener('pagehide',sendBye);"
-    "setInterval(function(){fetch('/__status?p='+p,{cache:'no-store'})"
-    ".then(function(r){if(!r.ok)window.close();return r.text();})"
-    ".then(function(t){if(t==='close')window.close();})"
-    ".catch(function(){window.close();});},400);"
-    "})();</script>"
+:: ============================================================
+:: 2. SAFETY CHECKS (ABORT IF ANY REQUIRED FILE IS MISSING)
+:: ============================================================
+if not exist "%LIVE_DIR%\index.html" (
+    echo [ERROR] LIVE_DIR not found: "%LIVE_DIR%"
+    pause
+    exit /b 1
 )
 
-lock = threading.Lock()
-st = {
-    n: {"open": False, "loaded": False, "started": 0.0, "bye": None, "last_seen": 0.0, "proc": None}
-    for n in PAGES
-}
-running = True
-PREFIX = ""
+call :LocateServerFile "StartServer.ps1" SRV_PS1
+if "%SRV_PS1%"=="" (
+    echo [ERROR] StartServer.ps1 not found in "%SCRIPT_DIR%", "%LIVE_DIR%\NOTNEEDE", or "%LIVE_DIR%".
+    pause
+    exit /b 1
+)
+call :LocateServerFile "StartServer.py" SRV_PY
+if "%SRV_PY%"=="" (
+    echo [ERROR] StartServer.py not found in "%SCRIPT_DIR%", "%LIVE_DIR%\NOTNEEDE", or "%LIVE_DIR%".
+    pause
+    exit /b 1
+)
+call :LocateServerFile "StartServer.sh" SRV_SH
+if "%SRV_SH%"=="" (
+    echo [ERROR] StartServer.sh not found in "%SCRIPT_DIR%", "%LIVE_DIR%\NOTNEEDE", or "%LIVE_DIR%".
+    pause
+    exit /b 1
+)
 
+set /p "NEW_TAG=Enter new release tag (example: v5): "
+if "%NEW_TAG%"=="" (
+    echo [ERROR] Tag cannot be empty.
+    pause
+    exit /b 1
+)
+set /p "REL_TITLE=Enter release title (example: Release v5): "
+if "%REL_TITLE%"=="" set "REL_TITLE=%NEW_TAG%"
+set /p "REL_NOTES=Enter short release notes: "
+if "%REL_NOTES%"=="" set "REL_NOTES=Updated Anevia Simulator build."
 
-def say(msg=""):
-    try:
-        print(msg, flush=True)
-    except Exception:
-        pass
+:: Build locale-safe timestamp
+set "STAMP=%DATE%_%TIME%"
+set "STAMP=%STAMP:/=-%"
+set "STAMP=%STAMP:.=-%"
+set "STAMP=%STAMP::=-%"
+set "STAMP=%STAMP: =0%"
+set "STAMP=%STAMP:,=-%"
 
+:: ============================================================
+:: 3. AUTOMATIC FULL BACKUP OF LIVE BUILD
+:: ============================================================
+set "BACKUP_DIR=%BACKUP_ROOT%\anesth6_%STAMP%"
+echo [1/5] Creating safety backup at "%BACKUP_DIR%"...
+robocopy "%LIVE_DIR%" "%BACKUP_DIR%" /E /NFL /NDL /NJH /NJS /NC /NS
+if %ERRORLEVEL% GEQ 8 (
+    echo [ERROR] Backup failed! Stopping immediately so nothing is changed.
+    pause
+    exit /b 1
+)
 
-# ---------------- HTTP server ----------------
-class Handler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
+:: ============================================================
+:: 4. STAGE & PACKAGE AneviaSimulator.zip
+:: ============================================================
+echo [2/5] Staging files for AneviaSimulator.zip...
+if exist "%WORK_DIR%" rmdir /s /q "%WORK_DIR%"
+set "STAGE_DIR=%WORK_DIR%\stage"
+set "ZIP_FILE=%WORK_DIR%\AneviaSimulator.zip"
+mkdir "%STAGE_DIR%"
 
-    def log_message(self, *a):
-        pass
+for %%D in (cases fonts images scripts styles) do (
+    set "SRC_SUB="
+    if exist "%LIVE_DIR%\%%D" set "SRC_SUB=%LIVE_DIR%\%%D"
+    if "!SRC_SUB!"=="" if exist "%LIVE_DIR%\public\%%D" set "SRC_SUB=%LIVE_DIR%\public\%%D"
+    if not "!SRC_SUB!"=="" (
+        robocopy "!SRC_SUB!" "%STAGE_DIR%\%%D" /E /XF DebugSuite.js /NFL /NDL /NJH /NJS /NC /NS >nul
+        if !ERRORLEVEL! GEQ 8 (
+            echo [ERROR] Failed copying folder %%D from "!SRC_SUB!".
+            pause
+            exit /b 1
+        )
+    ) else (
+        echo [WARN] Folder %%D not found in "%LIVE_DIR%", skipping.
+    )
+)
 
-    def _send(self, code, body=b"", ctype=None):
-        self.send_response(code)
-        if ctype:
-            self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        if body and self.command != "HEAD":
-            self.wfile.write(body)
+copy /y "%LIVE_DIR%\index.html" "%STAGE_DIR%\index.html" >nul
+if errorlevel 1 (
+    echo [ERROR] Failed copying index.html.
+    pause
+    exit /b 1
+)
 
-    def handle_any(self):
-        try:
-            n = int(self.headers.get("Content-Length") or 0)
-            if n:
-                self.rfile.read(n)
-            parsed = urlparse(self.path)
-            rel = unquote(parsed.path).lstrip("/") or "index.html"
+if exist "%LIVE_DIR%\lookup.html" (
+    copy /y "%LIVE_DIR%\lookup.html" "%STAGE_DIR%\lookup.html" >nul
+) else (
+    echo [INFO] lookup.html not found in "%LIVE_DIR%", continuing without it.
+)
 
-            if rel in ("__hello", "__bye", "__status"):
-                name = parse_qs(parsed.query).get("p", [""])[0]
-                now = time.time()
-                if name in st:
-                    with lock:
-                        if rel == "__hello":
-                            st[name]["open"] = True
-                            st[name]["loaded"] = True
-                            st[name]["bye"] = None
-                            st[name]["last_seen"] = now
-                        elif rel == "__bye":
-                            st[name]["bye"] = now
-                        elif rel == "__status":
-                            st[name]["loaded"] = True
-                            st[name]["last_seen"] = now
-                if rel == "__status":
-                    msg = b"ok" if running else b"close"
-                    return self._send(200, msg, "text/plain; charset=utf-8")
-                return self._send(204)
+copy /y "%SRV_PS1%" "%STAGE_DIR%\StartServer.ps1" >nul
+copy /y "%SRV_PY%"  "%STAGE_DIR%\StartServer.py"  >nul
+copy /y "%SRV_SH%"  "%STAGE_DIR%\StartServer.sh"  >nul
 
-            full = os.path.realpath(os.path.join(ROOT, rel))
-            inside = full.startswith(ROOT + os.sep)
-            hidden = rel.startswith("profiles") or rel.startswith(".")
-            if not inside or hidden or not os.path.isfile(full):
-                return self._send(404)
+echo [3/5] Creating AneviaSimulator.zip (POSIX forward-slash paths)...
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+    "$ErrorActionPreference = 'Stop';" ^
+    "Add-Type -AssemblyName System.IO.Compression;" ^
+    "Add-Type -AssemblyName System.IO.Compression.FileSystem;" ^
+    "$stage = [System.IO.Path]::GetFullPath('%STAGE_DIR%').TrimEnd('\') + '\';" ^
+    "$zipPath = '%ZIP_FILE%';" ^
+    "if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force };" ^
+    "$zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create);" ^
+    "try {" ^
+    "  foreach ($f in Get-ChildItem -LiteralPath $stage -Recurse -File) {" ^
+    "    $rel = $f.FullName.Substring($stage.Length).Replace('\', '/');" ^
+    "    [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal);" ^
+    "  }" ^
+    "} finally { $zip.Dispose() }"
 
-            ext = os.path.splitext(full)[1].lower()
-            ctype = MIME.get(ext) or mimetypes.guess_type(full)[0] or "application/octet-stream"
-            with open(full, "rb") as f:
-                body = f.read()
-            page = {"index.html": "game", "lookup.html": "lookup"}.get(rel.lower())
-            if page:
-                body += INJECT.replace("@@", page).encode("ascii")
-            self._send(200, body, ctype)
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            pass
-        except Exception:
-            try:
-                self._send(500)
-            except Exception:
-                pass
+if not exist "%ZIP_FILE%" (
+    echo [ERROR] Failed to create AneviaSimulator.zip!
+    pause
+    exit /b 1
+)
 
-    do_GET = do_POST = do_HEAD = handle_any
+:: Keep a local copy inside NOTNEEDE
+if not exist "%LIVE_DIR%\NOTNEEDE" mkdir "%LIVE_DIR%\NOTNEEDE"
+copy /y "%ZIP_FILE%" "%LIVE_DIR%\NOTNEEDE\AneviaSimulator.zip" >nul
 
+:: ============================================================
+:: 5. SYNC LIVE_DIR (EXCLUDING NOTNEEDE) TO REPO & PUSH FOR GITHUB PAGES
+:: ============================================================
+echo [4/5] Syncing game files to GitHub repository (excluding NOTNEEDE)...
+if not exist "%REPO_DIR%\.git" (
+    echo Cloning %GH_REPO% into "%REPO_DIR%"...
+    gh repo clone "%GH_REPO%" "%REPO_DIR%"
+    if errorlevel 1 (
+        echo [ERROR] Failed to clone %GH_REPO% to "%REPO_DIR%".
+        pause
+        exit /b 1
+    )
+)
 
-# ---------------- Browser helpers ----------------
-def find_browser():
-    if IS_MAC:
-        chromium = []
-        for base in ("/Applications", os.path.expanduser("~/Applications")):
-            chromium += [
-                base + "/Google Chrome.app/Contents/MacOS/Google Chrome",
-                base + "/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-                base + "/Brave Browser.app/Contents/MacOS/Brave Browser",
-                base + "/Chromium.app/Contents/MacOS/Chromium",
-            ]
-        for p in chromium:
-            if os.path.isfile(p):
-                return ("chromium", p)
-        for base in ("/Applications", os.path.expanduser("~/Applications")):
-            p = base + "/Firefox.app/Contents/MacOS/firefox"
-            if os.path.isfile(p):
-                return ("firefox", p)
-        return None
-    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser",
-                 "microsoft-edge", "microsoft-edge-stable", "brave-browser"):
-        p = shutil.which(name)
-        if p:
-            return ("chromium", p)
-    p = shutil.which("firefox")
-    if p:
-        return ("firefox", p)
-    return None
+pushd "%REPO_DIR%"
+git pull --ff-only
+if errorlevel 1 (
+    popd
+    echo [ERROR] git pull failed in "%REPO_DIR%". Please resolve local changes or diverged history first.
+    pause
+    exit /b 1
+)
 
+:: Mirror core game subfolders so deleted/renamed files inside them are cleaned up
+for %%D in (cases fonts images scripts styles) do (
+    if exist "%LIVE_DIR%\%%D" (
+        robocopy "%LIVE_DIR%\%%D" "%REPO_DIR%\%%D" /MIR /XF DebugSuite.js /NFL /NDL /NJH /NJS /NC /NS >nul
+        if !ERRORLEVEL! GEQ 8 (
+            popd
+            echo [ERROR] Failed syncing folder %%D to "%REPO_DIR%".
+            pause
+            exit /b 1
+        )
+    )
+)
+if exist "%REPO_DIR%\scripts\DebugSuite.js" del /f /q "%REPO_DIR%\scripts\DebugSuite.js"
 
-def open_page(name):
-    url = PREFIX + PAGES[name]
-    s = st[name]
-    now = time.time()
-    with lock:
-        s["open"] = True
-        s["loaded"] = False
-        s["started"] = now
-        s["last_seen"] = now
-        s["bye"] = None
-    b = find_browser()
-    try:
-        if b:
-            kind, exe = b
-            # Separate profile per window inside install folder so each can close independently
-            prof = os.path.join(PROFILES, name)
-            os.makedirs(prof, exist_ok=True)
-            if kind == "chromium":
-                args = [exe, "--user-data-dir=" + prof, "--app=" + url, "--no-first-run",
-                        "--no-default-browser-check", "--disable-session-crashed-bubble",
-                        "--hide-crash-restore-bubble"]
-            else:
-                args = [exe, "--no-remote", "--profile", prof, "--new-window", url]
-            s["proc"] = subprocess.Popen(args, stdout=DEVNULL, stderr=DEVNULL, stdin=DEVNULL,
-                                         start_new_session=True)
-        else:
-            opener = ["open", url] if IS_MAC else ["xdg-open", url]
-            subprocess.Popen(opener, stdout=DEVNULL, stderr=DEVNULL, stdin=DEVNULL,
-                             start_new_session=True)
-            s["proc"] = None
-    except Exception as e:
-        say("Could not open a browser automatically (%s). Open this address manually:\n  %s" % (e, url))
-        s["proc"] = None
+:: Copy all remaining files/folders from LIVE_DIR without touching README.md, LICENSE.md, etc.
+robocopy "%LIVE_DIR%" "%REPO_DIR%" /E /XD NOTNEEDE profiles .git node_modules /XF *.bak *.tmp DebugSuite.js /NFL /NDL /NJH /NJS /NC /NS >nul
+if %ERRORLEVEL% GEQ 8 (
+    popd
+    echo [ERROR] Failed syncing LIVE_DIR to "%REPO_DIR%".
+    pause
+    exit /b 1
+)
 
+git add -A
+git diff --cached --quiet
+if errorlevel 1 (
+    git commit -m "Release %NEW_TAG%: %REL_TITLE%"
+    if errorlevel 1 (
+        popd
+        echo [ERROR] git commit failed in "%REPO_DIR%".
+        pause
+        exit /b 1
+    )
+    git push
+    if errorlevel 1 (
+        popd
+        echo [ERROR] git push failed in "%REPO_DIR%".
+        pause
+        exit /b 1
+    )
+    echo Repository pushed successfully!
+) else (
+    echo [INFO] No repository file changes to push.
+)
+popd
 
-def close_browser(name):
-    p = st[name]["proc"]
-    if p and p.poll() is None:
-        try:
-            os.killpg(p.pid, signal.SIGTERM)
-        except Exception:
-            try:
-                p.terminate()
-            except Exception:
-                pass
-    st[name]["proc"] = None
+:: ============================================================
+:: 6. CREATE NEW GITHUB RELEASE WITH AneviaSimulator.zip & INSTALLERS
+:: ============================================================
+echo [5/5] Publishing new GitHub release %NEW_TAG%...
+set "EXTRA_ASSETS="
+call :LocateAsset "AneviaSim-SetupWin.exe" WIN_EXE
+if not "%WIN_EXE%"=="" set "EXTRA_ASSETS=%EXTRA_ASSETS% "%WIN_EXE%""
+call :LocateAsset "linux_mac_installer.sh" SH_INST
+if not "%SH_INST%"=="" set "EXTRA_ASSETS=%EXTRA_ASSETS% "%SH_INST%""
 
+gh release create "%NEW_TAG%" "%ZIP_FILE%" %EXTRA_ASSETS% -R "%GH_REPO%" --title "%REL_TITLE%" --notes "%REL_NOTES%"
+if errorlevel 1 (
+    echo [ERROR] Failed to create release %NEW_TAG%.
+    pause
+    exit /b 1
+)
 
-def on_closed(name):
-    global running
-    with lock:
-        st[name]["open"] = False
-        st[name]["loaded"] = False
-        st[name]["bye"] = None
-    close_browser(name)
-    if name == "game":
-        say("\nGame window closed - shutting down...")
-        running = False
-    else:
-        say("\nLookup closed. Press L to open it again.")
+rmdir /s /q "%WORK_DIR%"
+echo.
+echo ============================================================
+echo DONE! Backup saved, repo pushed for GitHub Pages, and release %NEW_TAG% is live.
+echo ============================================================
+pause
+exit /b 0
 
+:LocateServerFile
+set "%~2="
+if exist "%SCRIPT_DIR%\%~1" ( set "%~2=%SCRIPT_DIR%\%~1" & exit /b 0 )
+if exist "%LIVE_DIR%\NOTNEEDE\%~1" ( set "%~2=%LIVE_DIR%\NOTNEEDE\%~1" & exit /b 0 )
+if exist "%LIVE_DIR%\%~1" ( set "%~2=%LIVE_DIR%\%~1" & exit /b 0 )
+exit /b 0
 
-def request_stop(*_):
-    global running
-    running = False
-
-
-def main():
-    global running, PREFIX
-
-    # Try deterministic ports first (keeps browser localStorage stable), else random
-    httpd = None
-    for port in (8642, 8643, 8644, 18642, 0):
-        try:
-            ThreadingHTTPServer.daemon_threads = True
-            httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-            break
-        except OSError:
-            continue
-    if httpd is None:
-        say("Could not start the local server.")
-        sys.exit(1)
-    PREFIX = "http://127.0.0.1:%d/" % httpd.server_address[1]
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-
-    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(sig, request_stop)
-
-    # Keyboard (cbreak mode on the controlling terminal)
-    tty_f = None
-    old_attrs = None
-    try:
-        import termios
-        import tty as ttymod
-        tty_f = open("/dev/tty", "rb", buffering=0)
-        old_attrs = termios.tcgetattr(tty_f.fileno())
-        ttymod.setcbreak(tty_f.fileno())
-    except Exception:
-        tty_f = None
-
-    def restore_tty():
-        if tty_f is not None and old_attrs is not None:
-            try:
-                import termios
-                termios.tcsetattr(tty_f.fileno(), termios.TCSADRAIN, old_attrs)
-            except Exception:
-                pass
-
-    atexit.register(restore_tty)
-
-    say("==================================================")
-    say("  Anesthesia Simulator Revived Local Server")
-    say("  Running at: " + PREFIX)
-    say("--------------------------------------------------")
-    if HAS_LOOKUP:
-        say("  [L] Reopen Lookup")
-    say("  [Q] Quit (closes everything)")
-    say("  Closing the game window also closes this window.")
-    say("==================================================")
-
-    open_page("game")
-    if HAS_LOOKUP:
-        open_page("lookup")
-
-    try:
-        while running:
-            # Keyboard
-            if tty_f is not None:
-                r, _, _ = select.select([tty_f], [], [], 0.1)
-                if r:
-                    ch = os.read(tty_f.fileno(), 1).decode(errors="ignore").lower()
-                    if ch == "l":
-                        if not HAS_LOOKUP:
-                            say("Lookup is not installed.")
-                        elif st["lookup"]["open"]:
-                            say("Lookup is already open.")
-                        else:
-                            say("Opening Lookup...")
-                            open_page("lookup")
-                    elif ch == "q":
-                        running = False
-            else:
-                time.sleep(0.1)
-
-            # Fast closed-window detection
-            now = time.time()
-            for name in ("game", "lookup"):
-                s = st[name]
-                if not s["open"]:
-                    continue
-                closed = False
-                # Page reported beforeunload/pagehide and did not reload within 0.6s
-                if s["bye"] and (now - s["bye"] > 0.6):
-                    closed = True
-                # Backup: page had loaded, and 400ms heartbeat went silent for > 1.3s
-                elif s["loaded"] and (now - s["last_seen"] > 1.3):
-                    closed = True
-                # Fallback if browser closed before initial load finished
-                elif (not s["loaded"]) and s["proc"] is not None and s["proc"].poll() is not None and (now - s["started"] > 5.0):
-                    closed = True
-                if closed:
-                    on_closed(name)
-                if not running:
-                    break
-    finally:
-        running = False
-        time.sleep(0.5)  # Give /__status poll a moment to close browser windows cleanly
-        close_browser("game")
-        close_browser("lookup")
-        try:
-            httpd.shutdown()
-        except Exception:
-            pass
-        restore_tty()
-
-
-if __name__ == "__main__":
-    main()
+:LocateAsset
+set "%~2="
+if exist "%SCRIPT_DIR%\%~1" ( set "%~2=%SCRIPT_DIR%\%~1" & exit /b 0 )
+if exist "%LIVE_DIR%\NOTNEEDE\%~1" ( set "%~2=%LIVE_DIR%\NOTNEEDE\%~1" & exit /b 0 )
+exit /b 0

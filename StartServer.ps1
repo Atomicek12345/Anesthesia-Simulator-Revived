@@ -6,7 +6,7 @@ if ([string]::IsNullOrWhiteSpace($RootDir)) {
     $RootDir = [System.IO.Path]::GetDirectoryName($MyInvocation.MyCommand.Path)
 }
 
-$Host.UI.RawUI.WindowTitle = "Anesthesia Simulator Revived - Server"
+$Host.UI.RawUI.WindowTitle = "Anevia Simulator - Server"
 $rootFull = [System.IO.Path]::GetFullPath($RootDir)
 $rootPrefix = $rootFull.TrimEnd('\') + '\'
 
@@ -192,7 +192,7 @@ function Handle-Request($ctx) {
 
 # ---------- UI ----------
 Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host "  Anesthesia Simulator Revived Local Server" -ForegroundColor Cyan
+Write-Host "  Anevia Simulator Local Server" -ForegroundColor Cyan
 Write-Host "  Running at: $prefix" -ForegroundColor Green
 Write-Host "--------------------------------------------------" -ForegroundColor Cyan
 if ($hasLookup) { Write-Host "  [L] Reopen Lookup" }

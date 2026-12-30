@@ -15,7 +15,7 @@ for cand in python3 /opt/homebrew/bin/python3 /usr/local/bin/python3 /Library/Fr
 done
 
 if [ -z "$PYTHON_BIN" ]; then
-  echo "Python 3 is required to run Anesthesia Simulator Revived."
+  echo "Python 3 is required to run Anevia Simulator."
   echo "  macOS : run 'xcode-select --install' or install from https://www.python.org/downloads/"
   echo "  Linux : install the 'python3' package with your package manager"
   read -r -p "Press Enter to close..." _ || true
