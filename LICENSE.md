@@ -1,6 +1,6 @@
 # Anevia Simulator License 1.0
 
-Copyright © 2026 Tomáš Hoza (“the Author”). All rights reserved.
+Copyright © 2026 Tomáš Hoza or "Atomicek12345" or "Atomicek1234" (“the Author”). All rights reserved.
 Contact: hozatomas@email.cz
 
 This software is source-available. It is not open source. By using it you accept these terms. Any use not permitted below requires the Author’s written permission.
