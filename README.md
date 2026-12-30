@@ -2,7 +2,7 @@
 
 ## [**Use Online!**](https://atomicek12345.github.io/Anevia-Simulator/) + [Meds Lookup Tool](https://atomicek12345.github.io/Anevia-Simulator/lookup.html)
 
-An advanced anesthesia simulator with a 3-compartment PK/PD engine, dynamic real-time modeled waveforms + vitals, and many more features.
+Browser anesthesia simulator: WebGL vitals monitor, 72-drug PK/PD engine, 12 arrhythmias, 47 crises, and endless cases.
 
 <img width="1919" height="1079" alt="Screen snip 2026-12-30 002644" src="https://github.com/user-attachments/assets/f32b00f3-94dc-478b-990b-a0d95b5888d2" />
 
