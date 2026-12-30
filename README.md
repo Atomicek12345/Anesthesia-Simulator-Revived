@@ -1,6 +1,7 @@
 # Anevia Simulator
+**Your patient is asleep. Keep them that way, safely.**
 
-## [**Use Online!**](https://atomicek12345.github.io/Anevia-Simulator/) + [Meds Lookup Tool](https://atomicek12345.github.io/Anevia-Simulator/lookup.html)
+## [**Try it for yourself.**](https://atomicek12345.github.io/Anevia-Simulator/) + [Meds Lookup Tool](https://atomicek12345.github.io/Anevia-Simulator/lookup.html)
 
 Browser anesthesia simulator: WebGL vitals monitor, 72-drug PK/PD engine, 12 arrhythmias, 47 crises, and endless cases.
 
