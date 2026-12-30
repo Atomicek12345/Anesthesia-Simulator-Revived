@@ -10,8 +10,6 @@ An advanced anesthesia simulator with a 3-compartment PK/PD engine, dynamic real
 
 No Python or terminal setup is required on Windows; Linux and macOS use the built-in `python3`. The installers automatically fetch the latest build from this repository, install it, and create a Desktop shortcut.
 
-## Note that we are in the middle of development so do not expect perfect functionality and reliability. **Many features are yet to come!** If you find bugs or want to suggest improvements, please open an [**Issue**](https://github.com/Atomicek12345/Anevia-Simulator/issues/new) here on GitHub, thank you.
-
 > **Install Location:**
 > - **Windows:** `%USERPROFILE%\AneviaSimulator`
 > - **Linux / macOS:** `~/AneviaSimulator`
