@@ -53,7 +53,6 @@ Run the installer again to update in place (saved browser profiles and career st
 
 **Disclaimer:** <br>
 For education only. Not for clinical use. <br>
-All original trademarks, media, and case scenarios remain the intellectual property of their parent corporations. <br>
-No commercial use is intended or permitted without permission from Atomicek12345 (only individual use is permitted without a license). <br>
+Free for students’ personal study. Hospitals, schools and other organizations need a paid license (see [LICENSE.md](LICENSE.md) and [COMMERCIAL.md](COMMERCIAL.md)).
 
 If you encounter any difficulties, please send me an e-mail to: [hozatomas@email.cz](mailto:hozatomas@email.cz); or open an Issue.
