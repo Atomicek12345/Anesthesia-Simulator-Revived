@@ -1,137 +1,43 @@
-Required Notice: Copyright 2026 Atomicek12345 <br>
-Required Notice: Official repository: https://github.com/Atomicek12345/Anesthesia-Simulator-Revived<br>
-<br>
-<br>
-For commercial licensing inquiries or permission to monetize content/builds, contact hozatomas@email.cz
-<br>
-# PolyForm Noncommercial License 1.0.0
+# Anevia Simulator License 1.0
 
-<https://polyformproject.org/licenses/noncommercial/1.0.0>
+Copyright © 2026 [YOUR FULL LEGAL NAME] (“the Author”). All rights reserved.
+Contact: hozatomas@email.cz
 
-## Acceptance
+This software is source-available. It is not open source. By using it you accept these terms. Any use not permitted below requires the Author’s written permission.
 
-In order to get any license under these terms, you must agree
-to them as both strict obligations and conditions to all
-your licenses.
+## 1. Definitions
+- **Software:** the Anevia Simulator code, cases, text and design published with this license.
+- **Student:** a person enrolled in a course of study.
+- **Organization:** any hospital, clinic, university, school, company, public body, charity or other entity, whether or not it operates for profit.
 
-## Copyright License
+## 2. Free student use
+A Student may download and run the Software free of charge, solely for their own personal study. This does not cover use required, arranged or provided by an Organization.
 
-The licensor grants you a copyright license for the
-software to do everything you might do with the software
-that would otherwise infringe the licensor's copyright
-in it for any permitted purpose.  However, you may
-only distribute the software according to [Distribution
-License](#distribution-license) and make changes or new works
-based on the software according to [Changes and New Works
-License](#changes-and-new-works-license).
+## 3. Evaluation
+An individual or Organization may use the Software free of charge for 30 days, only to decide whether to buy a license. It may not be used for teaching or training during this period unless the Author agrees in writing.
 
-## Distribution License
+## 4. Paid license required
+All other use requires a written license from the Author, including any use by or for an Organization, teaching, training, assessment and paid services.
 
-The licensor grants you an additional copyright license
-to distribute copies of the software.  Your license
-to distribute covers distributing the software with
-changes and new works permitted by [Changes and New Works
-License](#changes-and-new-works-license).
+## 5. Restrictions
+Without written permission you may not:
+- copy, publish, redistribute, host, sell, rent or sublicense the Software;
+- publish or share modified or derived versions;
+- remove or change copyright or license notices.
 
-## Notices
+You may modify your own copy for your personal study only. Rights that GitHub’s Terms of Service or mandatory law give you are not limited.
 
-You must ensure that anyone who gets a copy of any part of
-the software from you also gets a copy of these terms or the
-URL for them above, as well as copies of any plain-text lines
-beginning with `Required Notice:` that the licensor provided
-with the software.  For example:
+## 6. Not for clinical use
+The Software is for education only. It is not a medical device. Do not use it for diagnosis, treatment, drug dosing or any decision about a real patient.
 
-> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+## 7. Third-party material
+Fonts and other third-party components remain under their own licenses.
 
-## Changes and New Works License
+## 8. No warranty
+To the extent permitted by law, the Software is provided “as is”, without warranty of any kind, and the Author is not liable for any damage arising from its use. Nothing here excludes liability that cannot be excluded by law.
 
-The licensor grants you an additional copyright license to
-make changes and new works based on the software for any
-permitted purpose.
+## 9. Termination
+This license ends automatically if you break it. You must then stop using the Software and delete your copies.
 
-## Patent License
-
-The licensor grants you a patent license for the software that
-covers patent claims the licensor can license, or becomes able
-to license, that you would infringe by using the software.
-
-## Noncommercial Purposes
-
-Any noncommercial purpose is a permitted purpose.
-
-## Personal Uses
-
-Personal use for research, experiment, and testing for
-the benefit of public knowledge, personal study, private
-entertainment, hobby projects, amateur pursuits, or religious
-observance, without any anticipated commercial application,
-is use for a permitted purpose.
-
-## Noncommercial Organizations
-
-Use by any charitable organization, educational institution,
-public research organization, public safety or health
-organization, environmental protection organization,
-or government institution is use for a permitted purpose
-regardless of the source of funding or obligations resulting
-from the funding.
-
-## Fair Use
-
-You may have "fair use" rights for the software under the
-law. These terms do not limit them.
-
-## No Other Rights
-
-These terms do not allow you to sublicense or transfer any of
-your licenses to anyone else, or prevent the licensor from
-granting licenses to anyone else.  These terms do not imply
-any other licenses.
-
-## Patent Defense
-
-If you make any written claim that the software infringes or
-contributes to infringement of any patent, your patent license
-for the software granted under these terms ends immediately. If
-your company makes such a claim, your patent license ends
-immediately for work on behalf of your company.
-
-## Violations
-
-The first time you are notified in writing that you have
-violated any of these terms, or done anything with the software
-not covered by your licenses, your licenses can nonetheless
-continue if you come into full compliance with these terms,
-and take practical steps to correct past violations, within
-32 days of receiving notice.  Otherwise, all your licenses
-end immediately.
-
-## No Liability
-
-***As far as the law allows, the software comes as is, without
-any warranty or condition, and the licensor will not be liable
-to you for any damages arising out of these terms or the use
-or nature of the software, under any kind of legal claim.***
-
-## Definitions
-
-The **licensor** is the individual or entity offering these
-terms, and the **software** is the software the licensor makes
-available under these terms.
-
-**You** refers to the individual or entity agreeing to these
-terms.
-
-**Your company** is any legal entity, sole proprietorship,
-or other kind of organization that you work for, plus all
-organizations that have control over, are under the control of,
-or are under common control with that organization.  **Control**
-means ownership of substantially all the assets of an entity,
-or the power to direct its management and policies by vote,
-contract, or otherwise.  Control can be direct or indirect.
-
-**Your licenses** are all the licenses granted to you for the
-software under these terms.
-
-**Use** means anything you do with the software requiring one
-of your licenses.
+## 10. Future versions and law
+The Author may release future versions under different terms. This license is governed by the law of the Czech Republic.
