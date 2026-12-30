@@ -5,8 +5,8 @@
 
 <div align="center">
   <h3>
-    <a href="https://github.io"><b>Try it for yourself.</b></a> + 
-    <a href="https://github.io">Meds Lookup Tool</a>
+    <a href="https://atomicek12345.github.io/Anevia-Simulator/"><b>Try it for yourself.</b></a> + 
+    <a href="https://atomicek12345.github.io/Anevia-Simulator/lookup.html">Meds Lookup Tool</a>
   </h3>
 </div>
 <br>
