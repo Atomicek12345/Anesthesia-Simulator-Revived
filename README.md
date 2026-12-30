@@ -10,7 +10,10 @@
   </h3>
 </div>
 <br>
+
+<div align="center">
 WebGL vitals monitor, 72-drug PK/PD engine, 12 arrhythmias, 47 crises, and endless cases.
+</div>
 
 <img width="1919" height="1079" alt="Screen snip 2026-12-30 002644" src="https://github.com/user-attachments/assets/f32b00f3-94dc-478b-990b-a0d95b5888d2" />
 
