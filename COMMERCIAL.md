@@ -1,21 +1,15 @@
-
 # Commercial Licensing
 
-### This project is open-source under the PolyForm Noncommercial License 1.0.0 (see [LICENSE.md](https://github.com/Atomicek12345/Anesthesia-Simulator-Revived/blob/main/LICENSE.md)) <br> You are free to use, modify, and share it for personal, educational, and noncommercial projects.
+Anevia Simulator is source-available under the [Anevia Simulator License](LICENSE.md). It is not open source.
 
-## When do you need a commercial license?
+## Free use
+Students may use it free for their own personal study. Anyone may evaluate it for 30 days to decide whether to buy a license.
 
-### You need a commercial license if you are an individual, freelancer, or company using this software for any commercial purpose, including:
-• Selling products, apps, or services built with or containing this code <br>
-• Using it for paid client work or freelance projects <br>
-• Using it internally at a for-profit business
+## Paid license required
+Hospitals, clinics, universities, schools, companies and all other organizations need a paid license, including non-profit and public ones. So does any teaching, training, assessment or paid service.
 
-## Pricing & Purchasing
-
-### • Individual / Indie Developer License: Contact for pricing. <br >
-### • Team / Enterprise License: Contact for custom terms and volume pricing.
+## Pricing
+Contact us for pricing based on your organization and number of users.
 
 ## Contact
-
-### To purchase a commercial license or ask questions about your use case, reach out at:
-• Email: hozatomas@email.cz
+[hozatomas@email.cz](mailto:hozatomas@email.cz)
