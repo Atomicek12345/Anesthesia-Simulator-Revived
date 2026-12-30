@@ -3,8 +3,13 @@
   <h3>Your patient is asleep. Keep them that way, safely.</h3>
 </div>
 
-### [**Try it for yourself.**](https://atomicek12345.github.io/Anevia-Simulator/) + [Meds Lookup Tool](https://atomicek12345.github.io/Anevia-Simulator/lookup.html)
-
+<div align="center">
+  <h3>
+    <a href="https://github.io"><b>Try it for yourself.</b></a> + 
+    <a href="https://github.io">Meds Lookup Tool</a>
+  </h3>
+</div>
+<br>
 Browser anesthesia simulator: WebGL vitals monitor, 72-drug PK/PD engine, 12 arrhythmias, 47 crises, and endless cases.
 
 <img width="1919" height="1079" alt="Screen snip 2026-12-30 002644" src="https://github.com/user-attachments/assets/f32b00f3-94dc-478b-990b-a0d95b5888d2" />
