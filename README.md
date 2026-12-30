@@ -56,4 +56,4 @@ For education only. Not for clinical use. <br>
 All original trademarks, media, and case scenarios remain the intellectual property of their parent corporations. <br>
 No commercial use is intended or permitted without permission from Atomicek12345 (only individual use is permitted without a license). <br>
 
-If you encounter any difficulties, you can always DM me here or on Discord: atomicek1234
+If you encounter any difficulties, please send me an e-mail to: [hozatomas@email.cz](mailto:hozatomas@email.cz); or open an Issue.
