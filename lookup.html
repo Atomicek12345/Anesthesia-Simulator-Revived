@@ -4,150 +4,685 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Anevia Simulator Quick-Lookup Tool</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    colors: {
-                        darker: '#0f172a',
-                        card: '#1e293b',
-                        accent: '#3b82f6'
-                    }
-                }
-            }
+    <link rel="stylesheet" href="styles/AnesthSim.css">
+    <style>
+        body.lk-body {
+            display: block;
+            padding: 0;
+            margin: 0;
+            min-height: 100vh;
+            background-color: var(--bg-backdrop);
+            color: var(--text-main);
+            font-family: var(--ui-font);
+            font-size: 13px;
+            line-height: 1.4;
         }
-    </script>
+        body.lk-body * {
+            box-sizing: border-box;
+        }
+        .lk-header {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background-color: var(--bg-header);
+            border-bottom: 1px solid var(--border-header);
+            padding: 10px 16px;
+        }
+        .lk-header-inner {
+            max-width: 1280px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .lk-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .lk-mark {
+            background-color: var(--accent-primary);
+            border: 1px solid var(--border-hdr-btn);
+            color: var(--text-inverse);
+            padding: 5px 8px;
+            border-radius: 2px;
+            font-family: var(--mono-font);
+            font-weight: 700;
+            font-size: 12px;
+            letter-spacing: 0.04em;
+        }
+        .lk-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--text-bright);
+            margin: 0;
+        }
+        .lk-subtitle {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin: 1px 0 0 0;
+            font-family: var(--mono-font);
+        }
+        .lk-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+        .lk-btn {
+            background-color: var(--bg-control);
+            color: var(--text-main);
+            border: 1px solid var(--border-control);
+            border-radius: 2px;
+            padding: 5px 10px;
+            font-family: var(--ui-font);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .lk-btn:hover {
+            background-color: var(--bg-control-hover);
+        }
+        .lk-btn-active {
+            background-color: var(--bg-control-active);
+            border-color: var(--border-hdr-btn);
+            color: var(--text-bright);
+        }
+        .lk-btn-ok {
+            background-color: var(--status-pass-bg);
+            border-color: var(--status-pass-border);
+            color: var(--status-pass-text);
+        }
+        .lk-btn-danger {
+            background-color: var(--status-fail-bg);
+            border-color: var(--status-crisis-border);
+            color: var(--status-fail-text);
+        }
+        .lk-btn-dashed {
+            background-color: var(--bg-card);
+            border-style: dashed;
+            border-color: var(--border-hdr-btn);
+            color: var(--accent-sky);
+        }
+        .lk-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 2px;
+            background-color: var(--text-disabled);
+            display: inline-block;
+        }
+        .lk-dot-on {
+            background-color: var(--status-pass);
+        }
+        .lk-weight-box {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background-color: var(--bg-input);
+            border: 1px solid var(--border-control);
+            border-radius: 2px;
+            padding: 4px 8px;
+        }
+        .lk-weight-box label {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.04em;
+        }
+        .lk-weight-input {
+            width: 58px;
+            background-color: var(--bg-well);
+            color: var(--accent-sky);
+            border: 1px solid var(--border-card);
+            border-radius: 2px;
+            font-family: var(--mono-font);
+            font-weight: 700;
+            font-size: 12px;
+            text-align: center;
+            padding: 2px 4px;
+        }
+        .lk-main {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 14px 16px 32px 16px;
+        }
+        .lk-toolbar {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+        .lk-search-wrap {
+            position: relative;
+        }
+        .lk-search-prefix {
+            position: absolute;
+            left: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-family: var(--mono-font);
+            font-size: 11px;
+            color: var(--text-subtle);
+            pointer-events: none;
+        }
+        .lk-search-input {
+            width: 100%;
+            background-color: var(--bg-input);
+            border: 1px solid var(--border-control);
+            border-radius: 2px;
+            color: var(--text-bright);
+            font-family: var(--ui-font);
+            font-size: 13px;
+            padding: 8px 10px 8px 58px;
+        }
+        .lk-search-input::placeholder {
+            color: var(--text-subtle);
+        }
+        .lk-search-input:focus,
+        .lk-input:focus,
+        .lk-weight-input:focus {
+            outline: 1px solid var(--border-focus);
+            border-color: var(--border-focus);
+        }
+        .lk-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .lk-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 10px;
+        }
+        .lk-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 2px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            cursor: pointer;
+        }
+        .lk-card:hover {
+            border-color: var(--border-hdr-btn);
+            background-color: var(--bg-control);
+        }
+        .lk-card-active {
+            border-left: 3px solid var(--status-pass-border);
+        }
+        .lk-card-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+        .lk-card-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--text-bright);
+            margin: 0;
+        }
+        .lk-cat-tag {
+            font-family: var(--mono-font);
+            font-size: 10px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            background-color: var(--bg-recessed);
+            border: 1px solid var(--border-card);
+            border-radius: 2px;
+            padding: 1px 5px;
+            white-space: nowrap;
+        }
+        .lk-tag-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin-bottom: 8px;
+        }
+        .lk-tag {
+            font-size: 10px;
+            font-weight: 600;
+            padding: 1px 5px;
+            border-radius: 2px;
+            border: 1px solid var(--border-card);
+            background-color: var(--bg-recessed);
+            color: var(--text-muted);
+        }
+        .lk-tag-emerald {
+            background-color: var(--status-pass-bg);
+            border-color: var(--status-pass-border);
+            color: var(--status-pass-text);
+        }
+        .lk-tag-red {
+            background-color: var(--status-fail-bg);
+            border-color: var(--status-crisis-border);
+            color: var(--status-fail-text);
+        }
+        .lk-tag-blue,
+        .lk-tag-cyan,
+        .lk-tag-purple {
+            background-color: var(--bg-control-active);
+            border-color: var(--border-header);
+            color: var(--accent-sky);
+        }
+        .lk-tag-amber {
+            background-color: var(--status-warn-bg);
+            border-color: var(--status-badge-warn);
+            color: var(--status-warn-text);
+        }
+        .lk-use {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin: 0 0 8px 0;
+        }
+        .lk-use strong {
+            color: var(--text-main);
+        }
+        .lk-dose-box {
+            background-color: var(--bg-well);
+            border: 1px solid var(--border-card);
+            border-radius: 2px;
+            padding: 6px 8px;
+            margin-bottom: 8px;
+            font-family: var(--mono-font);
+            font-size: 11.5px;
+            color: var(--text-main);
+        }
+        .lk-dose-label {
+            font-family: var(--ui-font);
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--accent-sky);
+            margin-bottom: 2px;
+        }
+        .lk-dose-calc {
+            color: var(--accent-sky);
+            font-weight: 700;
+        }
+        .lk-card-foot {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-top: 1px solid var(--border-card);
+            padding-top: 6px;
+            font-size: 11px;
+            color: var(--text-subtle);
+        }
+        .lk-card-foot code {
+            font-family: var(--mono-font);
+            color: var(--text-main);
+        }
+        .lk-card-link {
+            color: var(--accent-sky);
+            font-weight: 600;
+        }
+        .lk-empty {
+            text-align: center;
+            padding: 40px 16px;
+            border: 1px solid var(--border-card);
+            background-color: var(--bg-card);
+            border-radius: 2px;
+        }
+        .lk-empty h3 {
+            margin: 0 0 4px 0;
+            font-size: 15px;
+            color: var(--text-bright);
+        }
+        .lk-empty p {
+            margin: 0;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+        .lk-hidden {
+            display: none;
+        }
+        .lk-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            background-color: var(--bg-overlay);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .lk-backdrop.lk-hidden {
+            display: none;
+        }
+        .lk-modal {
+            width: 100%;
+            max-width: 780px;
+            background-color: var(--bg-frame);
+            border: 1px solid var(--border-control);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .lk-modal-sm {
+            max-width: 520px;
+        }
+        .lk-modal-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 14px;
+            background-color: var(--bg-header);
+            border-bottom: 1px solid var(--border-header);
+        }
+        .lk-modal-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 4px;
+        }
+        .lk-modal-title {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--text-bright);
+        }
+        .lk-modal-body {
+            padding: 14px;
+            max-height: 74vh;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .lk-modal-foot {
+            padding: 10px 14px;
+            background-color: var(--bg-header);
+            border-top: 1px solid var(--border-card);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .lk-section {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 2px;
+            padding: 10px;
+        }
+        .lk-section-ok {
+            background-color: var(--status-pass-bg);
+            border-color: var(--status-pass-border);
+        }
+        .lk-section-warn {
+            background-color: var(--status-warn-bg);
+            border-color: var(--status-badge-warn);
+        }
+        .lk-sec-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+        .lk-sec-title {
+            margin: 0 0 4px 0;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--accent-sky);
+        }
+        .lk-sec-title-ok {
+            color: var(--status-pass-text);
+            margin-bottom: 0;
+        }
+        .lk-sec-title-warn {
+            color: var(--status-warn-text);
+        }
+        .lk-mono-sm {
+            font-family: var(--mono-font);
+            font-size: 11px;
+            color: var(--status-pass-text);
+        }
+        .lk-pre {
+            margin: 0;
+            white-space: pre-line;
+            font-size: 12px;
+            color: var(--text-main);
+        }
+        .lk-pre-mono {
+            font-family: var(--mono-font);
+        }
+        .lk-pk-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 6px;
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid var(--border-card);
+        }
+        .lk-pk-cell {
+            background-color: var(--bg-well);
+            border: 1px solid var(--border-card);
+            border-radius: 2px;
+            padding: 6px 8px;
+            font-family: var(--mono-font);
+        }
+        .lk-pk-lbl {
+            font-size: 10px;
+            color: var(--text-subtle);
+        }
+        .lk-pk-val {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--status-pass-text);
+        }
+        .lk-two-col {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 10px;
+        }
+        .lk-input {
+            width: 100%;
+            background-color: var(--bg-input);
+            border: 1px solid var(--border-control);
+            border-radius: 2px;
+            color: var(--text-bright);
+            font-family: var(--ui-font);
+            font-size: 12.5px;
+            padding: 6px 8px;
+        }
+        .lk-checklist {
+            max-height: 240px;
+            overflow-y: auto;
+            background-color: var(--bg-well);
+            border: 1px solid var(--border-card);
+            border-radius: 2px;
+            margin-top: 6px;
+        }
+        .lk-check-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 6px 8px;
+            border-bottom: 1px solid var(--border-card);
+            cursor: pointer;
+            font-size: 12px;
+            color: var(--text-main);
+        }
+        .lk-check-row:last-child {
+            border-bottom: 0;
+        }
+        .lk-check-row:hover {
+            background-color: var(--bg-control);
+        }
+        .lk-check-left {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .lk-err {
+            color: var(--status-fail-text);
+            font-size: 11.5px;
+            margin: 4px 0 0 0;
+        }
+        .lk-label {
+            display: block;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+        }
+        .lk-row-between {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+        .lk-foot-right {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-left: auto;
+        }
+        .lk-muted {
+            color: var(--text-subtle);
+            font-size: 11.5px;
+        }
+    </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-blue-500 selection:text-white">
+<body class="lk-body">
 
-    <header class="sticky top-0 z-40 bg-slate-900/90 backdrop-blur border-b border-slate-800 px-4 py-3 shadow-md">
-        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div class="flex items-center gap-3">
-                <div class="bg-blue-600 text-white p-2 rounded-lg font-bold text-lg tracking-wider shadow">🫀 AnesCalc</div>
+    <header class="lk-header">
+        <div class="lk-header-inner">
+            <div class="lk-brand">
+                <div class="lk-mark">ANES</div>
                 <div>
-                    <h1 class="font-bold text-base sm:text-lg text-slate-100">Anevia Simulator Quick Lookup</h1>
-                    <p class="text-xs text-slate-400">PhysiologyEngine PK/PD, dosage and airway reference (PK 1.75x | Gas 2.5x)</p>
+                    <h1 class="lk-title">Anevia Simulator Quick Lookup</h1>
+                    <p class="lk-subtitle">PhysiologyEngine PK/PD, dosage, and airway reference (PK 1.75x | Gas 2.5x)</p>
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-end">
-                <button id="simActiveToggle" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 text-xs font-semibold transition flex items-center gap-1.5" title="Show only drugs with active effects in PhysiologyEngine.js">
-                    <span id="simActiveDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+            <div class="lk-controls">
+                <button id="simActiveToggle" type="button" class="lk-btn" title="Show only drugs with active effects in PhysiologyEngine.js">
+                    <span id="simActiveDot" class="lk-dot"></span>
                     <span>Sim-Active Only</span>
                 </button>
-                <div class="flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700 shadow-inner">
-                    <label for="patientWeight" class="text-xs font-semibold uppercase text-slate-400 tracking-wider">Lean Body Mass:</label>
-                    <input type="number" id="patientWeight" value="70" min="1" max="300" 
-                        class="w-16 bg-slate-900 text-blue-400 font-bold text-center rounded border border-slate-700 px-1 py-0.5 focus:outline-none focus:border-blue-500">
-                    <span class="text-xs text-slate-400 font-medium">kg</span>
+                <div class="lk-weight-box">
+                    <label for="patientWeight">Lean Body Mass:</label>
+                    <input type="number" id="patientWeight" value="70" min="1" max="300" class="lk-weight-input">
+                    <span class="lk-muted">kg</span>
                 </div>
             </div>
         </div>
     </header>
 
-    <main class="max-w-7xl mx-auto px-4 py-6">
-        <div class="mb-6 space-y-4">
-            <div class="relative">
-                <span class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-slate-400">🔍</span>
-                <input type="text" id="searchInput" placeholder="Search drug, indication, or sim behavior (e.g. 'apnea', 'laryngospasm', 'cleft', 'sugammadex')... ('/')" 
-                    class="w-full pl-11 pr-4 py-3 bg-slate-900 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 shadow-lg focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all text-sm sm:text-base">
+    <main class="lk-main">
+        <div class="lk-toolbar">
+            <div class="lk-search-wrap">
+                <span class="lk-search-prefix">FIND /</span>
+                <input type="text" id="searchInput" class="lk-search-input" placeholder="Search drug, indication, or sim behavior (apnea, laryngospasm, LAST, sugammadex)...">
             </div>
 
-            <div id="categoryFilters" class="flex flex-wrap gap-2 text-xs font-medium"></div>
+            <div id="categoryFilters" class="lk-filters"></div>
         </div>
 
-        <div id="drugGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        <div id="drugGrid" class="lk-grid"></div>
 
-        <div id="emptyState" class="hidden text-center py-16">
-            <div class="text-4xl mb-2">🧪</div>
-            <h3 class="text-lg font-semibold text-slate-300">No matching drugs found</h3>
-            <p class="text-sm text-slate-500">Try adjusting your search query or filters.</p>
+        <div id="emptyState" class="lk-empty lk-hidden">
+            <h3>No matching drugs found</h3>
+            <p>Try adjusting your search query or filters.</p>
         </div>
     </main>
 
-    <div id="drugModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
-        <div class="bg-slate-900 border border-slate-800 w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden transform scale-95 transition-transform duration-200" id="modalContent">
-            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/50">
+    <div id="drugModal" class="lk-backdrop lk-hidden">
+        <div class="lk-modal" id="modalContent">
+            <div class="lk-modal-head">
                 <div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <span id="modalBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">Drug Profile</span>
-                        <span id="modalSimStatus" class="text-xs font-semibold px-2.5 py-0.5 rounded">Sim Active</span>
-                        <span id="modalClassBadge" class="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">cls</span>
+                    <div class="lk-modal-badges">
+                        <span id="modalBadge" class="lk-tag lk-tag-blue">Drug Profile</span>
+                        <span id="modalSimStatus" class="lk-tag">Sim Active</span>
+                        <span id="modalClassBadge" class="lk-cat-tag">cls</span>
                     </div>
-                    <h2 id="modalTitle" class="text-2xl font-bold text-slate-100 mt-1">Drug Name</h2>
+                    <h2 id="modalTitle" class="lk-modal-title">Drug Name</h2>
                 </div>
-                <button id="closeModal" class="text-slate-400 hover:text-white p-2 rounded-lg bg-slate-800/50 hover:bg-slate-800 transition">✕</button>
+                <button id="closeModal" type="button" class="lk-btn" aria-label="Close">Close</button>
             </div>
-            <div class="p-6 space-y-5 max-h-[78vh] overflow-y-auto">
-                <div class="bg-emerald-950/20 border border-emerald-800/40 rounded-xl p-4 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <h3 class="text-xs font-bold text-emerald-400 uppercase tracking-wider">⚡ PhysiologyEngine PK/PD Behavior</h3>
-                        <span id="modalTimingSummary" class="text-[11px] font-mono text-emerald-300/90"></span>
+            <div class="lk-modal-body">
+                <div class="lk-section lk-section-ok">
+                    <div class="lk-sec-head">
+                        <h3 class="lk-sec-title lk-sec-title-ok">PhysiologyEngine PK/PD Behavior</h3>
+                        <span id="modalTimingSummary" class="lk-mono-sm"></span>
                     </div>
-                    <div id="modalPhysTags" class="flex flex-wrap gap-1.5"></div>
-                    <p id="modalPhysSummary" class="text-slate-200 text-xs leading-relaxed whitespace-pre-line"></p>
-                    <div id="modalPkGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-emerald-900/40 text-xs font-mono"></div>
+                    <div id="modalPhysTags" class="lk-tag-row"></div>
+                    <p id="modalPhysSummary" class="lk-pre"></p>
+                    <div id="modalPkGrid" class="lk-pk-grid"></div>
                 </div>
 
-                <div>
-                    <h3 class="text-xs font-semibold text-blue-400 uppercase tracking-wider mb-1">Clinical Indications</h3>
-                    <p id="modalUse" class="text-slate-200 text-sm whitespace-pre-line bg-slate-950/40 p-3 rounded-xl border border-slate-800/80"></p>
+                <div class="lk-section">
+                    <h3 class="lk-sec-title">Clinical Indications</h3>
+                    <p id="modalUse" class="lk-pre"></p>
                 </div>
-                <div>
-                    <h3 class="text-xs font-semibold text-blue-400 uppercase tracking-wider mb-1">Dosage &amp; Titration (Calculated for Patient LBM)</h3>
-                    <div id="modalDose" class="text-slate-200 text-sm whitespace-pre-line bg-blue-950/20 p-3 rounded-xl border border-blue-900/30 font-mono"></div>
+                <div class="lk-section">
+                    <h3 class="lk-sec-title">Dosage + Titration (Calculated for Patient LBM)</h3>
+                    <div id="modalDose" class="lk-pre lk-pre-mono"></div>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <h3 class="text-xs font-semibold text-blue-400 uppercase tracking-wider mb-1">Mechanism of Action</h3>
-                        <p id="modalAction" class="text-slate-300 text-xs whitespace-pre-line bg-slate-950/40 p-3 rounded-xl border border-slate-800/80 h-full"></p>
+                <div class="lk-two-col">
+                    <div class="lk-section">
+                        <h3 class="lk-sec-title">Mechanism of Action</h3>
+                        <p id="modalAction" class="lk-pre"></p>
                     </div>
-                    <div>
-                        <h3 class="text-xs font-semibold text-amber-400 uppercase tracking-wider mb-1">Cautions, Airway &amp; Hemodynamics</h3>
-                        <p id="modalComplication" class="text-slate-300 text-xs whitespace-pre-line bg-amber-950/10 p-3 rounded-xl border border-amber-900/20 h-full"></p>
+                    <div class="lk-section lk-section-warn">
+                        <h3 class="lk-sec-title lk-sec-title-warn">Cautions, Airway + Hemodynamics</h3>
+                        <p id="modalComplication" class="lk-pre"></p>
                     </div>
                 </div>
-                <div class="pt-2 border-t border-slate-800/80">
-                    <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Custom Groups</h3>
-                    <div id="modalGroupsWrap" class="flex flex-wrap gap-2 text-xs"></div>
+                <div class="lk-section">
+                    <h3 class="lk-sec-title">Custom Groups</h3>
+                    <div id="modalGroupsWrap" class="lk-filters"></div>
                 </div>
             </div>
-            <div class="px-6 py-3 bg-slate-950 border-t border-slate-800 flex justify-end">
-                <button id="closeModalBtn" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium rounded-xl transition">Close</button>
+            <div class="lk-modal-foot">
+                <span class="lk-muted">For education only. Not for clinical use.</span>
+                <button id="closeModalBtn" type="button" class="lk-btn">Close</button>
             </div>
         </div>
     </div>
 
-    <div id="groupModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
-        <div id="groupModalContent" class="bg-slate-900 border border-slate-800 w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden transform scale-95 transition-transform duration-200">
-            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/50">
-                <h2 id="groupModalTitle" class="text-lg font-bold text-slate-100">New Custom Group</h2>
-                <button id="closeGroupModal" type="button" class="text-slate-400 hover:text-white p-2 rounded-lg bg-slate-800/50 hover:bg-slate-800 transition">✕</button>
+    <div id="groupModal" class="lk-backdrop lk-hidden">
+        <div id="groupModalContent" class="lk-modal lk-modal-sm">
+            <div class="lk-modal-head">
+                <h2 id="groupModalTitle" class="lk-modal-title">New Custom Group</h2>
+                <button id="closeGroupModal" type="button" class="lk-btn" aria-label="Close">Close</button>
             </div>
-            <div class="p-6 space-y-4">
+            <div class="lk-modal-body">
                 <div>
-                    <label for="groupNameInput" class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Group Name</label>
-                    <input type="text" id="groupNameInput" maxlength="40" placeholder="e.g. RSI Kit, Code Blue, OB Spinal"
-                        class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500">
-                    <p id="groupModalError" class="hidden text-xs text-rose-400 mt-1"></p>
+                    <label for="groupNameInput" class="lk-label">Group Name</label>
+                    <input type="text" id="groupNameInput" class="lk-input" maxlength="40" placeholder="e.g. RSI Kit, Code Blue, OB Spinal">
+                    <p id="groupModalError" class="lk-err lk-hidden"></p>
                 </div>
                 <div>
-                    <div class="flex items-center justify-between mb-1">
-                        <label for="groupDrugSearch" class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Medications</label>
-                        <span id="groupSelectedCount" class="text-xs font-mono text-blue-400">0 selected</span>
+                    <div class="lk-row-between">
+                        <label for="groupDrugSearch" class="lk-label">Medications</label>
+                        <span id="groupSelectedCount" class="lk-mono-sm">0 selected</span>
                     </div>
-                    <input type="text" id="groupDrugSearch" placeholder="Filter medications..."
-                        class="w-full px-3 py-2 mb-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500">
-                    <div id="groupDrugChecklist" class="max-h-64 overflow-y-auto bg-slate-950/60 border border-slate-800 rounded-lg divide-y divide-slate-800/70"></div>
+                    <input type="text" id="groupDrugSearch" class="lk-input" placeholder="Filter medications...">
+                    <div id="groupDrugChecklist" class="lk-checklist"></div>
                 </div>
             </div>
-            <div class="px-6 py-3 bg-slate-950 border-t border-slate-800 flex items-center justify-between gap-2">
-                <button id="deleteGroupBtn" type="button" class="hidden px-3 py-2 bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 border border-rose-800/60 text-xs font-semibold rounded-xl transition">Delete Group</button>
-                <div class="flex items-center gap-2 ml-auto">
-                    <button id="cancelGroupBtn" type="button" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium rounded-xl transition">Cancel</button>
-                    <button id="saveGroupBtn" type="button" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-xl transition">Save Group</button>
+            <div class="lk-modal-foot">
+                <button id="deleteGroupBtn" type="button" class="lk-btn lk-btn-danger lk-hidden">Delete Group</button>
+                <div class="lk-foot-right">
+                    <button id="cancelGroupBtn" type="button" class="lk-btn">Cancel</button>
+                    <button id="saveGroupBtn" type="button" class="lk-btn lk-btn-active">Save Group</button>
                 </div>
             </div>
         </div>
@@ -388,6 +923,14 @@
                 effect: "none", effectMagnitude: 0, effectSec: 900, bolusUnit: "mg", bolusE100: 1.0, overdose: 6.0
             },
             {
+                nameStr: "LipidEmulsion",
+                actionStr: "20% intravenous lipid emulsion; scavenges lipophilic local anesthetics and supports myocardial fatty-acid metabolism.",
+                useStr: "Local anesthetic systemic toxicity (LAST) with CNS or cardiac collapse.",
+                doseStr: "1.5 mL/kg IV bolus (max ~100 mL), then 0.25 mL/kg/min infusion.",
+                complicationStr: "Pancreatitis, interference with lab assays, mild transient volume load.",
+                effect: "none", effectMagnitude: 0, effectSec: 1200, bolusUnit: "mL", bolusE100: 1.5, overdose: 12.0
+            },
+            {
                 nameStr: "Magnesium",
                 actionStr: "Cofactor in Na/K-ATPase; acts as a physiological calcium antagonist on vascular and airway smooth muscle.",
                 useStr: "Torsades de pointes, severe refractory bronchospasm, eclampsia seizure prophylaxis.",
@@ -402,6 +945,14 @@
                 doseStr: "0.25 - 1 g/kg IV infused over 15 - 30 min (typical: 25 - 50 g).",
                 complicationStr: "Initial transient intravascular volume expansion (caution in CHF), dehydration, electrolyte imbalance.",
                 effect: "none", effectMagnitude: 0, effectSec: 900, bolusUnit: "gm", bolusE100: 1.0, overdose: 4.0
+            },
+            {
+                nameStr: "MethyleneBlue",
+                actionStr: "Guanylate cyclase inhibitor; restores nitric-oxide-mediated vascular smooth muscle tone.",
+                useStr: "Refractory intraoperative vasoplegia unresponsive to catecholamines and vasopressin.",
+                doseStr: "1-2 mg/kg IV over 10-20 min.",
+                complicationStr: "Transient SpO2 artifact, serotonin syndrome with SSRIs, methemoglobinemia at high doses.",
+                effect: "none", effectMagnitude: 0, effectSec: 1800, bolusUnit: "mg", bolusE100: 1.5, overdose: 7.0
             },
             {
                 nameStr: "Metoprolol",
@@ -612,7 +1163,7 @@
                 complicationStr: "Diffusion into air-filled compliant cavities (pneumothorax, bowel, middle ear), diffusion hypoxia upon discontinuation.",
                 effect: "mac", effectMagnitude: 1, bolusUnit: "%", bolusE100: 105.0, overdose: 80.0, isGas: true
             },
-            // Resuscitation & Maintenance Fluids
+            // Resuscitation + Maintenance Fluids
             {
                 nameStr: "Lactated Ringers",
                 useStr: "Balanced isotonic crystalloid mimicking extracellular fluid electrolyte composition.",
@@ -835,6 +1386,8 @@
             "Amiodarone":      { k10: 0.0003, k12: 0.0018, k21: 0.0007, k13: 0.0004, k31: 0.00003, ke0: 0.006, bolusGain: 1.80, gamma: 1.5, ec50: 1.0, emaxScale: 2.2, infE100: 10, cls: "antiarrhythmic" },
             "Lidocaine":       { k10: 0.0018, k12: 0.0028, k21: 0.0011, k13: 0.0004, k31: 0.00006, ke0: 0.016, bolusGain: 1.80, gamma: 1.5, ec50: 1.0, emaxScale: 2.0, infE100: 4, cls: "antiarrhythmic" },
             "Dantrolene":      { k10: 0.0004, k12: 0.0015, k21: 0.0006, k13: 0.0003, k31: 0.00004, ke0: 0.008, bolusGain: 1.80, gamma: 1.8, ec50: 1.0, emaxScale: 1.5, cls: "mh_antidote" },
+            "LipidEmulsion":   { k10: 0.0005, k12: 0.0018, k21: 0.0007, k13: 0.0003, k31: 0.00004, ke0: 0.024, bolusGain: 1.75, gamma: 1.4, ec50: 1.0, emaxScale: 2.2, cls: "last_antidote" },
+            "MethyleneBlue":   { k10: 0.0006, k12: 0.0016, k21: 0.0007, k13: 0.0003, k31: 0.00005, ke0: 0.014, bolusGain: 1.80, gamma: 1.4, ec50: 1.0, emaxScale: 2.0, cls: "vasoplegia_rescue" },
             "Heparin":         { k10: 0.0005, k12: 0.0012, k21: 0.0006, k13: 0.0002, k31: 0.00004, ke0: 0.020, bolusGain: 1.80, gamma: 1.4, ec50: 1.0, emaxScale: 1.5, cls: "anticoagulant" },
             "Protamine":       { k10: 0.0015, k12: 0.0020, k21: 0.0008, k13: 0.0003, k31: 0.00005, ke0: 0.028, bolusGain: 1.75, gamma: 1.5, ec50: 1.0, emaxScale: 1.8, cls: "rev_heparin" },
             "Magnesium":       { k10: 0.0012, k12: 0.0025, k21: 0.0010, k13: 0.0004, k31: 0.00006, ke0: 0.015, bolusGain: 1.80, gamma: 1.5, ec50: 1.0, emaxScale: 2.0, cls: "antiarrhythmic" },
@@ -998,6 +1551,16 @@
                 active: true,
                 tags: [{ label: "Heparin Reversal", tone: "emerald" }, { label: "PAP Spike / SVR Drop", tone: "amber" }],
                 summary: "• Neutralizes heparin effect on ACT (1.1x) and bleeding (1.2x), while raising PAP (+min(12, 6.5 * Ce)) and lowering SVR (-min(0.38, 0.18 * Ce))."
+            },
+            "LipidEmulsion": {
+                active: true,
+                tags: [{ label: "LAST Antidote", tone: "emerald" }, { label: "Lipid Sink", tone: "cyan" }],
+                summary: "• Lowers effective lidocaine toxicity by 1.45 * Ce (effLidoToxCe = max(0, lidoCe - lipidCe * 1.45)) to reverse negative inotropy, bradycardia, ectopy, and arrest."
+            },
+            "MethyleneBlue": {
+                active: true,
+                tags: [{ label: "Vasoplegia Rescue", tone: "emerald" }, { label: "SVR Boost", tone: "blue" }],
+                summary: "• Restores vascular tone in low-SVR vasoplegia (when Ce > 0.05 and targetSvr < 1.15, adds up to +0.32 via min(0.32, Ce * 0.26))."
             }
         };
 
@@ -1072,6 +1635,17 @@
             };
         }
 
+        /**
+         * Formats an internal drug key for spaced display in cards and modals.
+         * @param {string} nameStr Internal drug key.
+         * @return {string} Human-readable spaced display name.
+         */
+        function formatDrugDisplayName(nameStr) {
+            if (!nameStr || typeof nameStr !== "string") return "";
+            if (nameStr === "Dextrose50") return "Dextrose 50%";
+            return nameStr.replace(/([a-z])([A-Z])/g, "$1 $2");
+        }
+
         function defaultCategory(drug) {
             if (drug.route === 'spinal' || drug.route === 'epidural') return 'neuraxial';
             const name = drug.nameStr.toLowerCase();
@@ -1082,19 +1656,19 @@
             if (name.match(/albuterol/)) return 'airway';
             if (name.match(/fentanyl|sufentanil|remifentanil|morphine|hydromorphone|propofol|etomidate|ketamine|midazolam|dexmedetomidine|flumazenil|naloxone/)) return 'opioid';
             if (name.match(/succinylcholine|rocuronium|vecuronium|cisatracurium|neostigmine|sugammadex|dantrolene/)) return 'nmb';
-            if (name.match(/cefazolin|tranexamicacid|heparin|protamine|ondansetron|dexamethasone|hydrocortisone|diphenhydramine/)) return 'adjunct';
+            if (name.match(/cefazolin|tranexamicacid|heparin|protamine|ondansetron|dexamethasone|hydrocortisone|diphenhydramine|lipidemulsion|methyleneblue/)) return 'adjunct';
             return 'other';
         }
 
         const defaultGroupDefs = [
             { id: 'all', label: 'All Medications' },
-            { id: 'opioid', label: 'Hypnotics & Opioids' },
-            { id: 'cardio', label: 'Cardiovascular & Vasoactives' },
-            { id: 'nmb', label: 'Paralytics & Reversal' },
-            { id: 'neuraxial', label: 'Neuraxial (Spinal & Epidural)' },
+            { id: 'opioid', label: 'Hypnotics + Opioids' },
+            { id: 'cardio', label: 'Cardiovascular + Vasoactives' },
+            { id: 'nmb', label: 'Paralytics + Reversal' },
+            { id: 'neuraxial', label: 'Neuraxial (Spinal + Epidural)' },
             { id: 'volatile', label: 'Inhaled Gases' },
             { id: 'airway', label: 'Bronchodilators' },
-            { id: 'fluids', label: 'Fluids & Transfusion' },
+            { id: 'fluids', label: 'Fluids + Transfusion' },
             { id: 'adjunct', label: 'Surgical Adjuncts' }
         ];
 
@@ -1145,22 +1719,13 @@
 
         simActiveToggle.addEventListener('click', () => {
             simActiveOnly = !simActiveOnly;
-            if (simActiveOnly) {
-                simActiveToggle.className = 'px-3 py-1.5 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 text-xs font-semibold transition flex items-center gap-1.5 shadow';
-                simActiveDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
-            } else {
-                simActiveToggle.className = 'px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 text-xs font-semibold transition flex items-center gap-1.5';
-                simActiveDot.className = 'w-2 h-2 rounded-full bg-slate-500';
-            }
+            simActiveToggle.className = simActiveOnly ? 'lk-btn lk-btn-ok' : 'lk-btn';
+            simActiveDot.className = simActiveOnly ? 'lk-dot lk-dot-on' : 'lk-dot';
             renderDrugs();
         });
 
         function renderCategoryButtons() {
             const wrap = document.getElementById('categoryFilters');
-            const on = 'cat-btn px-3 py-1.5 rounded-lg bg-blue-600 text-white transition-all shadow';
-            const off = 'cat-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 transition-all';
-            const customOn = 'cat-btn px-3 py-1.5 rounded-lg bg-emerald-600 text-white transition-all shadow';
-            const customOff = 'cat-btn px-3 py-1.5 rounded-lg bg-slate-900 text-emerald-300 hover:bg-slate-800 border border-emerald-800/60 transition-all';
             if (currentFilter.startsWith('cg_') && !getCustomGroupById(currentFilter)) {
                 currentFilter = 'all';
             }
@@ -1169,7 +1734,7 @@
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.textContent = g.label;
-                b.className = (g.id === currentFilter) ? on : off;
+                b.className = (g.id === currentFilter) ? 'lk-btn lk-btn-active' : 'lk-btn';
                 b.addEventListener('click', () => { currentFilter = g.id; renderCategoryButtons(); renderDrugs(); });
                 wrap.appendChild(b);
             });
@@ -1177,7 +1742,7 @@
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.textContent = `${g.name} (${g.drugs.length})`;
-                b.className = (g.id === currentFilter) ? customOn : customOff;
+                b.className = (g.id === currentFilter) ? 'lk-btn lk-btn-ok' : 'lk-btn';
                 b.addEventListener('click', () => { currentFilter = g.id; renderCategoryButtons(); renderDrugs(); });
                 wrap.appendChild(b);
             });
@@ -1186,14 +1751,14 @@
                 const editBtn = document.createElement('button');
                 editBtn.type = 'button';
                 editBtn.textContent = 'Edit Group';
-                editBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-600 transition-all';
+                editBtn.className = 'lk-btn';
                 editBtn.addEventListener('click', () => openGroupModal(activeCustom));
                 wrap.appendChild(editBtn);
             }
             const addBtn = document.createElement('button');
             addBtn.type = 'button';
             addBtn.textContent = '+ New Group';
-            addBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-900 text-blue-400 hover:bg-slate-800 border border-dashed border-blue-500/60 transition-all font-semibold';
+            addBtn.className = 'lk-btn lk-btn-dashed';
             addBtn.addEventListener('click', () => openGroupModal(null));
             wrap.appendChild(addBtn);
         }
@@ -1206,13 +1771,13 @@
                 const low = +(parseFloat(min) * weight).toFixed(2);
                 const high = +(parseFloat(max) * weight).toFixed(2);
                 const rateSuffix = rate ? rate : '';
-                return `${match} <span class="text-blue-400 font-semibold">[${low}–${high} ${unit}${rateSuffix}]</span>`;
+                return `${match} <span class="lk-dose-calc">[${low}-${high} ${unit}${rateSuffix}]</span>`;
             });
 
             computedStr = computedStr.replace(/(\d+(?:\.\d+)?)\s*(mg|mcg|ml|mL|g|units)\/kg(\/(?:min|hr))?(?!\s*<span)/gi, (match, val, unit, rate) => {
                 const total = +(parseFloat(val) * weight).toFixed(2);
                 const rateSuffix = rate ? rate : '';
-                return `${match} <span class="text-blue-400 font-semibold">[${total} ${unit}${rateSuffix}]</span>`;
+                return `${match} <span class="lk-dose-calc">[${total} ${unit}${rateSuffix}]</span>`;
             });
 
             return computedStr;
@@ -1220,13 +1785,13 @@
 
         function getBadgeToneClasses(tone) {
             switch (tone) {
-                case "emerald": return "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
-                case "red":     return "bg-rose-500/15 text-rose-300 border-rose-500/30";
-                case "blue":    return "bg-blue-500/15 text-blue-300 border-blue-500/30";
-                case "amber":   return "bg-amber-500/15 text-amber-300 border-amber-500/30";
-                case "purple":  return "bg-purple-500/15 text-purple-300 border-purple-500/30";
-                case "cyan":    return "bg-cyan-500/15 text-cyan-300 border-cyan-500/30";
-                default:        return "bg-slate-800 text-slate-400 border-slate-700";
+                case "emerald": return "lk-tag-emerald";
+                case "red":     return "lk-tag-red";
+                case "blue":    return "lk-tag-blue";
+                case "amber":   return "lk-tag-amber";
+                case "purple":  return "lk-tag-purple";
+                case "cyan":    return "lk-tag-cyan";
+                default:        return "";
             }
         }
 
@@ -1247,9 +1812,11 @@
                     ? activeCustomSet.has(drug.nameStr)
                     : (currentFilter === 'all' || cat === currentFilter);
                 const physText = `${phys.cls} ${phys.tags.map(t => t.label).join(' ')} ${phys.summary}`.toLowerCase();
-                const matchesSearch = !query || 
-                    drug.nameStr.toLowerCase().includes(query) || 
-                    drug.useStr.toLowerCase().includes(query) || 
+                const dispName = formatDrugDisplayName(drug.nameStr);
+                const matchesSearch = !query ||
+                    dispName.toLowerCase().includes(query) ||
+                    drug.nameStr.toLowerCase().includes(query) ||
+                    drug.useStr.toLowerCase().includes(query) ||
                     (drug.actionStr && drug.actionStr.toLowerCase().includes(query)) ||
                     (drug.complicationStr && drug.complicationStr.toLowerCase().includes(query)) ||
                     physText.includes(query);
@@ -1257,43 +1824,41 @@
             });
 
             if (filtered.length === 0) {
-                emptyState.classList.remove('hidden');
+                emptyState.classList.remove('lk-hidden');
                 return;
             } else {
-                emptyState.classList.add('hidden');
+                emptyState.classList.add('lk-hidden');
             }
 
             filtered.forEach(drug => {
                 const cat = defaultCategory(drug).toUpperCase();
                 const phys = getEnginePhysiology(drug);
                 const card = document.createElement('div');
-                card.className = `bg-slate-900 border ${phys.active ? 'border-slate-800 hover:border-emerald-700/60' : 'border-slate-800/70 hover:border-slate-700'} rounded-xl p-5 transition shadow-lg flex flex-col justify-between cursor-pointer group`;
-                
-                const shortUse = drug.useStr.length > 85 ? drug.useStr.substring(0, 85) + '...' : drug.useStr;
+                card.className = phys.active ? 'lk-card lk-card-active' : 'lk-card';
+
+                const shortUse = drug.useStr.length > 88 ? drug.useStr.substring(0, 88) + '...' : drug.useStr;
                 const formattedDose = calculateDosages(drug.doseStr, weight);
 
                 const tagsHtml = phys.tags.slice(0, 3).map(t =>
-                    `<span class="text-[10px] font-semibold px-2 py-0.5 rounded border ${getBadgeToneClasses(t.tone)}">${t.label}</span>`
+                    `<span class="lk-tag ${getBadgeToneClasses(t.tone)}">${t.label}</span>`
                 ).join('');
 
                 card.innerHTML = `
                     <div>
-                        <div class="flex items-start justify-between gap-2 mb-2">
-                            <h3 class="font-bold text-lg text-slate-100 group-hover:text-blue-400 transition">${drug.nameStr}</h3>
-                            <span class="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 shrink-0">${cat}</span>
+                        <div class="lk-card-top">
+                            <h3 class="lk-card-title">${formatDrugDisplayName(drug.nameStr)}</h3>
+                            <span class="lk-cat-tag">${cat}</span>
                         </div>
-                        <div class="flex flex-wrap gap-1 mb-2.5">
-                            ${tagsHtml}
-                        </div>
-                        <p class="text-xs text-slate-400 mb-3 line-clamp-2"><strong class="text-slate-300">Use:</strong> ${shortUse}</p>
-                        <div class="bg-slate-950/60 p-2.5 rounded-lg border border-slate-800/80 mb-3 font-mono text-xs text-slate-300">
-                            <div class="text-[10px] font-sans font-semibold text-blue-400 uppercase tracking-wider mb-0.5">Clinical Dosing:</div>
-                            <div class="line-clamp-3">${formattedDose}</div>
+                        <div class="lk-tag-row">${tagsHtml}</div>
+                        <p class="lk-use"><strong>Use:</strong> ${shortUse}</p>
+                        <div class="lk-dose-box">
+                            <div class="lk-dose-label">Clinical Dosing</div>
+                            <div>${formattedDose}</div>
                         </div>
                     </div>
-                    <div class="flex items-center justify-between pt-2 border-t border-slate-800/60 text-[11px] text-slate-500">
-                        <span>Class: <strong class="text-slate-400 font-mono">${phys.cls}</strong></span>
-                        <span class="text-blue-400 font-medium group-hover:translate-x-1 transition-transform">Details →</span>
+                    <div class="lk-card-foot">
+                        <span>Class: <code>${phys.cls}</code></span>
+                        <span class="lk-card-link">Details</span>
                     </div>
                 `;
 
@@ -1303,7 +1868,6 @@
         }
 
         const modal = document.getElementById('drugModal');
-        const modalContent = document.getElementById('modalContent');
         const modalTitle = document.getElementById('modalTitle');
         const modalBadge = document.getElementById('modalBadge');
         const modalSimStatus = document.getElementById('modalSimStatus');
@@ -1318,7 +1882,6 @@
         const modalComplication = document.getElementById('modalComplication');
         const closeModal = document.getElementById('closeModal');
         const closeModalBtn = document.getElementById('closeModalBtn');
-
         const modalGroupsWrap = document.getElementById('modalGroupsWrap');
 
         function renderModalGroupToggles(drug) {
@@ -1327,10 +1890,8 @@
                 const active = g.drugs.includes(drug.nameStr);
                 const btn = document.createElement('button');
                 btn.type = 'button';
-                btn.textContent = (active ? '✓ ' : '+ ') + g.name;
-                btn.className = active
-                    ? 'px-2.5 py-1 rounded-lg bg-emerald-600/25 text-emerald-300 border border-emerald-500/50 font-semibold transition'
-                    : 'px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 transition';
+                btn.textContent = (active ? 'In: ' : '+ ') + g.name;
+                btn.className = active ? 'lk-btn lk-btn-ok' : 'lk-btn';
                 btn.addEventListener('click', () => {
                     const idx = g.drugs.indexOf(drug.nameStr);
                     if (idx === -1) g.drugs.push(drug.nameStr);
@@ -1345,7 +1906,7 @@
             const newBtn = document.createElement('button');
             newBtn.type = 'button';
             newBtn.textContent = '+ New Group';
-            newBtn.className = 'px-2.5 py-1 rounded-lg bg-slate-900 text-blue-400 hover:bg-slate-800 border border-dashed border-blue-500/60 font-semibold transition';
+            newBtn.className = 'lk-btn lk-btn-dashed';
             newBtn.addEventListener('click', () => openGroupModal(null, drug.nameStr));
             modalGroupsWrap.appendChild(newBtn);
         }
@@ -1353,49 +1914,42 @@
         function openModal(drug, weight) {
             currentModalDrug = drug;
             const phys = getEnginePhysiology(drug);
-            modalTitle.textContent = drug.nameStr;
+            modalTitle.textContent = formatDrugDisplayName(drug.nameStr);
             modalBadge.textContent = defaultCategory(drug).toUpperCase();
             modalClassBadge.textContent = `cls: ${phys.cls}`;
 
             if (phys.active) {
-                modalSimStatus.textContent = '⚡ Active in PhysiologyEngine';
-                modalSimStatus.className = 'text-xs font-semibold px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+                modalSimStatus.textContent = 'Active in PhysiologyEngine';
+                modalSimStatus.className = 'lk-tag lk-tag-emerald';
             } else {
                 modalSimStatus.textContent = 'Clinical Formulary Entry';
-                modalSimStatus.className = 'text-xs font-semibold px-2.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700';
+                modalSimStatus.className = 'lk-tag';
             }
 
             modalPhysTags.innerHTML = phys.tags.map(t =>
-                `<span class="text-xs font-semibold px-2.5 py-0.5 rounded border ${getBadgeToneClasses(t.tone)}">${t.label}</span>`
+                `<span class="lk-tag ${getBadgeToneClasses(t.tone)}">${t.label}</span>`
             ).join('');
             modalPhysSummary.textContent = phys.summary;
 
             modalPkGrid.innerHTML = '';
             modalTimingSummary.textContent = '';
+            let cells = [];
             if (phys.prof) {
                 const p = phys.prof;
                 const effKe0 = p.ke0 * PK_TIME_SCALE;
                 const effK10 = p.k10 * PK_TIME_SCALE;
                 const tHalfEq = Math.LN2 / effKe0;
                 const tHalfElim = Math.LN2 / effK10;
-                modalTimingSummary.textContent = `Brain Eq t½: ${(tHalfEq < 60 ? tHalfEq.toFixed(0) + 's' : (tHalfEq/60).toFixed(1) + ' min')} | Elim t½: ${(tHalfElim < 60 ? tHalfElim.toFixed(0) + 's' : (tHalfElim/60).toFixed(1) + ' min')}`;
-
-                const cells = [
+                modalTimingSummary.textContent = `Brain Eq t1/2: ${(tHalfEq < 60 ? tHalfEq.toFixed(0) + 's' : (tHalfEq / 60).toFixed(1) + ' min')} | Elim t1/2: ${(tHalfElim < 60 ? tHalfElim.toFixed(0) + 's' : (tHalfElim / 60).toFixed(1) + ' min')}`;
+                cells = [
                     { label: 'ke0 (Brain Rate)', val: `${p.ke0}/s` },
                     { label: 'k10 (Clearance)', val: `${p.k10}/s` },
-                    { label: 'Hill γ / EC50', val: `${p.gamma} / ${p.ec50 || 1.0}` },
-                    { label: 'Emax Scaler', val: `${p.emaxScale}×` }
+                    { label: 'Hill / EC50', val: `${p.gamma} / ${p.ec50 || 1.0}` },
+                    { label: 'Emax Scaler', val: `${p.emaxScale}x` }
                 ];
-                cells.forEach(c => {
-                    const div = document.createElement('div');
-                    div.className = 'bg-slate-950/60 p-2 rounded-lg border border-emerald-900/30';
-                    div.innerHTML = `<div class="text-[10px] text-slate-400">${c.label}</div><div class="text-emerald-300 font-semibold">${c.val}</div>`;
-                    modalPkGrid.appendChild(div);
-                });
             } else if (phys.nx) {
                 const nx = phys.nx;
                 modalTimingSummary.textContent = nx.durSec ? `Duration: ~${Math.round(nx.durSec / 60)} min` : `Route: ${nx.route}`;
-                let cells = [];
                 if (nx.kind === 'local') {
                     cells = [
                         { label: 'Dose Ref', val: `${nx.doseRef} ${drug.bolusUnit}` },
@@ -1418,40 +1972,28 @@
                         { label: 'Epi Surge', val: '32s IV test' }
                     ];
                 }
-                cells.forEach(c => {
-                    const div = document.createElement('div');
-                    div.className = 'bg-slate-950/60 p-2 rounded-lg border border-emerald-900/30';
-                    div.innerHTML = `<div class="text-[10px] text-slate-400">${c.label}</div><div class="text-emerald-300 font-semibold">${c.val}</div>`;
-                    modalPkGrid.appendChild(div);
-                });
             } else if (drug.isGas) {
-                modalTimingSummary.textContent = `GasTimeScale: ${GAS_TIME_SCALE}×`;
-                const cells = [
+                modalTimingSummary.textContent = `GasTimeScale: ${GAS_TIME_SCALE}x`;
+                cells = [
                     { label: 'Engine MAC', val: `${drug.bolusE100}%` },
                     { label: 'Uptake Model', val: '3-Comp Circle' },
                     { label: 'Preload / SVR', val: '-0.06 / -0.13 MAC' },
                     { label: 'Resp Depress', val: '0.52 / MAC' }
                 ];
-                cells.forEach(c => {
-                    const div = document.createElement('div');
-                    div.className = 'bg-slate-950/60 p-2 rounded-lg border border-emerald-900/30';
-                    div.innerHTML = `<div class="text-[10px] text-slate-400">${c.label}</div><div class="text-emerald-300 font-semibold">${c.val}</div>`;
-                    modalPkGrid.appendChild(div);
-                });
             } else {
-                const cells = [
+                cells = [
                     { label: 'Primary Effect', val: drug.effect || 'none' },
                     { label: 'Magnitude', val: `${drug.effectMagnitude || 0}` },
                     { label: 'Model Fallback', val: 'Standard Hill' },
                     { label: 'Overdose Clamp', val: 'Active in Engine' }
                 ];
-                cells.forEach(c => {
-                    const div = document.createElement('div');
-                    div.className = 'bg-slate-950/60 p-2 rounded-lg border border-slate-800';
-                    div.innerHTML = `<div class="text-[10px] text-slate-400">${c.label}</div><div class="text-slate-300 font-semibold">${c.val}</div>`;
-                    modalPkGrid.appendChild(div);
-                });
             }
+            cells.forEach(c => {
+                const div = document.createElement('div');
+                div.className = 'lk-pk-cell';
+                div.innerHTML = `<div class="lk-pk-lbl">${c.label}</div><div class="lk-pk-val">${c.val}</div>`;
+                modalPkGrid.appendChild(div);
+            });
 
             modalUse.textContent = drug.useStr || 'None specified';
             modalDose.innerHTML = calculateDosages(drug.doseStr, weight) || 'None specified';
@@ -1459,26 +2001,15 @@
             modalComplication.textContent = drug.complicationStr || 'None listed';
             renderModalGroupToggles(drug);
 
-            modal.classList.remove('hidden');
-            setTimeout(() => {
-                modal.classList.remove('opacity-0');
-                modalContent.classList.remove('scale-95');
-                modalContent.classList.add('scale-100');
-            }, 10);
+            modal.classList.remove('lk-hidden');
         }
 
         function closeModalFn() {
             currentModalDrug = null;
-            modal.classList.add('opacity-0');
-            modalContent.classList.remove('scale-100');
-            modalContent.classList.add('scale-95');
-            setTimeout(() => {
-                modal.classList.add('hidden');
-            }, 200);
+            modal.classList.add('lk-hidden');
         }
 
         const groupModal = document.getElementById('groupModal');
-        const groupModalContent = document.getElementById('groupModalContent');
         const groupModalTitle = document.getElementById('groupModalTitle');
         const groupNameInput = document.getElementById('groupNameInput');
         const groupDrugSearch = document.getElementById('groupDrugSearch');
@@ -1502,34 +2033,33 @@
             const q = groupDrugSearch.value.toLowerCase().trim();
             groupDrugChecklist.innerHTML = '';
             const sorted = drugs.slice().sort((a, b) => a.nameStr.localeCompare(b.nameStr));
-            const matches = sorted.filter(d => !q || d.nameStr.toLowerCase().includes(q) || defaultCategory(d).includes(q));
+            const matches = sorted.filter(d => !q || formatDrugDisplayName(d.nameStr).toLowerCase().includes(q) || d.nameStr.toLowerCase().includes(q) || defaultCategory(d).includes(q));
             if (matches.length === 0) {
                 const empty = document.createElement('div');
-                empty.className = 'px-3 py-4 text-center text-xs text-slate-500';
+                empty.className = 'lk-check-row lk-muted';
                 empty.textContent = 'No matching medications.';
                 groupDrugChecklist.appendChild(empty);
                 return;
             }
             matches.forEach(d => {
                 const row = document.createElement('label');
-                row.className = 'flex items-center justify-between gap-3 px-3 py-2 cursor-pointer hover:bg-slate-900/80 text-xs';
+                row.className = 'lk-check-row';
                 const left = document.createElement('span');
-                left.className = 'flex items-center gap-2 text-slate-200';
+                left.className = 'lk-check-left';
                 const cb = document.createElement('input');
                 cb.type = 'checkbox';
                 cb.checked = groupDraftDrugs.has(d.nameStr);
-                cb.className = 'rounded border-slate-600 bg-slate-900 text-blue-500 focus:ring-blue-500';
                 cb.addEventListener('change', () => {
                     if (cb.checked) groupDraftDrugs.add(d.nameStr);
                     else groupDraftDrugs.delete(d.nameStr);
                     updateGroupSelectedCount();
                 });
                 const nameSpan = document.createElement('span');
-                nameSpan.textContent = d.nameStr;
+                nameSpan.textContent = formatDrugDisplayName(d.nameStr);
                 left.appendChild(cb);
                 left.appendChild(nameSpan);
                 const catSpan = document.createElement('span');
-                catSpan.className = 'text-[10px] uppercase text-slate-500 font-mono';
+                catSpan.className = 'lk-cat-tag';
                 catSpan.textContent = defaultCategory(d);
                 row.appendChild(left);
                 row.appendChild(catSpan);
@@ -1545,40 +2075,30 @@
             groupModalTitle.textContent = groupObj ? 'Edit Custom Group' : 'New Custom Group';
             groupNameInput.value = groupObj ? groupObj.name : '';
             groupDrugSearch.value = '';
-            groupModalError.classList.add('hidden');
+            groupModalError.classList.add('lk-hidden');
             groupModalError.textContent = '';
             if (groupObj) {
                 deleteGroupBtn.textContent = 'Delete Group';
-                deleteGroupBtn.classList.remove('hidden');
+                deleteGroupBtn.classList.remove('lk-hidden');
             } else {
-                deleteGroupBtn.classList.add('hidden');
+                deleteGroupBtn.classList.add('lk-hidden');
             }
             updateGroupSelectedCount();
             renderGroupChecklist();
-            groupModal.classList.remove('hidden');
-            setTimeout(() => {
-                groupModal.classList.remove('opacity-0');
-                groupModalContent.classList.remove('scale-95');
-                groupModalContent.classList.add('scale-100');
-                groupNameInput.focus();
-            }, 10);
+            groupModal.classList.remove('lk-hidden');
+            groupNameInput.focus();
         }
 
         function closeGroupModalFn() {
             deleteArmed = false;
-            groupModal.classList.add('opacity-0');
-            groupModalContent.classList.remove('scale-100');
-            groupModalContent.classList.add('scale-95');
-            setTimeout(() => {
-                groupModal.classList.add('hidden');
-            }, 200);
+            groupModal.classList.add('lk-hidden');
         }
 
         function saveGroupFromModal() {
             const name = groupNameInput.value.trim();
             if (!name) {
                 groupModalError.textContent = 'Please enter a group name.';
-                groupModalError.classList.remove('hidden');
+                groupModalError.classList.remove('lk-hidden');
                 groupNameInput.focus();
                 return;
             }
@@ -1597,7 +2117,7 @@
             saveCustomGroups();
             renderCategoryButtons();
             renderDrugs();
-            if (currentModalDrug && !modal.classList.contains('hidden')) {
+            if (currentModalDrug && !modal.classList.contains('lk-hidden')) {
                 renderModalGroupToggles(currentModalDrug);
             }
             closeGroupModalFn();
@@ -1615,7 +2135,7 @@
             saveCustomGroups();
             renderCategoryButtons();
             renderDrugs();
-            if (currentModalDrug && !modal.classList.contains('hidden')) {
+            if (currentModalDrug && !modal.classList.contains('lk-hidden')) {
                 renderModalGroupToggles(currentModalDrug);
             }
             closeGroupModalFn();
@@ -1651,7 +2171,7 @@
         });
 
         window.addEventListener('keydown', (e) => {
-            const groupOpen = !groupModal.classList.contains('hidden');
+            const groupOpen = !groupModal.classList.contains('lk-hidden');
             if (e.key === '/' && !groupOpen && document.activeElement !== searchInput && document.activeElement !== groupNameInput && document.activeElement !== groupDrugSearch) {
                 e.preventDefault();
                 searchInput.focus();

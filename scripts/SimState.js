@@ -527,7 +527,9 @@ function createDefaultSimState() {
             pedsDoseOpen: false,
             lastExamLogSec: -1,
             timelineEvents: [],
-            timelineFilter: "all"
+            timelineFilter: "all",
+            activeCrisisCard: "acls",
+            shortcutsEnabled: true
         },
         debug: {
             unlocked: false,

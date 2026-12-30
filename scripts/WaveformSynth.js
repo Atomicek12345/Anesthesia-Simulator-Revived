@@ -292,9 +292,9 @@ function RollBreathVariation(st, mode) {
             tv:        Math.max(0.45, Math.min(1.85, tvMul)),
             rr:        Math.max(0.75, Math.min(1.25, 1.0 / Math.max(0.75, durMul))),
             dur:       Math.max(0.78, Math.min(1.32, durMul)),
-            co2Amp:    1.0 + rnd() * (isMask ? 0.055 : 0.030) + (sighRoll < 0 ? -0.06 : (sighRoll > 0 ? 0.04 : 0)),
-            co2Rise:   rnd() * (isMask ? 0.024 : 0.015),
-            co2Tilt:   rnd() * (isMask ? 2.1 : 1.4),
+            co2Amp:    Math.max(0.76, Math.min(1.24, 1.0 + rnd() * (isMask ? 0.11 : 0.030) + (sighRoll < 0 ? (isMask ? -0.14 : -0.06) : (sighRoll > 0 ? (isMask ? 0.08 : 0.04) : 0)))),
+            co2Rise:   rnd() * (isMask ? 0.048 : 0.015),
+            co2Tilt:   rnd() * (isMask ? 4.2 : 1.4),
             pawAmp:    Math.max(0.40, Math.min(1.95, pawMul)),
             pawExpAmp: Math.max(0.35, Math.min(1.65, expMul)),
             pawSkew:   isMask ? (0.35 + Math.random() * 0.22) : (0.39 + Math.random() * 0.14),
@@ -1531,26 +1531,35 @@ function SynthCo2Sample(phase, waveStr, spontEffort, mode, breathIdx, breathVar)
     if (phase < expStart) return 0;
 
     if (mode === "spontaneous") {
+        var co2BaseDrift = Math.max(0, ((bv.baseDrift || 0) * 6.0));
         if (waveStr === "hump") {
-            return -18.0 * bv.co2Amp * gauss(phase, 0.58 + bv.inspShift * 0.8, 0.12 * (1.0 + bv.co2Rise * 3.0));
+            return -(18.0 * bv.co2Amp * gauss(phase, 0.58 + bv.inspShift * 0.8, 0.12 * (1.0 + bv.co2Rise * 3.0)) + co2BaseDrift);
         }
-        var riseSpan = Math.max(0.06, 0.11 + bv.co2Rise);
-        var riseEnd = expStart + riseSpan;
-        var endPeak = 32.5 + bv.co2Tilt;
+        var riseSpan = Math.max(0.06, Math.min(0.24, 0.11 + bv.co2Rise));
+        var riseEnd = Math.min(0.86, expStart + riseSpan);
+        var endPeak = Math.max(18.0, Math.min(44.0, 32.5 + bv.co2Tilt));
+        var platMod = 1.0;
+        if (bv.flutter > 0.005 && phase >= expStart && phase < 0.96) {
+            platMod += Math.max(-0.08, Math.min(0.08, bv.flutter * 0.35 * Math.sin(phase * 34.0 + (breathIdx || 0) * 1.7)));
+        }
+        if (bv.doubleDip > 0.04 && phase >= riseEnd && phase < 0.96) {
+            var dipMid = riseEnd + 0.38 * (0.96 - riseEnd);
+            platMod -= Math.min(0.22, bv.doubleDip * 0.52) * Math.exp(-Math.pow((phase - dipMid) / 0.055, 2));
+        }
         if (phase < riseEnd) {
-            var su = (phase - expStart) / riseSpan;
+            var su = (phase - expStart) / Math.max(0.04, riseEnd - expStart);
             var ss = 0.5 - 0.5 * Math.cos(Math.PI * su);
-            return ((waveStr === "slant") ? (-18.0 * ss) : (-29.5 * ss)) * bv.co2Amp;
+            return -(((waveStr === "slant") ? (18.0 * ss) : (29.5 * ss)) * bv.co2Amp * platMod + co2BaseDrift);
         }
         if (phase < 0.96) {
-            var sp = (phase - riseEnd) / (0.96 - riseEnd);
-            return ((waveStr === "slant")
-                ? (-18.0 - (endPeak - 18.0) * Math.sin(sp * Math.PI * 0.5))
-                : (-29.5 - (endPeak - 29.5) * Math.sin(sp * Math.PI * 0.5))) * bv.co2Amp;
+            var sp = (phase - riseEnd) / Math.max(0.04, 0.96 - riseEnd);
+            return -(((waveStr === "slant")
+                ? (18.0 + (endPeak - 18.0) * Math.sin(sp * Math.PI * 0.5))
+                : (29.5 + (endPeak - 29.5) * Math.sin(sp * Math.PI * 0.5))) * bv.co2Amp * platMod + co2BaseDrift);
         }
         var sd = (phase - 0.96) / 0.04;
         var sFall = 0.5 + 0.5 * Math.cos(Math.PI * sd);
-        return -endPeak * sFall * bv.co2Amp;
+        return -(endPeak * sFall * bv.co2Amp + co2BaseDrift);
     }
 
     if (waveStr === "hump") {
@@ -2137,13 +2146,20 @@ function BuildBreathLoopTrajectory(bs) {
     var spontFlutter = (bvTraj && typeof bvTraj.flutter === "number") ? bvTraj.flutter : 0;
 
     if (isSpont) {
+        var skewSp = Math.max(0.28, Math.min(0.68, (bvTraj && typeof bvTraj.pawSkew === "number") ? bvTraj.pawSkew : 0.45));
+        var warpExpSp = Math.log(0.5) / Math.log(skewSp);
+        var dipAmpSp = (bvTraj && bvTraj.doubleDip > 0.01) ? bvTraj.doubleDip : 0;
         var vSp = 0;
         var rawSp = [];
         for (var i = 0; i <= nInsp; i++) {
             var t = i * dtI;
             var u = t / tInspSec;
-            var fl = (tvL * Math.PI / (2.0 * tInspSec)) * Math.pow(Math.sin(Math.PI * u), 0.88) * (1.08 - 0.16 * u);
-            fl = capFlow(fl);
+            var uw = Math.pow(Math.max(0, Math.min(1, u)), warpExpSp);
+            var onsetSp = (u < 0.16) ? (0.5 - 0.5 * Math.cos(Math.PI * (u / 0.16))) : 1.0;
+            var dipModSp = (dipAmpSp > 0.01) ? Math.max(0.35, 1.0 - dipAmpSp * Math.exp(-Math.pow((u - 0.68) / 0.16, 2))) : 1.0;
+            var fltShape = (spontFlutter > 0.005) ? (1.0 + Math.max(-0.22, Math.min(0.22, spontFlutter * 0.9 * Math.sin(u * 25.0 + bSeed) * Math.pow(Math.sin(Math.PI * u), 1.2)))) : 1.0;
+            var fl = (tvL * Math.PI / (2.0 * tInspSec)) * Math.sin(Math.PI * uw) * onsetSp * dipModSp * fltShape;
+            fl = Math.max(0, capFlow(fl));
             if (i > 0) vSp += 0.5 * (rawSp[i - 1].fl + fl) * dtI;
             rawSp.push({ t: t, u: u, fl: fl, v: vSp });
         }
@@ -2259,6 +2275,11 @@ function BuildBreathLoopTrajectory(bs) {
         // Obstructive dynamic compression raises R as lung empties -> upward concave scoop
         var rDyn = rExpBase * (1.0 + obsAmt * 1.45 * Math.pow(Math.max(0, 1.0 - vFracRem), 1.15));
         var tauDyn = Math.max(0.04, rDyn * cExp);
+        if (isSpont && bvTraj) {
+            var expTailSp = Math.max(0.40, Math.min(0.86, typeof bvTraj.expTail === "number" ? bvTraj.expTail : 0.68));
+            var expAmpSp = Math.max(0.50, Math.min(1.50, typeof bvTraj.pawExpAmp === "number" ? bvTraj.pawExpAmp : 1.0));
+            tauDyn = Math.max(0.04, tauDyn * (0.62 + 0.56 * expTailSp) / Math.sqrt(expAmpSp));
+        }
         var fExpTarget = -valveOpen * (Math.max(0, vExp - vLeakFloor) / tauDyn);
         fExpTarget = capFlow(fExpTarget);
         fExpSim += (dtE / (0.036 + dtE)) * (fExpTarget - fExpSim);
@@ -2273,7 +2294,9 @@ function BuildBreathLoopTrajectory(bs) {
 
         var cardioExp = Math.sin(2.0 * Math.PI * (beatPhase0 + (tInspSec + te) * hrHz));
         var expEnv = Math.sin(Math.PI * ue);
-        var flowExpLmin = (fExpSim * 60.0) * (1.0 + 0.006 * Math.sin(ue * 15.0 + bSeed) * expEnv) + 0.14 * cardioExp * expEnv;
+        var expFlt = (isSpont && spontFlutter > 0.005) ? (spontFlutter * 0.75 * Math.sin(ue * 25.0 + bSeed) * expEnv) : 0;
+        var expDip = (isSpont && bvTraj && bvTraj.doubleDip > 0.04) ? (bvTraj.doubleDip * 0.35 * Math.exp(-Math.pow((ue - 0.35) / 0.12, 2))) : 0;
+        var flowExpLmin = (fExpSim * 60.0) * (1.0 + 0.006 * Math.sin(ue * 15.0 + bSeed) * expEnv + expFlt - expDip) + 0.14 * cardioExp * expEnv;
 
         if (sputumAmt >= 0.5 && vExp > vLeakFloor + 0.005) {
             var relRem = Math.max(0, Math.min(1, (vExp - vLeakFloor) / Math.max(0.005, vStartExp - vLeakFloor)));

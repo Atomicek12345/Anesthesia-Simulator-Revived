@@ -483,6 +483,23 @@ function GetCurrentPatientAgeCategory() {
 }
 
 /**
+ * Returns true when a neonatal-weight case is an older infant (2+ months) rather than a newborn neonate.
+ * @returns {boolean} True if hyperoxia ROP warning should stay disabled.
+ */
+function IsOlderInfantNotNeonate() {
+    var cur = (typeof SimState !== "undefined" && SimState && SimState.case) ? SimState.case.currentCase : null;
+    if (!cur) return false;
+    var ageStr = (cur.ctx && typeof cur.ctx.ageStr === "string") ? cur.ctx.ageStr : "";
+    var text = ageStr + " " + String(cur.title || "") + " " + String(cur.preopMsg || "");
+    var monthMatch = text.match(/\b(\d+)\s*-?\s*month/i);
+    if (monthMatch && parseInt(monthMatch[1], 10) >= 2) return true;
+    if (/\b(?:neonate|neonatal|newborn|preterm|premature|week|day)\b/i.test(text)) return false;
+    var lbm = Number(cur.leanBodyMass);
+    if (isFinite(lbm) && lbm >= 5.5) return true;
+    return false;
+}
+
+/**
  * Returns default age-scaled Drager alarm thresholds.
  * @param {string} catOverride Optional age category override.
  * @returns {object} Default threshold map for the active age category.
@@ -492,6 +509,7 @@ function GetDefaultAlarmLimits(catOverride) {
     var defaults;
 
     if (cat === "neonatal") {
+        var isOlderInfant = IsOlderInfantNotNeonate();
         defaults = {
             hrLowHigh: 75,  hrLowMed: 90,  hrHighMed: 175, hrHighHigh: 195,
             sbpLowHigh: 48, sbpLowMed: 58, sbpHighMed: 100, sbpHighHigh: 115,
@@ -499,7 +517,7 @@ function GetDefaultAlarmLimits(catOverride) {
             pawLow: 5, pawHighMed: 28, pawHighHigh: 35,
             peepLow: 0, peepHigh: 10,
             mvLow: 0.4, mvHigh: 3.0,
-            spo2LowHigh: 85, spo2LowMed: 90, spo2High: 96,
+            spo2LowHigh: 85, spo2LowMed: 90, spo2High: isOlderInfant ? 100 : 96,
             fio2LowHigh: 19, fio2LowMed: 21,
             etco2LowHigh: 18, etco2LowMed: 25, etco2HighMed: 48, etco2HighHigh: 55,
             apneaSec: 6, co2ApneaSec: 6,
@@ -678,7 +696,7 @@ function EvaluateAlarms(uiOnly) {
     var al = EnsureAlarmState();
     var beh = al.behavior || {};
     var cat = GetCurrentPatientAgeCategory();
-    var neoO2Warn = (cat === "neonatal" && beh.neonatalO2Warn !== false);
+    var neoO2Warn = (cat === "neonatal" && beh.neonatalO2Warn !== false && !IsOlderInfantNotNeonate());
     var curSec = (typeof SimState.case.timeInSec === "number" && isFinite(SimState.case.timeInSec)) ? SimState.case.timeInSec : 0;
 
     var faultDisc = (typeof HasCircuitFault === "function") && HasCircuitFault("disconnect");

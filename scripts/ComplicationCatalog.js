@@ -882,11 +882,11 @@ var ComplicationCatalog = [
         onStart: function (inst) {
             CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM"]);
             inst.treated = false;
-            inst.hint = "Vasoplegic hypotension (ACEi/ARB effect)! Administer Vasopressin, Norepinephrine, or Phenylephrine + IVF.";
+            inst.hint = "Vasoplegic hypotension (ACEi/ARB effect)! Administer Vasopressin, Norepinephrine, Phenylephrine, or MethyleneBlue + IVF.";
             CcDropBp(inst, 0.36, 0.36);
         },
         onTick: function (inst, dt) {
-            if (CcDrugCe("Vasopressin") >= 0.04 || CcDrugCe("Norepinephrine") >= 0.05 || CcDrugCe("Phenylephrine") >= 0.2) {
+            if (CcDrugCe("Vasopressin") >= 0.04 || CcDrugCe("Norepinephrine") >= 0.05 || CcDrugCe("Phenylephrine") >= 0.2 || CcDrugCe("MethyleneBlue") >= 0.08) {
                 inst.treated = true;
                 CcRecoverBp(inst, dt, 2.0, 1.2);
             }
@@ -894,7 +894,7 @@ var ComplicationCatalog = [
         isResolved: function (inst) { return Boolean(inst.treated && SimState.hemo.abpM >= CcMinMapForPatient() + 5); },
         onResolve: function (inst) { CcRestoreState(inst); },
         explain: "Loss of systemic vascular tone refractory to light anesthetic adjustments.",
-        fixSummary: "Titrate Norepinephrine, Vasopressin, or Phenylephrine alongside crystalloid preload."
+        fixSummary: "Titrate Norepinephrine, Vasopressin, Phenylephrine, or MethyleneBlue alongside crystalloid preload."
     },
     {
         id: "C45_cardiogenic",
@@ -1159,6 +1159,301 @@ var ComplicationCatalog = [
         onResolve: function () {},
         explain: "Pleural air accumulation collapses ipsilateral lung and compresses mediastinum/vena cava.",
         fixSummary: "Ask surgeon to 'Insert Chest Tube' (OR & Setup tab), deliver 100% O2, avoid N2O."
+    },
+    {
+        id: "C100_high_spinal",
+        name: "High or Total Spinal Anesthesia",
+        cat: "Anesthesia",
+        phases: ["induction", "maintenance"],
+        clue: "Planned neuraxial block; watch ascending sensory level.",
+        eligible: function (ctx) { return !ctx.demo || (ctx.demo.cat !== "neonatal" && ctx.demo.cat !== "pediatric"); },
+        trigger: function () {
+            var nx = SimState.neuraxial;
+            return Boolean(nx && nx.placed && (nx.type === "spinal" || nx.type === "epidural"));
+        },
+        onStart: function (inst) {
+            CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM", "baseHr", "spRate"]);
+            inst.supported = false;
+            inst.hint = "CRISIS: High Spinal! Ascending block with hypotension, bradycardia, and apnea. Secure airway, ventilate with 100% O2, give Epinephrine/Atropine/Phenylephrine + IVF!";
+            if (SimState.neuraxial) {
+                SimState.neuraxial.highSpinalActive = true;
+                SimState.neuraxial.blockLevel = Math.max(SimState.neuraxial.blockLevel || 0, 21);
+                SimState.neuraxial.targetBlockLevel = Math.max(SimState.neuraxial.targetBlockLevel || 0, 22);
+                SimState.neuraxial.blockDensity = Math.max(SimState.neuraxial.blockDensity || 0, 0.92);
+            }
+            CcDropBp(inst, 0.40, 0.36);
+            SimState.case.currentState.baseHr = Math.max(34, Math.round((SimState.case.currentState.baseHr || 72) - 24));
+            SimState.case.currentState.spRate = SimState.case.currentState.baseHr;
+        },
+        onTick: function (inst, dt) {
+            var airwayOk = (SimState.airway.airwayStr === "tube" || SimState.airway.airwayStr === "lma" || SimState.airway.airwayStr === "crico");
+            var pressorOk = (CcDrugCe("Epinephrine") >= 0.05 || CcDrugCe("Ephedrine") >= 0.12 || CcDrugCe("Phenylephrine") >= 0.15 || CcDrugCe("Norepinephrine") >= 0.04 || CcDrugCe("Atropine") >= 0.05);
+            if (airwayOk && pressorOk) {
+                inst.supported = true;
+                CcRecoverBp(inst, dt, 2.4, 1.5);
+                SimState.case.currentState.baseHr = Math.min(inst.saved.baseHr, SimState.case.currentState.baseHr + 1.2 * dt);
+                SimState.case.currentState.spRate = SimState.case.currentState.baseHr;
+            }
+        },
+        isResolved: function (inst) {
+            var airwayOk = (SimState.airway.airwayStr === "tube" || SimState.airway.airwayStr === "lma" || SimState.airway.airwayStr === "crico");
+            return Boolean(inst.supported && airwayOk && SimState.gas.spo2 >= 93 && SimState.hemo.abpM >= CcMinMapForPatient() + 2);
+        },
+        onResolve: function (inst) {
+            if (SimState.neuraxial) {
+                SimState.neuraxial.highSpinalActive = false;
+                SimState.neuraxial.convertedToGa = true;
+            }
+            CcRestoreState(inst);
+        },
+        explain: "Cephalad intrathecal spread blocks cardioaccelerator fibers (T1-T4) and phrenic/brainstem respiratory drive.",
+        fixSummary: "Immediate airway protection and 100% O2 ventilation, IV vasopressor (Epinephrine/Ephedrine/Phenylephrine), Atropine, and fluid resuscitation."
+    },
+    {
+        id: "C101_last_toxicity",
+        name: "Local Anesthetic Systemic Toxicity (LAST)",
+        cat: "Pharmacology",
+        phases: ["induction", "maintenance"],
+        clue: "High-dose local anesthetic or epidural catheter dosing.",
+        eligible: function () { return true; },
+        trigger: function () {
+            var nx = SimState.neuraxial;
+            return Boolean(CcDrugCe("Lidocaine") >= 2.2 || (nx && nx.placed && nx.type === "epidural"));
+        },
+        onStart: function (inst) {
+            CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM", "baseHr", "spRate"]);
+            inst.lipidGiven = false;
+            inst.hint = "CRISIS: Suspected LAST! Tinnitus, arrhythmias, hypotension! Stop local anesthetic, ventilate with 100% O2, and give LipidEmulsion 1.5 mL/kg IV bolus!";
+            if (SimState.neuraxial) SimState.neuraxial.tinnitusActive = true;
+            CcDropBp(inst, 0.30, 0.28);
+            SimState.case.currentState.baseHr = Math.max(36, Math.round((SimState.case.currentState.baseHr || 75) - 18));
+            SimState.case.currentState.spRate = SimState.case.currentState.baseHr;
+        },
+        onTick: function (inst, dt) {
+            if (CcDrugCe("LipidEmulsion") >= 0.08) {
+                inst.lipidGiven = true;
+                if (SimState.neuraxial) SimState.neuraxial.tinnitusActive = false;
+                CcRecoverBp(inst, dt, 2.5, 1.5);
+                SimState.case.currentState.baseHr = Math.min(inst.saved.baseHr, SimState.case.currentState.baseHr + 1.0 * dt);
+                SimState.case.currentState.spRate = SimState.case.currentState.baseHr;
+            }
+        },
+        isResolved: function (inst) {
+            var cat = (typeof GetPatientAgeCategory === "function") ? GetPatientAgeCategory(CcPatientWeight()) : "adult";
+            var minHr = (cat === "neonatal") ? 85 : ((cat === "pediatric") ? 65 : 48);
+            return Boolean(inst.lipidGiven && SimState.hemo.abpM >= CcMinMapForPatient() + 2 && SimState.hemo.hr >= minHr);
+        },
+        onResolve: function (inst) {
+            if (SimState.neuraxial) SimState.neuraxial.tinnitusActive = false;
+            CcRestoreState(inst);
+        },
+        explain: "Intravascular absorption or overdose of local anesthetic blocks cardiac Na+ channels causing arrhythmias and cardiovascular collapse.",
+        fixSummary: "Stop local anesthetic, secure airway with 100% O2, administer LipidEmulsion 20% 1.5 mL/kg bolus (plus infusion), and support perfusion with reduced-dose Epinephrine."
+    },
+    {
+        id: "C102_failed_neuraxial",
+        name: "Failed or Patchy Neuraxial Block",
+        cat: "Anesthesia",
+        phases: ["maintenance"],
+        clue: "Primary neuraxial plan with risk of patchy coverage.",
+        eligible: function (ctx) { return Boolean(ctx.technique === "spinal" || ctx.technique === "epidural"); },
+        trigger: function () {
+            var nx = SimState.neuraxial;
+            return Boolean(nx && nx.placed && !nx.convertedToGa);
+        },
+        onStart: function (inst) {
+            CcSaveState(inst, ["baseHr", "spRate", "baseAbpS", "baseAbpD", "baseAbpM"]);
+            inst.hint = "ALERT: Patchy neuraxial block with breakthrough surgical pain! Deepen/convert to GA (Propofol + airway) and provide analgesia.";
+            if (SimState.neuraxial) {
+                SimState.neuraxial.patchy = true;
+                SimState.neuraxial.blockDensity = Math.min(SimState.neuraxial.blockDensity || 0, 0.30);
+                SimState.neuraxial.gaConversionRequired = true;
+                SimState.neuraxial.gaConversionReason = "Patchy block during surgery";
+            }
+            CcRaiseHr(inst, 18);
+            SimState.case.currentState.baseAbpS = Math.min(200, Math.round(SimState.case.currentState.baseAbpS + 16));
+            SimState.case.currentState.baseAbpD = Math.min(120, Math.round(SimState.case.currentState.baseAbpD + 10));
+            SimState.case.currentState.baseAbpM = Math.round((SimState.case.currentState.baseAbpS + 2 * SimState.case.currentState.baseAbpD) / 3);
+        },
+        onTick: function () {},
+        isResolved: function () {
+            var airwayOk = (SimState.airway.airwayStr === "tube" || SimState.airway.airwayStr === "lma" || SimState.airway.airwayStr === "crico");
+            return Boolean(airwayOk && (SimState.drugs.doa >= 0.55 || SimState.gas.mac >= 0.60));
+        },
+        onResolve: function (inst) {
+            if (SimState.neuraxial) SimState.neuraxial.convertedToGa = true;
+            CcRestoreState(inst);
+        },
+        explain: "Incomplete dermatomal spread or unilateral catheter tip leads to intraoperative breakthrough pain requiring general anesthesia conversion.",
+        fixSummary: "Communicate with surgeon, induce general anesthesia with airway protection, and treat pain."
+    },
+    {
+        id: "C103_wet_tap",
+        name: "Accidental Dural Puncture (Wet Tap)",
+        cat: "Anesthesia",
+        phases: ["induction"],
+        clue: "Difficult lumbar landmark anatomy.",
+        eligible: function (ctx) { return Boolean(ctx.technique === "epidural" || ctx.technique === "combined"); },
+        trigger: function () {
+            var nx = SimState.neuraxial;
+            return Boolean(nx && nx.placed && nx.type === "epidural");
+        },
+        onStart: function (inst) {
+            CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM"]);
+            inst.acknowledged = false;
+            inst.hint = "ALERT: Accidental dural puncture (CSF return)! Beware high block if redosing epidural; monitor hemodynamics closely, give IV crystalloid/vasopressor, and document for PDPH follow-up.";
+            CcDropBp(inst, 0.22, 0.20);
+        },
+        onTick: function (inst, dt) {
+            if (SimState.fluids.totalLr + SimState.fluids.totalNs + SimState.fluids.totalPl >= CcFluidScaled(250) || CcDrugCe("Phenylephrine") >= 0.08 || CcDrugCe("Ephedrine") >= 0.08) {
+                inst.acknowledged = true;
+                CcRecoverBp(inst, dt, 1.8, 1.1);
+            }
+        },
+        isResolved: function (inst) {
+            return Boolean(inst.acknowledged && SimState.hemo.abpM >= CcMinMapForPatient() + 2);
+        },
+        onResolve: function (inst) { CcRestoreState(inst); },
+        explain: "Epidural needle breached the dura, creating risk of post-dural puncture headache and exaggerated intrathecal spread from subsequent epidural boluses.",
+        fixSummary: "Treat hemodynamic dip with IVF/vasopressor, avoid standard large epidural top-ups, and plan PDPH counseling/monitoring."
+    },
+    {
+        id: "C104_airway_fire",
+        name: "Intraoperative Airway Fire",
+        cat: "Airway",
+        phases: ["maintenance"],
+        clue: "Shared airway procedure with high FiO2 and electrocautery/laser.",
+        eligible: function (ctx) { return Boolean(ctx.specialty === "thoracic" || ctx.specialty === "peds"); },
+        trigger: function () { return SimState.case.surgeonModeStr === "operating" && SimState.monitor.connectedFlag && SimState.gas.fiO2 > 35; },
+        onStart: function (inst) {
+            CcSaveState(inst, ["contPip", "sat20", "sat40", "breathSoundsMsg"]);
+            inst.stoppedFire = false;
+            inst.hint = "CODE RED: AIRWAY FIRE! Click 'Stop!' surgery, drop FiO2 to 21% (AIR) or disconnect, click 'Flood Field' (OR + Setup), then re-secure airway and oxygenate!";
+            SimState.case.currentState.contPip = CcScaledPip(34);
+            SimState.case.currentState.sat20 = 78;
+            SimState.case.currentState.sat40 = 86;
+            SimState.case.currentState.breathSoundsMsg = "Sooty secretions and thermal edema; coarse stridor/wheezing.";
+        },
+        onTick: function (inst) {
+            var gasSafe = (!SimState.monitor.connectedFlag || SimState.gas.fiO2 <= 30);
+            if (gasSafe && SimState.ui.floodedFieldFlag) {
+                inst.stoppedFire = true;
+            }
+        },
+        isResolved: function (inst) {
+            return Boolean(inst.stoppedFire && SimState.monitor.connectedFlag && SimState.gas.spo2 >= 92);
+        },
+        onResolve: function (inst) {
+            SimState.ui.floodedFieldFlag = false;
+            CcRestoreState(inst);
+        },
+        explain: "Oxidizer-rich airway gas combined with cautery/laser ignites ETT or drapes inside the upper airway.",
+        fixSummary: "Stop surgery, cut O2/N2O immediately, flood field with saline, remove burnt tube if needed, then re-establish airway and ventilate."
+    },
+    {
+        id: "C105_vae",
+        name: "Venous Air Embolism (VAE)",
+        cat: "Hemodynamic",
+        phases: ["maintenance"],
+        clue: "Head-up/sitting/beach chair venous exposure above heart level.",
+        eligible: function (ctx) { return Boolean(ctx.specialty === "neuro" || (ctx.template && ctx.template.position === "beachChair")); },
+        trigger: function () { return SimState.case.surgeonModeStr === "operating"; },
+        onStart: function (inst) {
+            CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM", "cvp", "papS", "papD", "papM", "sat20", "sat40"]);
+            inst.etco2Drop = 14;
+            inst.resus = false;
+            inst.hint = "CRISIS: Venous Air Embolism! Sudden EtCO2 drop, hypotension, falling SpO2! Call 'Flood Field' (OR + Setup), go to 100% O2, turn N2O OFF, level table, and support BP!";
+            CcDropBp(inst, 0.34, 0.30);
+            SimState.case.currentState.cvp = Math.min(28, (SimState.case.currentState.cvp || 8) + 8);
+            SimState.case.currentState.papS = Math.min(68, (SimState.case.currentState.papS || 24) + CcScaledPapDelta(18));
+            SimState.case.currentState.papD = Math.min(38, (SimState.case.currentState.papD || 10) + CcScaledPapDelta(10));
+            SimState.case.currentState.papM = Math.round((SimState.case.currentState.papS + 2 * SimState.case.currentState.papD) / 3);
+            SimState.case.currentState.sat20 = 78;
+            SimState.case.currentState.sat40 = 86;
+        },
+        onTick: function (inst, dt) {
+            var flooded = Boolean(SimState.ui.floodedFieldFlag);
+            var n2oOff = (SimState.vent.carrierStr !== "N2O");
+            var highO2 = (SimState.gas.fiO2 >= 90);
+            var pressorOk = (CcDrugCe("Epinephrine") >= 0.04 || CcDrugCe("Norepinephrine") >= 0.04 || CcDrugCe("Phenylephrine") >= 0.14 || CcDrugCe("Ephedrine") >= 0.12);
+            if (flooded && n2oOff && highO2 && pressorOk) {
+                inst.resus = true;
+                inst.etco2Drop = Math.max(0, (inst.etco2Drop || 0) - 2.0 * dt);
+                CcRecoverBp(inst, dt, 2.2, 1.4);
+            }
+        },
+        isResolved: function (inst) {
+            return Boolean(inst.resus && (inst.etco2Drop || 0) <= 2 && SimState.hemo.abpM >= CcMinMapForPatient() + 2);
+        },
+        onResolve: function (inst) {
+            inst.etco2Drop = 0;
+            CcRestoreState(inst);
+        },
+        explain: "Air entrained into open non-collapsing veins creates RV air lock, abrupt pulmonary dead space (EtCO2 plunge), and obstructive shock.",
+        fixSummary: "Flood surgical field, switch to 100% O2 (N2O off), level/Trendelenburg table, support with vasopressor/inotrope."
+    },
+    {
+        id: "C106_transfusion_rxn",
+        name: "Acute Hemolytic Transfusion Reaction",
+        cat: "Hematology",
+        phases: ["maintenance"],
+        eligible: function () { return true; },
+        trigger: function () { return Number(SimState.fluids.totalPrbc || 0) >= CcFluidScaled(150); },
+        onStart: function (inst) {
+            CcSaveState(inst, ["baseAbpS", "baseAbpD", "baseAbpM", "baseHr", "spRate", "skinMsg"]);
+            inst.treated = false;
+            inst.hint = "CRISIS: Suspected acute transfusion reaction! Stop PRBC infusion, give crystalloid IVF, Hydrocortisone/Diphenhydramine, and Epinephrine/vasopressor for shock!";
+            CcDropBp(inst, 0.30, 0.28);
+            CcRaiseHr(inst, 26);
+            SimState.hemo.deltaTemp = Math.min(2.2, (SimState.hemo.deltaTemp || 0) + 1.2);
+            SimState.case.currentState.skinMsg = "Flushed skin and urticaria following blood transfusion.";
+        },
+        onTick: function (inst, dt) {
+            var stoppedPrbc = (SimState.fluids.iv !== "Packed red blood cells" && SimState.fluids.iv !== "PRBC");
+            var treated = (CcDrugCe("Hydrocortisone") >= 0.05 || CcDrugCe("Diphenhydramine") >= 0.05 || CcDrugCe("Epinephrine") >= 0.04 || CcDrugCe("Phenylephrine") >= 0.14);
+            if (stoppedPrbc && treated) {
+                inst.treated = true;
+                CcRecoverBp(inst, dt, 2.1, 1.3);
+                SimState.hemo.deltaTemp = Math.max(0, (SimState.hemo.deltaTemp || 0) - 0.04 * dt);
+            }
+        },
+        isResolved: function (inst) {
+            return Boolean(inst.treated && SimState.hemo.abpM >= CcMinMapForPatient() + 4);
+        },
+        onResolve: function (inst) { CcRestoreState(inst); },
+        explain: "Immune-mediated intravascular hemolysis triggers fever, flushing, tachycardia, hypotension, and coagulopathy.",
+        fixSummary: "Stop PRBC immediately, maintain urine output with crystalloids, give antihistamine/steroid and vasopressor support."
+    },
+    {
+        id: "C107_neck_hematoma",
+        name: "Expanding Post-Thyroidectomy Neck Hematoma",
+        cat: "Airway",
+        phases: ["emergence"],
+        clue: "Neck dissection; risk of postoperative airway compression.",
+        eligible: function (ctx) { return Boolean(ctx.template && ctx.template.id === "thor_thyroid"); },
+        trigger: function () { return SimState.case.surgeonModeStr === "closing" || SimState.case.surgeonModeStr === "done"; },
+        onStart: function (inst) {
+            CcSaveState(inst, ["contPip", "sat20", "sat40", "breathSoundsMsg", "baseHr", "spRate"]);
+            inst.reopened = false;
+            inst.hint = "CRISIS: Expanding neck hematoma compressing airway! High PIP/stridor and desaturation. Call surgeon ('Stop!' / open wound), deliver 100% O2, and re-secure ETT if extubated!";
+            SimState.case.currentState.contPip = CcScaledPip(37);
+            SimState.case.currentState.sat20 = 76;
+            SimState.case.currentState.sat40 = 85;
+            SimState.case.currentState.breathSoundsMsg = "Upper airway stridor with tracheal compression.";
+            CcRaiseHr(inst, 22);
+        },
+        onTick: function (inst) {
+            var airwaySafe = (SimState.airway.airwayStr === "tube" || SimState.airway.airwayStr === "crico");
+            if (airwaySafe && SimState.gas.fiO2 >= 80) {
+                inst.reopened = true;
+            }
+        },
+        isResolved: function (inst) {
+            return Boolean(inst.reopened && SimState.gas.spo2 >= 93);
+        },
+        onResolve: function (inst) { CcRestoreState(inst); },
+        explain: "Arterial or venous bleeding inside a closed neck compartment rapidly causes venous congestion, glottic edema, and airway obstruction.",
+        fixSummary: "Immediate surgical decompression of sutures, 100% O2, and definitive re-intubation or surgical airway."
     }
 ];
 

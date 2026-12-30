@@ -4,46 +4,68 @@
 // 1. PERSISTENT CAREER LOGBOOK + LAUNCHER PREFERENCES (localStorage)
 
 
-var CAREER_STORAGE_KEY = "anesthSimCareerStats_v1";
+var CAREER_LEGACY_STORAGE_KEY = "anesthSimCareerStats_v1";
+var CAREER_STORAGE_KEY = "anesthSimCareerStats_v2";
 var CAREER_PREFS_KEY = "anesthSimCareerPrefs_v1";
 
 /**
- * Loads persistent career stats from localStorage.
- * @return {object} Career stats summary object.
+ * Returns the deterministic daily seed string based on local calendar date.
+ * @return {string} Uppercase seed code (e.g. D261230).
  */
-function LoadCareerStats() {
-    var empty = {
-        played: 0,
-        passed: 0,
-        failed: 0,
-        encountered: {},
-        resolved: {}
-    };
-    try {
-        var raw = localStorage.getItem(CAREER_STORAGE_KEY);
-        if (raw) {
-            var parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === "object") {
-                return {
-                    played: Number(parsed.played) || 0,
-                    passed: Number(parsed.passed) || 0,
-                    failed: Number(parsed.failed) || 0,
-                    encountered: (parsed.encountered && typeof parsed.encountered === "object" && !Array.isArray(parsed.encountered)) ? parsed.encountered : {},
-                    resolved: (parsed.resolved && typeof parsed.resolved === "object" && !Array.isArray(parsed.resolved)) ? parsed.resolved : {}
-                };
-            }
-        }
-    } catch (e) {}
-    return empty;
+function GetDailyCareerSeed() {
+    var d = new Date();
+    var yy = String(d.getFullYear()).slice(-2);
+    var mm = String(d.getMonth() + 1).padStart(2, "0");
+    var dd = String(d.getDate()).padStart(2, "0");
+    return "D" + yy + mm + dd;
 }
 
 /**
- * Saves persistent career stats to localStorage.
+ * Normalizes a parsed career stats object into the v2 schema.
+ * @param {object} parsed Raw parsed stats object.
+ * @return {object} Normalized v2 career stats.
+ */
+function NormalizeCareerStats(parsed) {
+    var src = (parsed && typeof parsed === "object") ? parsed : {};
+    return {
+        version: 2,
+        played: Number(src.played) || 0,
+        passed: Number(src.passed) || 0,
+        failed: Number(src.failed) || 0,
+        encountered: (src.encountered && typeof src.encountered === "object" && !Array.isArray(src.encountered)) ? src.encountered : {},
+        resolved: (src.resolved && typeof src.resolved === "object" && !Array.isArray(src.resolved)) ? src.resolved : {},
+        bySpecialty: (src.bySpecialty && typeof src.bySpecialty === "object" && !Array.isArray(src.bySpecialty)) ? src.bySpecialty : {},
+        dailyCompleted: (src.dailyCompleted && typeof src.dailyCompleted === "object" && !Array.isArray(src.dailyCompleted)) ? src.dailyCompleted : {}
+    };
+}
+
+/**
+ * Loads persistent career stats from localStorage, migrating v1 records when present.
+ * @return {object} Career stats summary object.
+ */
+function LoadCareerStats() {
+    try {
+        var rawV2 = localStorage.getItem(CAREER_STORAGE_KEY);
+        if (rawV2) {
+            return NormalizeCareerStats(JSON.parse(rawV2));
+        }
+        var rawV1 = localStorage.getItem(CAREER_LEGACY_STORAGE_KEY);
+        if (rawV1) {
+            var migrated = NormalizeCareerStats(JSON.parse(rawV1));
+            SaveCareerStats(migrated);
+            return migrated;
+        }
+    } catch (e) {}
+    return NormalizeCareerStats(null);
+}
+
+/**
+ * Saves persistent career stats to localStorage under the v2 key.
  * @param {object} stats Career stats object.
  */
 function SaveCareerStats(stats) {
     try {
-        localStorage.setItem(CAREER_STORAGE_KEY, JSON.stringify(stats));
+        localStorage.setItem(CAREER_STORAGE_KEY, JSON.stringify(NormalizeCareerStats(stats)));
     } catch (e) {}
 }
 
@@ -84,16 +106,30 @@ function SaveCareerPrefs(prefs) {
 }
 
 /**
- * Records a completed career case outcome and encountered/resolved complications.
+ * Records a completed career case outcome, specialty tally, daily seed, and complications.
  * @param {boolean} passed True when the case ended in a pass.
  * @param {Array<object>} incidents List of incident records.
+ * @param {string} [specialty] Optional surgical specialty key.
+ * @param {string} [seed] Optional replay or daily seed code.
  * @return {object} Updated career stats.
  */
-function RecordCareerOutcome(passed, incidents) {
+function RecordCareerOutcome(passed, incidents, specialty, seed) {
     var stats = LoadCareerStats();
     stats.played += 1;
     if (passed) stats.passed += 1;
     else stats.failed += 1;
+
+    var specKey = (typeof specialty === "string" && specialty.length > 0) ? specialty : "general";
+    if (!stats.bySpecialty[specKey]) {
+        stats.bySpecialty[specKey] = { played: 0, passed: 0, failed: 0 };
+    }
+    stats.bySpecialty[specKey].played += 1;
+    if (passed) stats.bySpecialty[specKey].passed += 1;
+    else stats.bySpecialty[specKey].failed += 1;
+
+    if (typeof seed === "string" && seed === GetDailyCareerSeed() && passed) {
+        stats.dailyCompleted[seed] = true;
+    }
 
     for (var i = 0; i < incidents.length; i++) {
         var inc = incidents[i];
@@ -391,6 +427,48 @@ var CAREER_SURGICAL_TEMPLATES = [
         needsRelaxation: false, needsHeparin: false, needsAbx: false, bpTarget: "normo", fullStomach: false,
         monitors: ["Weight-based dosing card"], compWeights: { C81_peds_spasm: 2.0 },
         note: "Short pediatric/infant repair: preserve temperature and watch airway reactivity."
+    },
+    {
+        id: "peds_cdh", specialty: "peds", name: "Neonatal Diaphragmatic Hernia Repair",
+        demos: [8], position: "supine", prepRange: [30, 40], durRange: [360, 480], closingRange: [70, 95], eblRate: 1.1, pipBase: 26, reactMult: 1.35,
+        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: true,
+        monitors: ["Neonatal dosing card", "Art-Line strongly advised", "Gentle peak pressures"], compWeights: { C81_peds_spasm: 2.2, C48_pneumothorax: 2.0, C46_rv_failure: 1.8 },
+        note: "Neonatal pulmonary hypoplasia: avoid high airway pressures, avoid N2O, and protect normothermia."
+    },
+    {
+        id: "peds_tef", specialty: "peds", name: "Tracheoesophageal Fistula Repair",
+        demos: [8], position: "lateral", prepRange: [30, 40], durRange: [380, 500], closingRange: [75, 100], eblRate: 1.0, pipBase: 25, reactMult: 1.4,
+        needsRelaxation: false, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: true,
+        monitors: ["Neonatal dosing card", "Watch SpO2 and gastric distension"], compWeights: { C81_peds_spasm: 2.6, C27_aspiration: 1.8, C104_airway_fire: 1.3 },
+        note: "Neonatal shared airway: preserve oxygenation with gentle ventilation and meticulous secretion control."
+    },
+    {
+        id: "gen_gi_bleed", specialty: "general", name: "Emergent Upper GI Bleed Laparotomy",
+        demos: [4, 5, 6, 7], position: "supine", prepRange: [30, 40], durRange: [480, 620], closingRange: [95, 120], eblRate: 11.5, pipBase: 22, reactMult: 1.05,
+        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: true,
+        monitors: ["Art-Line strongly advised", "Type and cross ready", "Large-bore IV access"], compWeights: { C43_hemorrhage: 3.0, C27_aspiration: 2.0, C106_transfusion_rxn: 1.8 },
+        note: "Active bleeding with full stomach: RSI, aggressive blood/volume preparedness, and watch for transfusion reactions."
+    },
+    {
+        id: "gen_robot_prostate", specialty: "general", name: "Robotic Prostatectomy (Steep Trendelenburg)",
+        demos: [5, 7], position: "trend", prepRange: [40, 50], durRange: [560, 700], closingRange: [100, 130], eblRate: 3.0, pipBase: 30, reactMult: 1.05,
+        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: false,
+        monitors: ["Standard ASA", "Watch PIP and facial edema"], compWeights: { C46_rv_failure: 1.5, C28_bronchospasm: 1.4, C80_peep_collapse: 1.4 },
+        note: "Steep head-down pneumoperitoneum elevates PIP, ICP, and venous congestion; limit excess crystalloid."
+    },
+    {
+        id: "ob_gyn_lap", specialty: "obstetric", name: "Laparoscopic Ovarian Cystectomy",
+        demos: [3], position: "trend", prepRange: [30, 40], durRange: [360, 480], closingRange: [70, 90], eblRate: 2.0, pipBase: 26, reactMult: 1.0,
+        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "normo", fullStomach: false, neuraxialOptions: ["spinal", "epidural"], minBlockLevel: 12,
+        monitors: ["Standard ASA"], compWeights: { C100_high_spinal: 1.4, C102_failed_neuraxial: 1.4, C103_wet_tap: 1.3 },
+        note: "Pelvic laparoscopy in Trendelenburg; consider airway pressure and neuraxial block height."
+    },
+    {
+        id: "neuro_sitting_pf", specialty: "neuro", name: "Posterior Fossa Craniotomy (Sitting)",
+        demos: [3, 4, 5, 6], position: "beachChair", prepRange: [45, 55], durRange: [620, 760], closingRange: [115, 140], eblRate: 4.5, pipBase: 22, reactMult: 1.05,
+        needsRelaxation: true, needsHeparin: false, needsAbx: true, bpTarget: "tight", fullStomach: false,
+        monitors: ["Art-Line at tragus", "CVP/VAE vigilance", "Avoid N2O"], compWeights: { C105_vae: 3.0, C46_rv_failure: 1.7, C44_vasoplegia: 1.4 },
+        note: "Sitting craniotomy: high venous air embolism risk; avoid N2O and keep cerebral perfusion stable."
     }
 ];
 
@@ -399,7 +477,7 @@ var CAREER_SURGICAL_TEMPLATES = [
 
 
 /**
- * Builds the text debrief including replay seed, difficulty, template, and incidents.
+ * Builds the board-style debrief including seed, vitals excursions, handoff state, and incidents.
  * @param {object} ctx Career runtime context.
  * @param {boolean} isPreview True when viewing debrief before case end.
  * @return {string} Formatted debrief text.
@@ -411,7 +489,7 @@ function BuildCareerDebrief(ctx, isPreview) {
 
     if (!ctx.outcomeRecorded && (passed || failed)) {
         ctx.outcomeRecorded = true;
-        ctx.savedStats = RecordCareerOutcome(passed, ctx.incidents);
+        ctx.savedStats = RecordCareerOutcome(passed, ctx.incidents, ctx.specialty, ctx.seed);
     }
 
     var deathReasonFallback = (typeof SimState !== "undefined" && SimState && SimState.hemo && SimState.hemo.deathReason) ? SimState.hemo.deathReason : "UNRESOLVED CRISIS";
@@ -425,9 +503,29 @@ function BuildCareerDebrief(ctx, isPreview) {
     lines.push(outcomeLine);
     lines.push("====================================================");
     lines.push("Patient: " + ctx.ageStr + " " + ctx.demo.label + " (" + ctx.lbm + " kg) | " + ctx.surgery);
-    lines.push("Seed: " + (ctx.seed || "N/A") + " | Difficulty: " + (ctx.difficultyLabel || "Attending"));
+    lines.push("Seed: " + (ctx.seed || "N/A") + (ctx.seed === GetDailyCareerSeed() ? " [DAILY]" : "") + " | Difficulty: " + (ctx.difficultyLabel || "Attending"));
     lines.push("Specialty: " + (CAREER_SPECIALTY_LABELS[ctx.specialty] || ctx.specialty || "General"));
     lines.push("Traits: " + (ctx.traitsSummary.length ? ctx.traitsSummary.join(", ") : "Standard perioperative risk"));
+    lines.push("");
+
+    var minMapFloor = (ctx.demo && ctx.demo.cat === "neonatal") ? 38 : ((ctx.demo && ctx.demo.cat === "pediatric") ? 46 : 60);
+    var minMapSeen = Number.isFinite(ctx.minMapSeen) ? Math.round(ctx.minMapSeen) : Math.round(SimState.hemo.abpM || 0);
+    var minSpo2Seen = Number.isFinite(ctx.minSpo2Seen) ? Math.round(ctx.minSpo2Seen) : Math.round(SimState.gas.spo2 || 0);
+    var minTempSeen = Number.isFinite(ctx.minTempSeen) ? ctx.minTempSeen.toFixed(1) : (Number(SimState.hemo.temperature) || 36.8).toFixed(1);
+    var maxPipSeen = Number.isFinite(ctx.maxPipSeen) ? Math.round(ctx.maxPipSeen) : Math.round(SimState.resp.monPip || 0);
+    var totalIn = Math.round((SimState.fluids.totalLr || 0) + (SimState.fluids.totalNs || 0) + (SimState.fluids.totalPl || 0) + (SimState.fluids.totalAlb || 0) + (SimState.fluids.totalPrbc || 0));
+    var totalEbl = Math.round(SimState.fluids.totalEbl || 0);
+    var totalUo = Math.round(SimState.fluids.totalUo || 0);
+
+    lines.push("--- PERIOPERATIVE VITALS + HANDOFF REVIEW ---");
+    lines.push("MAP Excursion: nadir " + minMapSeen + " mmHg | time < " + minMapFloor + " mmHg: " + Math.round(ctx.mapLowSec || 0) + " s");
+    lines.push("SpO2 Excursion: nadir " + minSpo2Seen + "% | time < 90%: " + Math.round(ctx.spo2LowSec || 0) + " s");
+    lines.push("Temperature: nadir " + minTempSeen + " C | time < 35.8 C: " + Math.round(ctx.tempLowSec || 0) + " s | Peak PIP: " + maxPipSeen + " cmH2O");
+    lines.push("Fluids / Balance: In " + totalIn + " mL | EBL " + totalEbl + " mL | UO " + totalUo + " mL | Net " + (totalIn - totalEbl - totalUo) + " mL");
+    lines.push("End-Case State: Airway " + (SimState.airway.airwayStr || "none") + " | DoA " + Number(SimState.drugs.doa || 0).toFixed(2) + " | NMB " + Number(SimState.drugs.nmb || 0).toFixed(2) + " | Temp " + (Number(SimState.hemo.temperature) || 36.8).toFixed(1) + " C");
+    if (ctx.handoffNotes && ctx.handoffNotes.length > 0) {
+        lines.push("Handoff Critique: " + ctx.handoffNotes.join(" | "));
+    }
     lines.push("");
 
     lines.push("--- COMPLICATIONS AND INCIDENT DIAGNOSIS ---");
@@ -442,6 +540,10 @@ function BuildCareerDebrief(ctx, isPreview) {
             var src = inc.iatrogenic ? " (Iatrogenic / Reactive)" : " (Case Event)";
             lines.push((i + 1) + ". " + inc.def.name + " [" + inc.def.cat + "] " + tag + src);
             lines.push("   Onset: " + inc.startTimeStr + (inc.resolvedTimeStr ? (" -> Resolved: " + inc.resolvedTimeStr) : ""));
+            if (inc.def.clue) {
+                var wasHidden = Boolean(ctx.hiddenClueIds && ctx.hiddenClueIds[inc.def.id]);
+                lines.push("   Preop Link: " + (wasHidden ? "Hidden by difficulty setting" : "Charted in Preop") + " - " + inc.def.clue);
+            }
             lines.push("   Pathophysiology: " + (inc.def.explain || ""));
             lines.push("   Correct Management: " + (inc.def.fixSummary || ""));
             if (inc.badAction) {
@@ -457,6 +559,10 @@ function BuildCareerDebrief(ctx, isPreview) {
     var resCount = Object.keys(stats.resolved || {}).length;
     lines.push("--- CAREER LOGBOOK ---");
     lines.push("Cases Played: " + stats.played + " | Survived: " + stats.passed + " | Failed: " + stats.failed);
+    var spStat = stats.bySpecialty && stats.bySpecialty[ctx.specialty];
+    if (spStat) {
+        lines.push((CAREER_SPECIALTY_LABELS[ctx.specialty] || ctx.specialty) + ": " + spStat.passed + " / " + spStat.played + " survived");
+    }
     lines.push("Complication Compendium: " + encCount + " / " + totalKnown + " encountered (" + resCount + " mastered)");
 
     return lines.join("\n");
@@ -464,9 +570,10 @@ function BuildCareerDebrief(ctx, isPreview) {
 
 function AreComplicationsCompatible(existing, candidate) {
     var lethalArrest = { C58_vfib: 1, C59_asystole: 1 };
-    var shockGroup = { C43_hemorrhage: 1, C44_vasoplegia: 1, C45_cardiogenic: 1, C46_rv_failure: 1, C92_tamponade: 1, C87_pph: 1 };
-    var airwayGroup = { C21_cicv: 1, C25_laryngospasm: 1, C27_aspiration: 1, C28_bronchospasm: 1, C81_peds_spasm: 1, C86_ob_difficult_airway: 1 };
+    var shockGroup = { C43_hemorrhage: 1, C44_vasoplegia: 1, C45_cardiogenic: 1, C46_rv_failure: 1, C92_tamponade: 1, C87_pph: 1, C105_vae: 1 };
+    var airwayGroup = { C21_cicv: 1, C25_laryngospasm: 1, C27_aspiration: 1, C28_bronchospasm: 1, C81_peds_spasm: 1, C86_ob_difficult_airway: 1, C104_airway_fire: 1, C107_neck_hematoma: 1 };
     var mhGroup = { C17_mh_volatile: 1, C18_mh_succ: 1 };
+    var nxGroup = { C100_high_spinal: 1, C101_last_toxicity: 1, C102_failed_neuraxial: 1, C103_wet_tap: 1 };
 
     for (var i = 0; i < existing.length; i++) {
         var id = existing[i].def.id;
@@ -475,6 +582,7 @@ function AreComplicationsCompatible(existing, candidate) {
         if (shockGroup[id] && shockGroup[candidate.id]) return false;
         if (airwayGroup[id] && airwayGroup[candidate.id]) return false;
         if (mhGroup[id] && mhGroup[candidate.id]) return false;
+        if (nxGroup[id] && nxGroup[candidate.id]) return false;
     }
     return true;
 }
@@ -516,7 +624,7 @@ function PickEligibleComplications(ctx) {
         C76_overdose: 1, C77_diffusion_hypoxia: 1, C78_n2o_expansion: 1,
         C79_vap_empty: 1, C80_peep_collapse: 1, C84_peds_succ_hyperk: 1,
         C85_peds_overdose: 1, C91_heparin_bleed: 1, C98_premature_extub: 1,
-        C99_stage2_extub: 1
+        C99_stage2_extub: 1, C101_last_toxicity: 1, C106_transfusion_rxn: 1
     };
 
     var byPhase = { induction: [], maintenance: [], emergence: [] };
@@ -771,6 +879,10 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
                     : (hasMeasuredBp && measuredMap <= maxMapCap);
             case "needPipRelief":
                 return SimState.resp.monPip < 31 || SimState.vent.breathModeStr === "spontaneous" || !isConnected;
+            case "needAbxRedose":
+                return Boolean(SimState.case.timeInSec >= (r.startedAtSec || 0) && drugActive("Cefazolin", 0.01)) || abxAllergy;
+            case "needVolumeCheck":
+                return Number(SimState.fluids.totalPrbc || 0) > 0 || Number(SimState.fluids.totalAlb || 0) > 0 || (hasMeasuredBp && measuredMap >= minMapFloor + 5);
             case "readyToWake":
                 return SimState.drugs.doa < 0.50 && SimState.drugs.nmb < 0.30;
             default:
@@ -1004,6 +1116,24 @@ function StepSurgeonRequests(ctx, dt, isArrest) {
             msg2: "PIP still high (" + Math.round(SimState.resp.monPip) + " cmH2O).",
             msg3: "High peak pressure; correct now."
         };
+    } else if (isOperating && tpl.needsAbx && !abxAllergy && !ctx.askedAbxRedose && (ctx.activeSurgSec || 0) >= Math.max(240, Math.round(surgDur * 0.65))) {
+        ctx.askedAbxRedose = true;
+        cand = {
+            type: "needAbxRedose",
+            label: "Abx Redose",
+            msg1: "Case running long; redose Cefazolin?",
+            msg2: "Please confirm antibiotic redose.",
+            msg3: "Antibiotic redose overdue."
+        };
+    } else if (isOperating && !ctx.askedVolumeCheck && Number(SimState.fluids.totalEbl || 0) >= Math.round(500 * Math.max(0.15, (ctx.lbm || 70) / 70)) && Number(SimState.fluids.totalPrbc || 0) === 0 && Number(SimState.fluids.totalAlb || 0) === 0) {
+        ctx.askedVolumeCheck = true;
+        cand = {
+            type: "needVolumeCheck",
+            label: "Blood / Volume",
+            msg1: "Bleeding up to " + Math.round(SimState.fluids.totalEbl || 0) + " mL; blood/colloid ready?",
+            msg2: "Consider colloid or PRBC for ongoing loss.",
+            msg3: "Significant EBL without blood/colloid resuscitation."
+        };
     } else if (isClosing && (ctx.closingSec || 0) >= Math.min(closingDur - 20, closeGrace + 5) && (SimState.drugs.doa > 0.78 || SimState.drugs.nmb > 0.45) && !ctx.askedWake) {
         ctx.askedWake = true;
         cand = {
@@ -1153,6 +1283,17 @@ function GenerateCareerCase(opts) {
         askedWake: false,
         askedCheckBp: false,
         askedSedation: false,
+        askedAbxRedose: false,
+        askedVolumeCheck: false,
+        hiddenClueIds: {},
+        mapLowSec: 0,
+        minMapSeen: baseAbpM,
+        spo2LowSec: 0,
+        minSpo2Seen: baseSat,
+        tempLowSec: 0,
+        minTempSeen: 36.8,
+        maxPipSeen: template.pipBase || 22,
+        handoffNotes: [],
         incisionSec: 0,
         activeSurgSec: 0,
         closingSec: 0,
@@ -1198,8 +1339,13 @@ function GenerateCareerCase(opts) {
         clues.push("Family History: Cousin experienced severe unexplained hyperthermia under anesthesia.");
     }
     for (var ci = 0; ci < ctx.scheduled.length; ci++) {
-        if (ctx.scheduled[ci].def.clue && !randChance(diff.clueHideProb)) {
-            clues.push("Note: " + ctx.scheduled[ci].def.clue);
+        var scDef = ctx.scheduled[ci].def;
+        if (scDef.clue) {
+            if (!randChance(diff.clueHideProb)) {
+                clues.push("Note: " + scDef.clue);
+            } else {
+                ctx.hiddenClueIds[scDef.id] = true;
+            }
         }
     }
 
@@ -1308,7 +1454,7 @@ function GenerateCareerCase(opts) {
             "C76_overdose", "C77_diffusion_hypoxia", "C78_n2o_expansion",
             "C79_vap_empty", "C80_peep_collapse", "C84_peds_succ_hyperk",
             "C85_peds_overdose", "C91_heparin_bleed", "C98_premature_extub",
-            "C99_stage2_extub"
+            "C99_stage2_extub", "C101_last_toxicity", "C106_transfusion_rxn"
         ];
         for (var i = 0; i < catalog.length; i++) {
             var def = catalog[i];
@@ -1427,6 +1573,16 @@ function GenerateCareerCase(opts) {
             ctx.askedCheckBp = false;
             ctx.askedWake = false;
             ctx.askedSedation = false;
+            ctx.askedAbxRedose = false;
+            ctx.askedVolumeCheck = false;
+            ctx.mapLowSec = 0;
+            ctx.minMapSeen = baseAbpM;
+            ctx.spo2LowSec = 0;
+            ctx.minSpo2Seen = baseSat;
+            ctx.tempLowSec = 0;
+            ctx.minTempSeen = 36.8;
+            ctx.maxPipSeen = template.pipBase || 22;
+            ctx.handoffNotes = [];
             ctx.gaConversionTriggered = false;
             ctx.incisionSec = 0;
             ctx.activeSurgSec = 0;
@@ -1495,7 +1651,7 @@ function GenerateCareerCase(opts) {
                 surgDoneAt = SimState.case.timeInSec;
                 var hasActiveInc = ctx.incidents.some(function (inc) { return inc.status === "active"; });
                 if (!hasActiveInc) {
-                    SimState.case.currentState.whatNextMsg = "Surgery is complete. Ensure patient is warm, reversed (TOF 4/4), breathing spontaneously, awake, and extubate when safe.";
+                    SimState.case.currentState.whatNextMsg = "Surgery is complete. Extubate when ready, or click 'End Case + Debrief' in OR + Setup to finish handoff immediately.";
                     if (SimState.ui.showingWhatNowFlag && typeof ShowWhatNow === "function") ShowWhatNow();
                 }
             }
@@ -1574,12 +1730,25 @@ function GenerateCareerCase(opts) {
 
             StepSurgeonRequests(ctx, dt, isArrest);
 
+            var mapNow = Number.isFinite(SimState.hemo.abpM) ? SimState.hemo.abpM : 75;
+            var spo2NowTick = Number.isFinite(SimState.gas.spo2) ? SimState.gas.spo2 : 98;
+            var tempNowTick = Number.isFinite(SimState.hemo.temperature) ? SimState.hemo.temperature : 36.8;
+            var pipNowTick = Number.isFinite(SimState.resp.monPip) ? SimState.resp.monPip : 0;
+            var mapFloorTick = (demo.cat === "neonatal") ? 38 : ((demo.cat === "pediatric") ? 46 : 60);
+            ctx.minMapSeen = Math.min(ctx.minMapSeen, mapNow);
+            if (mapNow < mapFloorTick) ctx.mapLowSec += dt;
+            ctx.minSpo2Seen = Math.min(ctx.minSpo2Seen, spo2NowTick);
+            if (spo2NowTick < 90) ctx.spo2LowSec += dt;
+            ctx.minTempSeen = Math.min(ctx.minTempSeen, tempNowTick);
+            if (tempNowTick < 35.8) ctx.tempLowSec += dt;
+            ctx.maxPipSeen = Math.max(ctx.maxPipSeen, pipNowTick);
+
             if (hemo && hemo.dead && SimState.case.currentState.finalState === 0) {
                 ctx.failReason = hemo.deathReason || "Irreversible hypoxic-ischemic cardiac arrest";
                 SimState.case.currentState.finalState = -1;
                 SimState.case.gradeStr = "Fail";
                 ctx.outcomeRecorded = true;
-                ctx.savedStats = RecordCareerOutcome(false, ctx.incidents);
+                ctx.savedStats = RecordCareerOutcome(false, ctx.incidents, ctx.specialty, ctx.seed);
                 return;
             }
 
@@ -1588,19 +1757,19 @@ function GenerateCareerCase(opts) {
             var minHr = (demo.cat === "neonatal") ? 85 : ((demo.cat === "pediatric") ? 65 : 45);
             var minMap = (demo.cat === "neonatal") ? 40 : ((demo.cat === "pediatric") ? 48 : 55);
             var pureNeuraxialDone = !nxTick.convertedToGa && !ctx.hadAdvancedAirway && ((ctx.technique === "spinal" || ctx.technique === "epidural") || (nxTick.placed && (nxTick.blockLevel || 0) >= 6));
-            var doaPass = pureNeuraxialDone ? (SimState.drugs.doa < 0.40) : (SimState.drugs.doa < 0.25);
+            var doaPass = pureNeuraxialDone ? (SimState.drugs.doa < 0.45) : (SimState.drugs.doa < 0.35);
             var stableAwake = (SimState.case.surgeonModeStr === "done") && allResolved && extubated &&
-                doaPass && SimState.drugs.nmb < 0.15 && SimState.gas.spo2 >= 92 && SimState.hemo.abpM >= minMap && SimState.hemo.hr >= minHr && SimState.resp.alvRr >= 6;
+                doaPass && SimState.drugs.nmb < 0.22 && SimState.gas.spo2 >= 92 && SimState.hemo.abpM >= minMap && SimState.hemo.hr >= minHr && SimState.resp.alvRr >= 6;
 
             ctx.stableRecoverySec = stableAwake ? (ctx.stableRecoverySec + dt) : 0;
-            if (ctx.stableRecoverySec >= 10) {
+            if (ctx.stableRecoverySec >= 5) {
                 SimState.case.score = Math.min(1000, SimState.case.score + 400);
                 var reqPoints = (SimState.case.currentCase && SimState.case.currentCase.possiblePoints) ? (SimState.case.currentCase.possiblePoints * 0.7) : 700;
                 var careerPassed = (SimState.case.score >= reqPoints);
                 SimState.case.currentState.finalState = 1;
                 SimState.case.gradeStr = careerPassed ? "Pass" : "Fail";
                 ctx.outcomeRecorded = true;
-                ctx.savedStats = RecordCareerOutcome(careerPassed, ctx.incidents);
+                ctx.savedStats = RecordCareerOutcome(careerPassed, ctx.incidents, ctx.specialty, ctx.seed);
             }
         },
         debrief: function (isPreview) {
@@ -1647,6 +1816,73 @@ function CareerDebug() {
         whatNextMsg: SimState.case.currentState.whatNextMsg
     });
     console.log(BuildCareerDebrief(ctx, true));
+}
+
+/**
+ * Finalizes an active Career Mode case immediately on user request after closure, evaluating handoff state into the debrief.
+ * @return {boolean} True when the case was finalized and debrief triggered.
+ */
+function CompleteCareerCaseNow() {
+    if (!SimState || !SimState.case || !SimState.case.currentCase) return false;
+    var cc = SimState.case.currentCase;
+    var ctx = cc.ctx;
+    if (!ctx) {
+        if (typeof ShowDebriefOverlay === "function") ShowDebriefOverlay();
+        return true;
+    }
+    if (SimState.case.currentState && SimState.case.currentState.finalState !== 0) {
+        if (typeof ShowDebriefOverlay === "function") ShowDebriefOverlay();
+        return true;
+    }
+    var notes = [];
+    var penalty = 0;
+    var activeInc = ctx.incidents.filter(function (inc) { return inc.status === "active"; });
+    if (activeInc.length > 0) {
+        penalty += 200 * activeInc.length;
+        notes.push("Unresolved crisis at handoff (" + activeInc.length + ")");
+    }
+    if ((SimState.drugs.nmb || 0) >= 0.25) {
+        penalty += 120;
+        notes.push("Incomplete NMB reversal (NMB " + Number(SimState.drugs.nmb).toFixed(2) + ")");
+    }
+    if ((SimState.drugs.doa || 0) >= 0.50) {
+        penalty += 60;
+        notes.push("Deep anesthesia at handoff (DoA " + Number(SimState.drugs.doa).toFixed(2) + ")");
+    }
+    if ((SimState.hemo.temperature || 36.8) < 35.8) {
+        penalty += 40;
+        notes.push("Hypothermia at handoff (" + Number(SimState.hemo.temperature).toFixed(1) + " C)");
+    }
+    var minMapFloor = (ctx.demo && ctx.demo.cat === "neonatal") ? 38 : ((ctx.demo && ctx.demo.cat === "pediatric") ? 46 : 60);
+    if ((SimState.hemo.abpM || 0) < minMapFloor) {
+        penalty += 80;
+        notes.push("Hypotension at handoff (MAP " + Math.round(SimState.hemo.abpM || 0) + " mmHg)");
+    }
+    if ((SimState.gas.spo2 || 0) < 92) {
+        penalty += 100;
+        notes.push("Hypoxemia at handoff (SpO2 " + Math.round(SimState.gas.spo2 || 0) + "%)");
+    }
+    if (notes.length === 0) {
+        notes.push("Clean handoff: warm, stable, reversed, and oxygenated.");
+    }
+    ctx.handoffNotes = notes;
+    var bonus = Math.max(0, 400 - penalty);
+    SimState.case.score = Math.max(0, Math.min(cc.possiblePoints || 1000, SimState.case.score + bonus));
+    var reqPoints = (cc.possiblePoints || 1000) * 0.7;
+    var passed = (activeInc.length === 0 && SimState.case.score >= reqPoints);
+    SimState.case.currentState.finalState = passed ? 1 : -1;
+    SimState.case.gradeStr = passed ? "Pass" : "Fail";
+    if (!passed && activeInc.length > 0 && !ctx.failReason) {
+        ctx.failReason = "Unresolved crisis at handoff: " + activeInc[0].def.name;
+    }
+    ctx.outcomeRecorded = true;
+    ctx.savedStats = RecordCareerOutcome(passed, ctx.incidents, ctx.specialty, ctx.seed);
+    if (typeof FinalizeCaseOutcome === "function") {
+        FinalizeCaseOutcome();
+    } else if (typeof ShowDebriefOverlay === "function") {
+        ShowDebriefOverlay();
+    }
+    return true;
 }
 
 RegisterCase({

@@ -310,6 +310,16 @@ var DrugInfo = {
             effect: "none", mag: 0, sec: 900, od: 6
         }),
         makeDrug({
+            name: "LipidEmulsion", cat: "Antidote",
+            action: "20% intravenous lipid emulsion; scavenges lipophilic local anesthetics and supports myocardial fatty-acid metabolism.",
+            use: "Local anesthetic systemic toxicity (LAST) with CNS or cardiac collapse.",
+            dose: "1.5 mL/kg IV bolus (max ~100 mL), then 0.25 mL/kg/min infusion.",
+            risk: "Pancreatitis, interference with lab assays, mild transient volume load.",
+            bDoses: [0, 10, 25, 50, 75, 100, 150, 200], bE100: 1.5, bUnit: "mL",
+            iDoses: [0, 0.1, 0.25, 0.5], iE100: 0.25, iUnit: "mL/kg/min",
+            effect: "none", mag: 0, sec: 1200, od: 12
+        }),
+        makeDrug({
             name: "Magnesium", cat: "Electrolyte",
             action: "Physiologic Ca2+ antagonist; membrane stabilizer, bronchodilator, potentiates NMB.",
             use: "Torsades de pointes, refractory arrhythmias, eclampsia, severe asthma.",
@@ -326,6 +336,15 @@ var DrugInfo = {
             risk: "Transient volume overload followed by hypovolemia.",
             bDoses: [0, 5, 10, 12.5, 15, 20, 25, 35, 50], bE100: 1, bUnit: "gm",
             effect: "none", mag: 0, sec: 900, od: 4
+        }),
+        makeDrug({
+            name: "MethyleneBlue", cat: "Antidote",
+            action: "Guanylate cyclase inhibitor; restores nitric-oxide-mediated vascular smooth muscle tone.",
+            use: "Refractory intraoperative vasoplegia unresponsive to catecholamines and vasopressin.",
+            dose: "1-2 mg/kg IV over 10-20 min.",
+            risk: "Transient SpO2 artifact, serotonin syndrome with SSRIs, methemoglobinemia at high doses.",
+            bDoses: [0, 10, 25, 50, 75, 100, 125, 150], bE100: 1.5, bUnit: "mg",
+            effect: "none", mag: 0, sec: 1800, od: 7
         }),
         makeDrug({
             name: "Metoprolol", cat: "Antihypertensive",
@@ -789,6 +808,8 @@ var ISO_DRUG_STYLES = {
     "Albuterol":       { color: "#F1F5F9", border: "#334155", text: "#0B0F14", stripe: false, label: "Bronchodilator" },
     "Dexmedetomidine": { color: "#F1F5F9", border: "#334155", text: "#0B0F14", stripe: false, label: "Alpha-2 Sedative" },
     "Dantrolene":      { color: "#F1F5F9", border: "#334155", text: "#0B0F14", stripe: false, label: "MH Antidote" },
+    "LipidEmulsion":   { color: "#F1F5F9", border: "#334155", text: "#0B0F14", stripe: false, label: "LAST Antidote" },
+    "MethyleneBlue":   { color: "#F1F5F9", border: "#334155", text: "#0B0F14", stripe: false, label: "Vasoplegia Rescue" },
     "Dexamethasone":   { color: "#F1F5F9", border: "#334155", text: "#0B0F14", stripe: false, label: "Corticosteroid" },
     "Hydrocortisone":  { color: "#F1F5F9", border: "#334155", text: "#0B0F14", stripe: false, label: "Corticosteroid" },
     "Diphenhydramine": { color: "#F1F5F9", border: "#334155", text: "#0B0F14", stripe: false, label: "Antihistamine" },
@@ -898,4 +919,15 @@ function ApplyIsoStripeStyle(el, nameStr) {
     el.style.backgroundImage = info.bgImage;
     el.style.borderLeft = "3px solid " + info.borderColor;
     el.style.color = info.textColor;
+}
+
+/**
+ * Formats an internal DrugInfo nameStr for spaced display in UI lists and labels.
+ * @param {string} nameStr Internal drug identifier.
+ * @return {string} Human-readable spaced display name.
+ */
+function FormatDrugDisplayName(nameStr) {
+    if (!nameStr || typeof nameStr !== "string") return "";
+    if (nameStr === "Dextrose50") return "Dextrose 50%";
+    return nameStr.replace(/([a-z])([A-Z])/g, "$1 $2");
 }

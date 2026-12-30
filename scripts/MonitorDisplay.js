@@ -440,7 +440,14 @@ function InitCustomSelects() {
                     opt.style.cursor = "default";
                 }
                 if (hasIso) {
-                    var isoInfo = BuildIsoStyleInfo(sel.options[idx].text);
+                    var isoKey = sel.options[idx].value;
+                    if (sel.id === "selDrugList") {
+                        var dIdx = parseInt(sel.options[idx].value, 10);
+                        isoKey = (typeof DrugInfo !== "undefined" && DrugInfo.Drugs && DrugInfo.Drugs[dIdx])
+                            ? DrugInfo.Drugs[dIdx].nameStr
+                            : sel.options[idx].text;
+                    }
+                    var isoInfo = BuildIsoStyleInfo(isoKey);
                     var sw = document.createElement("span");
                     sw.className = "csp-iso-swatch";
                     sw.style.backgroundColor = isoInfo.swatchBgColor;
@@ -659,6 +666,28 @@ function BootAnesthSim() {
             if (typeof OpenOverlay === "function") OpenOverlay("logbook");
         });
     }
+    if ($("menuCrisisCards")) {
+        $("menuCrisisCards").observe("click", function () {
+            var po = $("divPauseOverlay");
+            if (po && po.style.display !== "none") {
+                CloseOverflowMenu();
+                return;
+            }
+            CloseOverflowMenu();
+            if (typeof ToggleOverlay === "function") ToggleOverlay("cards");
+        });
+    }
+    if ($("menuSettings")) {
+        $("menuSettings").observe("click", function () {
+            var po = $("divPauseOverlay");
+            if (po && po.style.display !== "none") {
+                CloseOverflowMenu();
+                return;
+            }
+            CloseOverflowMenu();
+            if (typeof ToggleOverlay === "function") ToggleOverlay("settings");
+        });
+    }
     if ($("menuDebriefCase")) {
         $("menuDebriefCase").observe("click", function () {
             var po = $("divPauseOverlay");
@@ -738,6 +767,8 @@ function BootAnesthSim() {
             }
         }, true);
     });
+    LoadWorkstationSettings();
+    document.addEventListener("keydown", HandleWorkstationShortcut);
 
     $("btnGo").hide();
     $("selNbpInterval").hide();
@@ -751,6 +782,102 @@ function BootAnesthSim() {
         SyncAnesthesiaMachineUI();
     }
     ShowNewCaseScreen();
+}
+
+var WORKSTATION_SETTINGS_KEY = "anesthSimSettings_v1";
+
+/**
+ * Loads persisted workstation settings such as keyboard shortcut enablement.
+ */
+function LoadWorkstationSettings() {
+    if (!SimState || !SimState.ui) return;
+    try {
+        var raw = localStorage.getItem(WORKSTATION_SETTINGS_KEY);
+        if (!raw) return;
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.shortcutsEnabled === "boolean") {
+            SimState.ui.shortcutsEnabled = parsed.shortcutsEnabled;
+        }
+    } catch (e) { }
+}
+
+/**
+ * Persists workstation settings under a dedicated versioned localStorage key.
+ */
+function SaveWorkstationSettings() {
+    if (!SimState || !SimState.ui) return;
+    try {
+        localStorage.setItem(WORKSTATION_SETTINGS_KEY, JSON.stringify({
+            shortcutsEnabled: SimState.ui.shortcutsEnabled !== false
+        }));
+    } catch (e) { }
+}
+
+/**
+ * Handles OR workstation keyboard shortcuts when focus is outside form fields.
+ * @param {KeyboardEvent} e Keydown event from document listener.
+ */
+function HandleWorkstationShortcut(e) {
+    if (!e || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (SimState && SimState.ui && SimState.ui.shortcutsEnabled === false) return;
+    var t = e.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+
+    var key = e.key || "";
+    var lower = key.toLowerCase();
+    var running = Boolean(SimState && SimState.case && SimState.case.running);
+    var po = $("divPauseOverlay");
+    var pausedOverlayOpen = Boolean(po && po.style.display !== "none");
+
+    if (e.code === "Space" && running) {
+        e.preventDefault();
+        if (typeof ClickBtnTime === "function") ClickBtnTime();
+        return;
+    }
+    if (pausedOverlayOpen) return;
+
+    if (lower === "a" && running) {
+        e.preventDefault();
+        if (typeof AcknowledgeAlarms === "function") AcknowledgeAlarms();
+        return;
+    }
+    if (lower === "b" && running) {
+        var btnGo = $("btnGo");
+        if (btnGo && !btnGo.disabled && btnGo.style.display !== "none" && typeof GoNbp === "function") {
+            e.preventDefault();
+            GoNbp();
+        }
+        return;
+    }
+    if ((key === "?" || lower === "h") && running) {
+        e.preventDefault();
+        if (typeof ToggleOverlay === "function") ToggleOverlay("help");
+        return;
+    }
+    if (e.shiftKey && lower === "c") {
+        e.preventDefault();
+        if (typeof ToggleOverlay === "function") ToggleOverlay("cards");
+        return;
+    }
+    if (e.shiftKey && lower === "r" && running) {
+        e.preventDefault();
+        if (typeof ToggleOverlay === "function") ToggleOverlay("resus");
+        return;
+    }
+    if (running && !e.shiftKey && (lower === "q" || lower === "w" || lower === "e" || lower === "r")) {
+        e.preventDefault();
+        var tabMap = { q: "airway", w: "drugs", e: "chart", r: "or" };
+        if (typeof SwitchWorkspaceTab === "function") SwitchWorkspaceTab(tabMap[lower]);
+        return;
+    }
+    if (running && !e.shiftKey && key >= "1" && key <= "5") {
+        var slotIdx = parseInt(key, 10) - 1;
+        var slotBtn = $("btnQuickDrug" + slotIdx);
+        if (slotBtn && !slotBtn.disabled) {
+            e.preventDefault();
+            slotBtn.click();
+        }
+    }
 }
 
 if (document.readyState === "loading") {

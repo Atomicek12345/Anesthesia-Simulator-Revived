@@ -274,6 +274,8 @@ var PkProfiles = {
     "Amiodarone":      { k10: 0.0003, k12: 0.0018, k21: 0.0007, k13: 0.0004, k31: 0.00003, ke0: 0.006, bolusGain: 1.80, gamma: 1.5, emaxScale: 2.2, infE100: 10, cls: "antiarrhythmic" },
     "Lidocaine":       { k10: 0.0018, k12: 0.0028, k21: 0.0011, k13: 0.0004, k31: 0.00006, ke0: 0.016, bolusGain: 1.80, gamma: 1.5, emaxScale: 2.0, infE100: 4,  cls: "antiarrhythmic" },
     "Dantrolene":      { k10: 0.0004, k12: 0.0015, k21: 0.0006, k13: 0.0003, k31: 0.00004, ke0: 0.008, bolusGain: 1.80, gamma: 1.8, emaxScale: 1.5, cls: "mh_antidote" },
+    "LipidEmulsion":   { k10: 0.0005, k12: 0.0018, k21: 0.0007, k13: 0.0003, k31: 0.00004, ke0: 0.024, bolusGain: 1.75, gamma: 1.4, emaxScale: 2.2, cls: "last_antidote" },
+    "MethyleneBlue":   { k10: 0.0006, k12: 0.0016, k21: 0.0007, k13: 0.0003, k31: 0.00005, ke0: 0.014, bolusGain: 1.80, gamma: 1.4, emaxScale: 2.0, cls: "vasoplegia_rescue" },
     "Heparin":         { k10: 0.0005, k12: 0.0012, k21: 0.0006, k13: 0.0002, k31: 0.00004, ke0: 0.020, bolusGain: 1.80, gamma: 1.4, emaxScale: 1.5, cls: "anticoagulant" },
     "Protamine":       { k10: 0.0015, k12: 0.0020, k21: 0.0008, k13: 0.0003, k31: 0.00005, ke0: 0.028, bolusGain: 1.75, gamma: 1.5, emaxScale: 1.8, cls: "rev_heparin" },
     "Magnesium":       { k10: 0.0012, k12: 0.0025, k21: 0.0010, k13: 0.0004, k31: 0.00006, ke0: 0.015, bolusGain: 1.80, gamma: 1.5, emaxScale: 2.0, cls: "antiarrhythmic" },
@@ -360,6 +362,8 @@ function EnsureDrugIndexCache() {
         Furosemide:      SafeDrugIndex("Furosemide"),
         Mannitol:        SafeDrugIndex("Mannitol"),
         Dantrolene:      SafeDrugIndex("Dantrolene"),
+        LipidEmulsion:   SafeDrugIndex("LipidEmulsion"),
+        MethyleneBlue:   SafeDrugIndex("MethyleneBlue"),
         Adenosine:       SafeDrugIndex("Adenosine"),
         Amiodarone:      SafeDrugIndex("Amiodarone"),
         Magnesium:       SafeDrugIndex("Magnesium"),
@@ -1699,6 +1703,9 @@ function StepPhysiologyDrugs(dt) {
     var lidoCe  = GetDrugCe(CachedDrugIdx.Lidocaine);
     var magCe   = GetDrugCe(CachedDrugIdx.Magnesium);
     var danCe   = GetDrugCe(CachedDrugIdx.Dantrolene);
+    var lipidCe = GetDrugCe(CachedDrugIdx.LipidEmulsion);
+    var mbCe    = GetDrugCe(CachedDrugIdx.MethyleneBlue);
+    var effLidoToxCe = Math.max(0, lidoCe - lipidCe * 1.45);
     var hydCe   = GetDrugCe(CachedDrugIdx.Hydrocortisone);
     var furCe   = GetDrugCe(CachedDrugIdx.Furosemide);
     var proCe   = GetDrugCe(CachedDrugIdx.Protamine);
@@ -1830,6 +1837,9 @@ function StepPhysiologyDrugs(dt) {
     if (hydCe > 0.25 && targetSvr < 0.75) {
         targetSvr += Math.min(0.18, hydCe * 0.10);
     }
+    if (mbCe > 0.05 && targetSvr < 1.15) {
+        targetSvr += Math.min(0.32, mbCe * 0.26);
+    }
     if (sympComp > 0) {
         var alphaBlunt = Math.max(0.25, 1.0 - 0.35 * labCe);
         targetSvr += 0.36 * Math.min(1.1, sympComp) * alphaBlunt * acidCatSens;
@@ -1845,7 +1855,7 @@ function StepPhysiologyDrugs(dt) {
     targetInotropy -= Math.min(0.75, 0.16 * Math.max(0, propCe - 0.8));
     targetInotropy -= Math.min(0.55, 0.13 * SimState.gas.mac);
     targetInotropy -= Math.min(0.45, 0.08 * etomCe);
-    if (lidoCe > 2.0) targetInotropy -= Math.min(0.75, (lidoCe - 2.0) * 0.26);
+    if (effLidoToxCe > 2.0) targetInotropy -= Math.min(0.75, (effLidoToxCe - 2.0) * 0.26);
     if (acidPh < 7.18) targetInotropy -= Math.min(0.55, (7.18 - acidPh) * 1.15);
     if (hemo.ischemiaLoad > 0.4) targetInotropy -= Math.min(0.60, (hemo.ischemiaLoad - 0.4) * 0.26);
     if (spo2Now < 78) targetInotropy -= Math.min(0.55, (78 - spo2Now) * 0.018);
@@ -1884,7 +1894,7 @@ function StepPhysiologyDrugs(dt) {
         var lidoCap = Math.min(2.0, lidoCe);
         if (SimState.hemo.baseHr > 85) targetDeltaHr -= lidoCap * Math.min(12, (SimState.hemo.baseHr - 85) * 0.35);
         if (SimState.gas.mac + hypnoticMic > 0.4) targetMic += Math.min(0.18, lidoCap * 0.12);
-        if (lidoCe > 2.4) targetDeltaHr -= Math.min(60, (lidoCe - 2.4) * 18.0);
+        if (effLidoToxCe > 2.4) targetDeltaHr -= Math.min(60, (effLidoToxCe - 2.4) * 18.0);
     }
     if (diphCe > 0.2) targetMic += Math.min(0.18, diphCe * 0.10);
     targetNmb += Math.min(0.45, magCe * 0.22) + Math.min(0.35, danCe * 0.18);
@@ -1943,14 +1953,14 @@ function StepPhysiologyDrugs(dt) {
     if (unopposedK > 0) targetEctopy += unopposedK * 0.25;
     if (stMax > 0.8) targetEctopy += (stMax - 0.8) * 0.28;
     if (catechoLoad > 1.1) targetEctopy += (catechoLoad - 1.1) * 0.28;
-    if (lidoCe > 2.4) targetEctopy += (lidoCe - 2.4) * 0.32;
+    if (effLidoToxCe > 2.4) targetEctopy += (effLidoToxCe - 2.4) * 0.32;
     if (PrpLaryngospasm > 0.5) targetEctopy += (PrpLaryngospasm - 0.5) * 0.65;
     if (gluNow < 38) targetEctopy += (38 - gluNow) * 0.03;
     targetEctopy = Math.max(0, Math.min(0.95, targetEctopy));
     PddEctopyRisk += DtAlpha(dt, 4.48) * (targetEctopy - PddEctopyRisk);
 
     var adeCe = GetDrugCe(CachedDrugIdx.Adenosine);
-    ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaBlockLoad, ccbLoad, acidPh, tempNow, lidoCe, gluNow, adeCe, antiMuscCe, awakeStim, spo2Now);
+    ProcessDynamicArrhythmia(dt, lbm, catechoLoad, unopposedK, stMax, betaBlockLoad, ccbLoad, acidPh, tempNow, effLidoToxCe, gluNow, adeCe, antiMuscCe, awakeStim, spo2Now);
 
     // 11. Physiological Variability
     SimState.hemo.physPhase += dt;
@@ -2147,7 +2157,7 @@ function StepPhysiologyDrugs(dt) {
         // (Scripted C58_vfib / C59_asystole also manage their own onTick; DynamicArrhythmia handles VFib/VTach shocks)
         var hasResusEffort = (SimState.hemo.doingCprFlag || epiCe >= 0.25 || vasoCe >= 0.25);
         var perfRestored = (calcMap >= minPerfMap + 8 && effCoRatio >= 0.24 && calcPulseP >= 6.5);
-        var metabolicSafe = spo2Now >= 65 && acidPh >= 6.90 && tempNow >= 30.5 && !PrpPneumothorax && gluNow >= 32 && unopposedK < 1.8 && lidoCe < 2.8 && totalBbCcb < 2.2;
+        var metabolicSafe = spo2Now >= 65 && acidPh >= 6.90 && tempNow >= 30.5 && !PrpPneumothorax && gluNow >= 32 && unopposedK < 1.8 && effLidoToxCe < 2.8 && totalBbCcb < 2.2;
 
         if (hemo.peaActive && hasResusEffort && perfRestored && metabolicSafe) {
             hemo.roscSec += dt;
@@ -3562,7 +3572,15 @@ function LatchBreathAgm() {
     r.agmExpiredValid = true;
     r.agmNoBreathSec = 0;
 
-    SimState.gas.etCo2 = r.pendingEtCO2 || 0;
+    var bv = (SimState.monitor && SimState.monitor.synth && SimState.monitor.synth.breathVar)
+        ? SimState.monitor.synth.breathVar
+        : null;
+    var etCo2Val = r.pendingEtCO2 || 0;
+    if (bv && SimState.vent.breathModeStr === "spontaneous" && etCo2Val > 0) {
+        var co2Mul = Math.max(0.75, Math.min(1.25, bv.co2Amp || 1.0));
+        etCo2Val = Math.max(0, Math.min(120, etCo2Val * co2Mul));
+    }
+    SimState.gas.etCo2 = etCo2Val;
     SimState.gas.feO2 = r.pendingFeO2 || 21;
     SimState.gas.feAgt = r.pendingFeAgt || 0;
     SimState.gas.feN2O = r.pendingFeN2O || 0;

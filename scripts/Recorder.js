@@ -409,6 +409,214 @@ function DownloadCaseLog() {
     }
 }
 
+/**
+ * Escapes text for safe insertion into generated HTML and SVG record output.
+ * @param {string|number} val Raw value.
+ * @return {string} HTML-escaped string.
+ */
+function EscapeHtmlRecord(val) {
+    return String(val === undefined || val === null ? "" : val)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+/**
+ * Builds a self-contained inline SVG trend plot for printable anesthetic records.
+ * @return {string} SVG markup string representing HR, BP, SpO2, EtCO2, and MAC trends.
+ */
+function BuildPrintableTrendSvg() {
+    var w = 720;
+    var h = 220;
+    var padL = 36;
+    var padR = 36;
+    var padT = 22;
+    var padB = 34;
+    var pw = w - padL - padR;
+    var ph = h - padT - padB;
+    var samples = Array.isArray(AimsSamples) ? AimsSamples : [];
+    var bps = Array.isArray(AimsBpPoints) ? AimsBpPoints : [];
+    var evs = Array.isArray(AimsEvents) ? AimsEvents : [];
+    var lastT = samples.length > 0 ? (samples[samples.length - 1].t || 0) : (SimState.case.timeInSec || 0);
+    var maxT = Math.max(120, Math.ceil(lastT / 60) * 60);
+    var maxSbp = 180;
+    for (var b = 0; b < bps.length; b++) {
+        if (bps[b] && bps[b].sbp > maxSbp) maxSbp = bps[b].sbp;
+    }
+    var yMax = Math.min(300, Math.max(200, Math.ceil((maxSbp + 10) / 50) * 50));
+
+    function xAt(t) { return padL + (Math.max(0, Math.min(maxT, t)) / maxT) * pw; }
+    function yAt(v) { return padT + ph - (Math.max(0, Math.min(yMax, v)) / yMax) * ph; }
+    function yMac(m) { return padT + ph - (Math.max(0, Math.min(3.0, m)) / 3.0) * ph; }
+
+    var parts = [
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="height:auto;display:block;background:#ffffff;border:1px solid #cbd5e1;font-family:Arial,sans-serif;">'
+    ];
+    for (var yv = 0; yv <= yMax; yv += 50) {
+        var gy = yAt(yv).toFixed(1);
+        parts.push('<line x1="' + padL + '" y1="' + gy + '" x2="' + (w - padR) + '" y2="' + gy + '" stroke="#e2e8f0" stroke-width="1"/>');
+        parts.push('<text x="4" y="' + (parseFloat(gy) + 3).toFixed(1) + '" font-size="9" fill="#475569">' + yv + '</text>');
+    }
+    var stepSec = maxT > 900 ? 300 : (maxT > 300 ? 120 : 60);
+    for (var ts = 0; ts <= maxT; ts += stepSec) {
+        var tx = xAt(ts).toFixed(1);
+        parts.push('<line x1="' + tx + '" y1="' + padT + '" x2="' + tx + '" y2="' + (padT + ph) + '" stroke="#f1f5f9" stroke-width="1"/>');
+        parts.push('<text x="' + (parseFloat(tx) - 6).toFixed(1) + '" y="' + (padT + ph + 13) + '" font-size="9" fill="#475569">' + Math.floor(ts / 60) + 'm</text>');
+    }
+    parts.push('<rect x="' + padL + '" y="' + padT + '" width="' + pw + '" height="' + ph + '" fill="none" stroke="#94a3b8" stroke-width="1"/>');
+
+    function poly(key, stroke, width, dash, mapper) {
+        if (samples.length === 0) return "";
+        var pts = [];
+        for (var i = 0; i < samples.length; i++) {
+            var sx = xAt(samples[i].t || 0).toFixed(1);
+            var sy = (mapper ? mapper(samples[i][key] || 0) : yAt(samples[i][key] || 0)).toFixed(1);
+            pts.push(sx + "," + sy);
+        }
+        return '<polyline fill="none" stroke="' + stroke + '" stroke-width="' + width + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") + ' points="' + pts.join(" ") + '"/>';
+    }
+
+    parts.push(poly("mac", "#7c3aed", 1.3, "4,3", yMac));
+    parts.push(poly("spo2", "#0f766e", 1.5, "", null));
+    parts.push(poly("etco2", "#b45309", 1.4, "", null));
+    parts.push(poly("hr", "#15803d", 1.8, "", null));
+
+    for (var bi = 0; bi < bps.length; bi++) {
+        var bp = bps[bi];
+        if (!bp) continue;
+        var bx = xAt(bp.t || 0);
+        var ys = yAt(bp.sbp || 0);
+        var yd = yAt(bp.dbp || 0);
+        parts.push('<line x1="' + bx.toFixed(1) + '" y1="' + ys.toFixed(1) + '" x2="' + bx.toFixed(1) + '" y2="' + yd.toFixed(1) + '" stroke="#dc2626" stroke-width="1" stroke-opacity="0.5"/>');
+        parts.push('<polyline fill="none" stroke="#dc2626" stroke-width="1.3" points="' + (bx - 3).toFixed(1) + ',' + (ys - 3).toFixed(1) + ' ' + bx.toFixed(1) + ',' + ys.toFixed(1) + ' ' + (bx + 3).toFixed(1) + ',' + (ys - 3).toFixed(1) + '"/>');
+        parts.push('<polyline fill="none" stroke="#dc2626" stroke-width="1.3" points="' + (bx - 3).toFixed(1) + ',' + (yd + 3).toFixed(1) + ' ' + bx.toFixed(1) + ',' + yd.toFixed(1) + ' ' + (bx + 3).toFixed(1) + ',' + (yd + 3).toFixed(1) + '"/>');
+    }
+
+    for (var ei = 0; ei < Math.min(evs.length, 40); ei++) {
+        var ev = evs[ei];
+        if (!ev) continue;
+        var ex = xAt(ev.t || 0).toFixed(1);
+        parts.push('<line x1="' + ex + '" y1="' + (padT + ph) + '" x2="' + ex + '" y2="' + (padT + ph + 4) + '" stroke="#1e293b" stroke-width="1"/>');
+    }
+
+    parts.push('<text x="' + padL + '" y="14" font-size="10" font-weight="bold" fill="#15803d">HR</text>');
+    parts.push('<text x="' + (padL + 36) + '" y="14" font-size="10" font-weight="bold" fill="#dc2626">BP (v/^)</text>');
+    parts.push('<text x="' + (padL + 98) + '" y="14" font-size="10" font-weight="bold" fill="#0f766e">SpO2</text>');
+    parts.push('<text x="' + (padL + 144) + '" y="14" font-size="10" font-weight="bold" fill="#b45309">EtCO2</text>');
+    parts.push('<text x="' + (padL + 194) + '" y="14" font-size="10" font-weight="bold" fill="#7c3aed">MAC (right 0-3)</text>');
+    parts.push('<text x="' + (w - padR + 4) + '" y="' + (yMac(3) + 3).toFixed(1) + '" font-size="9" fill="#7c3aed">3M</text>');
+    parts.push('<text x="' + (w - padR + 4) + '" y="' + (yMac(2) + 3).toFixed(1) + '" font-size="9" fill="#7c3aed">2M</text>');
+    parts.push('<text x="' + (w - padR + 4) + '" y="' + (yMac(1) + 3).toFixed(1) + '" font-size="9" fill="#7c3aed">1M</text>');
+    if (samples.length === 0) {
+        parts.push('<text x="' + (w / 2) + '" y="' + (padT + ph / 2) + '" text-anchor="middle" font-size="11" fill="#64748b">No trend samples recorded yet</text>');
+    }
+    parts.push("</svg>");
+    return parts.join("");
+}
+
+/**
+ * Generates a standalone printable HTML anesthetic record with trend SVG and timeline.
+ * @param {boolean} includeDiag True post-case to reveal diagnostic complication entries.
+ * @return {string} Complete HTML document string safe for download or preview.
+ */
+function BuildPrintableRecordHtml(includeDiag) {
+    var c = (SimState && SimState.case && SimState.case.currentCase) ? SimState.case.currentCase : null;
+    var title = (c && c.title) ? c.title : "Anevia Simulator Case";
+    var lbm = (c && c.leanBodyMass) ? c.leanBodyMass : 70;
+    var scoreVal = (SimState && SimState.case && typeof SimState.case.score === "number") ? SimState.case.score : 0;
+    var possibleVal = (c && c.possiblePoints) ? c.possiblePoints : 1000;
+    var grade = (SimState && SimState.case && SimState.case.gradeStr) ? SimState.case.gradeStr : "Incomplete";
+    var samples = Array.isArray(AimsSamples) ? AimsSamples : [];
+    var events = GetFilteredTimelineEvents("all", Boolean(includeDiag));
+
+    var minHr = 999, maxHr = 0, minSpo2 = 999, minTemp = 999, maxTemp = 0;
+    for (var i = 0; i < samples.length; i++) {
+        var s = samples[i];
+        if (!s) continue;
+        if (s.hr > 0 && s.hr < minHr) minHr = s.hr;
+        if (s.hr > maxHr) maxHr = s.hr;
+        if (s.spo2 > 0 && s.spo2 < minSpo2) minSpo2 = s.spo2;
+        if (s.temp > 0 && s.temp < minTemp) minTemp = s.temp;
+        if (s.temp > maxTemp) maxTemp = s.temp;
+    }
+
+    var rowHtml = [];
+    for (var j = 0; j < events.length; j++) {
+        var ev = events[j];
+        rowHtml.push(
+            "<tr><td>" + EscapeHtmlRecord(ev.timeStr || "00:00") + "</td>" +
+            "<td>" + EscapeHtmlRecord(String(ev.kind || "event").toUpperCase()) + "</td>" +
+            "<td>" + EscapeHtmlRecord(ev.label || "") + "</td>" +
+            "<td>" + EscapeHtmlRecord(ev.detail || "") + "</td></tr>"
+        );
+    }
+    if (rowHtml.length === 0) {
+        rowHtml.push('<tr><td colspan="4" style="color:#64748b">No timeline events recorded.</td></tr>');
+    }
+
+    var footerLines = BuildCaseSummaryFooter(Boolean(includeDiag)).trim().replace(/\n/g, "<br/>");
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"/>' +
+        "<title>Anesthetic Record - " + EscapeHtmlRecord(title) + "</title>" +
+        "<style>" +
+        "body{font-family:Arial,Helvetica,sans-serif;color:#111827;background:#ffffff;margin:20px;font-size:12px;line-height:1.35;}" +
+        "h1{font-size:18px;margin:0 0 4px 0;border-bottom:2px solid #0f172a;padding-bottom:6px;}" +
+        ".meta{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 12px 0;padding:8px;border:1px solid #cbd5e1;background:#f8fafc;}" +
+        ".meta b{display:block;font-size:10px;text-transform:uppercase;color:#475569;}" +
+        "h2{font-size:12px;text-transform:uppercase;letter-spacing:0.04em;margin:14px 0 6px 0;color:#0f172a;border-bottom:1px solid #cbd5e1;padding-bottom:3px;}" +
+        "table{width:100%;border-collapse:collapse;font-size:11px;}" +
+        "th,td{border:1px solid #cbd5e1;padding:4px 6px;text-align:left;vertical-align:top;}" +
+        "th{background:#f1f5f9;font-size:10px;text-transform:uppercase;color:#334155;}" +
+        ".foot{margin-top:12px;font-size:11px;padding:8px;border:1px solid #cbd5e1;background:#f8fafc;}" +
+        ".disc{margin-top:10px;font-size:10px;color:#64748b;}" +
+        "@media print{body{margin:8mm;}}" +
+        "</style></head><body>" +
+        "<h1>Anesthetic Record - " + EscapeHtmlRecord(title) + "</h1>" +
+        '<div class="meta">' +
+        "<div><b>Duration</b>" + EscapeHtmlRecord(FormatTimeStr()) + "</div>" +
+        "<div><b>LBM / Score</b>" + EscapeHtmlRecord(lbm + " kg / " + scoreVal + " / " + possibleVal) + "</div>" +
+        "<div><b>Grade</b>" + EscapeHtmlRecord(grade) + "</div>" +
+        "<div><b>HR / SpO2 / Temp</b>" + EscapeHtmlRecord((minHr < 999 ? minHr + "-" + maxHr : "--") + " bpm / min " + (minSpo2 < 999 ? minSpo2 + "%" : "--") + " / " + (minTemp < 999 ? minTemp.toFixed(1) + "-" + maxTemp.toFixed(1) + " C" : "--")) + "</div>" +
+        "</div>" +
+        "<h2>Vital Signs Trend</h2>" +
+        BuildPrintableTrendSvg() +
+        "<h2>Chronological Event Timeline</h2>" +
+        "<table><thead><tr><th style=\"width:58px\">Time</th><th style=\"width:88px\">Type</th><th style=\"width:180px\">Event</th><th>Detail</th></tr></thead><tbody>" +
+        rowHtml.join("") +
+        "</tbody></table>" +
+        '<div class="foot">' + footerLines + "</div>" +
+        '<div class="disc">For education only. Not for clinical use. Generated by Anevia Simulator.</div>' +
+        "</body></html>";
+}
+
+/**
+ * Downloads the standalone printable HTML anesthetic record file.
+ * Reuses the tracked downloadRevokeTimer on SimState.ui.
+ */
+function DownloadPrintableRecord() {
+    var includeDiag = Boolean(SimState && SimState.case && SimState.case.currentState && SimState.case.currentState.finalState !== 0);
+    var html = BuildPrintableRecordHtml(includeDiag);
+    var blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    var safeTitle = (SimState.case.currentCase && SimState.case.currentCase.title ? SimState.case.currentCase.title : "Case").replace(/[^a-z0-9_-]+/gi, "_");
+    a.href = url;
+    a.download = "Anesthesia_Record_" + safeTitle + ".html";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    if (typeof SimState !== "undefined" && SimState && SimState.ui) {
+        if (SimState.ui.downloadRevokeTimer != null) clearTimeout(SimState.ui.downloadRevokeTimer);
+        SimState.ui.downloadRevokeTimer = setTimeout(function () {
+            if (SimState && SimState.ui) SimState.ui.downloadRevokeTimer = null;
+            URL.revokeObjectURL(url);
+        }, 1000);
+    } else {
+        URL.revokeObjectURL(url);
+    }
+}
+
 
 // 3. AIMS TREND CHART RENDERER (HIGH-DPI + INTERACTIVE HOVER)
 

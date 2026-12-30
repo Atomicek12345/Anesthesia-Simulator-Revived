@@ -310,8 +310,8 @@ function OpenOverlay(name) {
     if (pauseOverlay && pauseOverlay.style.display !== "none") return;
     if (typeof CloseQuickEditPopover === "function") CloseQuickEditPopover();
 
-    if (name === "resus" || name === "help" || name === "newcase" || name === "debrief" || name === "druginfo" || name === "alarms") {
-        if (!SimState.case.running && name !== "logbook") return;
+    if (name === "resus" || name === "help" || name === "newcase" || name === "debrief" || name === "druginfo" || name === "alarms" || name === "print") {
+        if (!SimState.case.running && name !== "logbook" && name !== "cards" && name !== "settings") return;
     }
     if (name === "debug") {
         if (!SimState || !SimState.debug || !SimState.debug.unlocked) return;
@@ -332,6 +332,12 @@ function OpenOverlay(name) {
         RenderNewCaseOverlay(layer);
     } else if (name === "logbook") {
         RenderLogbookOverlay(layer);
+    } else if (name === "cards") {
+        RenderCrisisCardsOverlay(layer);
+    } else if (name === "settings") {
+        RenderSettingsOverlay(layer);
+    } else if (name === "print") {
+        RenderPrintRecordOverlay(layer);
     } else if (name === "debrief") {
         RenderDebriefOverlay(layer);
     } else if (name === "druginfo") {
@@ -1631,7 +1637,7 @@ function ShowDrugsAndIvsTab() {
     for (var di = 0; di < DrugInfo.Drugs.length; di++) {
         var ddItem = DrugInfo.Drugs[di];
         if (di === 0 || IsDrugVisibleForAccess(ddItem)) {
-            drugOpts.push({ v: di, t: ddItem.nameStr });
+            drugOpts.push({ v: di, t: (typeof FormatDrugDisplayName === "function") ? FormatDrugDisplayName(ddItem.nameStr) : ddItem.nameStr });
         }
     }
     if (savedIdx > 0 && (!DrugInfo.Drugs[savedIdx] || !IsDrugVisibleForAccess(DrugInfo.Drugs[savedIdx]))) {
@@ -2043,7 +2049,7 @@ function ClickBtnConfirmDrugOrder() {
     prep.preparedBolus = 0;
     prep.preparedInfusion = ($("divDrugInfusion").style.display !== "none") ? iAmt : null;
 
-    $("pDrugConfirmation").textContent = d.nameStr + " administered.";
+    $("pDrugConfirmation").textContent = ((typeof FormatDrugDisplayName === "function") ? FormatDrugDisplayName(d.nameStr) : d.nameStr) + " administered.";
     $("pDrugConfirmation").show();
     SetBtnEnabled("btnConfirmDrugOrder", false);
     SetBtnEnabled("btnDrugInfo", true);
@@ -2068,9 +2074,10 @@ function ClickBtnDisplayInfusions() {
         (function (drugIdx, drug) {
             var infSwatch = uiEl("span", { cls: "inf-iso-strip" });
             ApplyIsoSwatchVisual(infSwatch, drug.nameStr);
+            var infDispName = (typeof FormatDrugDisplayName === "function") ? FormatDrugDisplayName(drug.nameStr) : drug.nameStr;
             var lbl = uiEl("span", {
                 cls: "inf-row-lbl",
-                title: "Click to select " + drug.nameStr,
+                title: "Click to select " + infDispName,
                 on: {
                     click: function () {
                         GetPreparedDrugState().searchText = "";
@@ -2082,7 +2089,7 @@ function ClickBtnDisplayInfusions() {
                 }
             }, [
                 infSwatch,
-                uiEl("span", { html: drug.nameStr + " <strong>" + drug.adminInfusionRate + "</strong> " + drug.infusionUnit })
+                uiEl("span", { html: infDispName + " <strong>" + drug.adminInfusionRate + "</strong> " + drug.infusionUnit })
             ]);
             var stopBtn = uiBtn(null, "Stop", true, function () {
                 if (!SimState.case.running || (SimState.case.currentState && SimState.case.currentState.finalState !== 0) || (typeof IsSimPaused === "function" && IsSimPaused())) return;
@@ -2091,7 +2098,7 @@ function ClickBtnDisplayInfusions() {
                 } else {
                     drug.adminInfusionRate = 0; drug.adminInfusionFlag = false;
                 }
-                SimState.ui.caseLogStr2 += MakeTimeStr() + "  " + drug.nameStr + " infusion stopped.\n";
+                SimState.ui.caseLogStr2 += MakeTimeStr() + "  " + infDispName + " infusion stopped.\n";
                 if (SimState.drugs.selectedIndex == drugIdx) {
                     GetPreparedDrugState().preparedInfusion = 0;
                     if ($("selDrugInfusion")) $("selDrugInfusion").value = 0;
@@ -2110,8 +2117,8 @@ function ClickBtnDisplayInfusions() {
 
     if (!anyRunning) {
         scroller.appendChild(uiEl("p", {
-            text: "No infusions running.",
-            style: { color: "#9aa4b2", fontSize: "11.5px", padding: "6px 4px" }
+            cls: "inf-empty-msg",
+            text: "No infusions running."
         }));
     }
     if (SimState.drugs.selectedIndex > 0) SetBtnEnabled("btnDrugInfo", true);
@@ -2221,7 +2228,7 @@ function FilterDrugList(text, keepClosed) {
             }
         }, [
             strip,
-            uiEl("span", { cls: "drug-dd-name", text: it.nm }),
+            uiEl("span", { cls: "drug-dd-name", text: (typeof FormatDrugDisplayName === "function") ? FormatDrugDisplayName(it.nm) : it.nm }),
             uiEl("span", { cls: "drug-dd-cat", text: it.cat })
         ]);
         dd.appendChild(row);
@@ -2637,7 +2644,7 @@ function RefreshCeCpStrip() {
         ]));
     }
     if (shown === 0) {
-        host.appendChild(uiEl("span", { cls: "poc-delta", text: "No active IV PK curves yet (Cp thin, Ce bold)." }));
+        host.appendChild(uiEl("p", { cls: "inf-empty-msg", text: "No active IV PK curves yet (Cp thin, Ce bold)." }));
         return;
     }
     host.appendChild(grid);
@@ -2783,6 +2790,13 @@ function RenderChartLog(body) {
                 $("btnSaveCaseLog").textContent = "Download Log";
             }
         };
+        if ($("btnPrintRecord")) {
+            SetBtnEnabled("btnPrintRecord", true);
+            $("btnPrintRecord").show();
+            $("btnPrintRecord").onclick = function () {
+                if (typeof OpenOverlay === "function") OpenOverlay("print");
+            };
+        }
     }
 }
 
@@ -2854,7 +2868,11 @@ function ShowOrSetupTab() {
                 SetSurgeonMode("operating"); SimState.case.surgeonStartTime += (SimState.case.timeInSec - SimState.case.surgeonStopTime);
                 SimState.ui.caseLogStr2 += MakeTimeStr() + "  Surgery resumed.\n";
                 ShowOrSetupTab();
-            })
+            }),
+            uiBtn("btnCompleteCaseNow", "End Case + Debrief", m === "done", function () {
+                if (typeof CompleteCareerCaseNow === "function") CompleteCareerCaseNow();
+                else if (typeof ShowDebriefOverlay === "function") ShowDebriefOverlay();
+            }, m === "done" ? "clsModeActive" : "")
         ])
     ]);
 
@@ -2976,7 +2994,7 @@ function ShowOrSetupTab() {
                 uiEl("span", { id: "txtEegSr", cls: "eeg-sr", text: "SR 0%" }),
                 uiEl("span", { id: "txtEegArt", cls: "eeg-art", text: "" })
             ]),
-            uiEl("canvas", { id: "canvasEeg", width: 152, height: 50 })
+            uiEl("canvas", { id: "canvasEeg", width: 152, height: 42 })
         ])
         : uiBtn("btnPlaceEeg", "Place EEG", true, function () {
             if (typeof SimState !== "undefined" && SimState && SimState.neuro) {
@@ -3036,7 +3054,7 @@ function ShowOrSetupTab() {
         });
         regBody.push(siteSel);
         regBody.push(uiEl("div", { cls: "mon-btn-list" }, [btnSpinal, btnEpidural]));
-        regBody.push(uiEl("p", { cls: "reg-hint", text: "Bolus + drip in Drugs tab." }));
+        regBody.push(uiEl("p", { cls: "reg-hint", text: "Dose in Drugs tab" }));
     } else {
         var regDerm = (typeof GetDermatomeLabel === "function") ? GetDermatomeLabel(nxState.blockLevel) : "None";
         var regDens = Math.round((nxState.blockDensity || 0) * 100);
@@ -3330,10 +3348,11 @@ function RenderResusOverlay(layer) {
 }
 
 function RenderHelpOverlay(layer) {
-    layer.appendChild(BuildOverlayHeader("Clinical Guidance & Reference"));
+    layer.appendChild(BuildOverlayHeader("Clinical Guidance and Reference"));
     layer.appendChild(uiEl("div", { cls: "help-tab-row" }, [
         uiBtn("btnWhatNow", "What Now?", false, ShowWhatNow),
         uiBtn("btnLearningObj", "Objectives", true, ShowLearningObj),
+        uiBtn("btnShortcuts", "Shortcuts", true, ShowShortcutsHelp),
         uiBtn("btnAbout", "About", true, ShowAbout)
     ]));
     layer.appendChild(uiEl("div", { id: "divInfo", cls: "ws-card desktopScroll" }));
@@ -3341,8 +3360,269 @@ function RenderHelpOverlay(layer) {
 }
 
 function SetHelpTabState(activeId) {
-    var tabs = ["btnWhatNow", "btnLearningObj", "btnAbout"];
+    var tabs = ["btnWhatNow", "btnLearningObj", "btnShortcuts", "btnAbout"];
     for (var i = 0; i < tabs.length; i++) SetBtnEnabled(tabs[i], tabs[i] !== activeId);
+}
+
+/**
+ * Builds the reusable table element listing workstation keyboard shortcuts.
+ * @return {HTMLTableElement} Formatted shortcut reference table.
+ */
+function BuildShortcutsTable() {
+    var rows = [
+        ["Space", "Pause or resume simulation"],
+        ["Q / W / E / R", "Open Airway, Drugs, Chart, OR tabs"],
+        ["A", "Acknowledge alarms (silence 120 s)"],
+        ["B", "Cycle NIBP cuff measurement"],
+        ["1 - 5", "Administer quick-syringe slot 1 to 5"],
+        ["H or ?", "Toggle Clinical Guidance and Help"],
+        ["Shift + C", "Toggle Crisis Reference Cards"],
+        ["Shift + R", "Toggle Resuscitation and Defibrillator"],
+        ["Esc", "Close active overlay or popover"]
+    ];
+    var tbl = uiEl("table", { cls: "shortcut-table" });
+    var tbody = uiEl("tbody");
+    for (var i = 0; i < rows.length; i++) {
+        tbody.appendChild(uiEl("tr", {}, [
+            uiEl("td", { cls: "shortcut-key" }, [uiEl("kbd", { text: rows[i][0] })]),
+            uiEl("td", { text: rows[i][1] })
+        ]));
+    }
+    tbl.appendChild(tbody);
+    return tbl;
+}
+
+/**
+ * Displays keyboard shortcuts for common OR actions inside the Help overlay.
+ */
+function ShowShortcutsHelp() {
+    SimState.ui.showingWhatNowFlag = false;
+    SetHelpTabState("btnShortcuts");
+    var host = $("divInfo");
+    if (!host) return;
+    host.innerHTML = "";
+    host.appendChild(uiEl("p", { cls: "ws-card-title", text: "Workstation Keyboard Shortcuts" }));
+    host.appendChild(BuildShortcutsTable());
+    host.appendChild(uiEl("p", { cls: "shortcut-note", text: "Shortcuts ignore key presses while editing text inputs or dropdowns. Toggle them in Menu > Settings." }));
+}
+
+/**
+ * Renders the flat workstation Settings overlay with shortcut controls and quick actions.
+ * @param {HTMLElement} layer Overlay host element.
+ */
+function RenderSettingsOverlay(layer) {
+    layer.appendChild(BuildOverlayHeader("Workstation Settings"));
+    var body = uiEl("div", { cls: "ws-card desktopScroll settings-body" });
+
+    var chk = document.createElement("input");
+    chk.type = "checkbox";
+    chk.id = "chkShortcutsEnabled";
+    chk.checked = !(SimState && SimState.ui && SimState.ui.shortcutsEnabled === false);
+    chk.addEventListener("change", function () {
+        if (SimState && SimState.ui) SimState.ui.shortcutsEnabled = Boolean(chk.checked);
+        if (typeof SaveWorkstationSettings === "function") SaveWorkstationSettings();
+    });
+    body.appendChild(uiEl("div", { cls: "settings-row" }, [
+        uiEl("label", { cls: "settings-check" }, [
+            chk,
+            uiEl("span", { text: "Enable keyboard shortcuts" })
+        ]),
+        uiEl("span", { cls: "pk-ce-empty", text: "Esc always closes overlays" })
+    ]));
+
+    var toneBtn = uiBtn("btnSettingsTone", "SpO2 Tone: " + (SimState.ui.soundFlag ? "On" : "Off"), true, function () {
+        if (typeof PlaySound === "function") PlaySound();
+        toneBtn.textContent = "SpO2 Tone: " + (SimState.ui.soundFlag ? "On" : "Off");
+    });
+    var examBtn = uiBtn("btnSettingsExam", "Exam Mode: " + (SimState.ui.examMode ? "On" : "Off"), true, function () {
+        if (SimState && SimState.ui) {
+            SimState.ui.examMode = !SimState.ui.examMode;
+            if (typeof SyncExamModeVisibility === "function") SyncExamModeVisibility();
+            examBtn.textContent = "Exam Mode: " + (SimState.ui.examMode ? "On" : "Off");
+        }
+    });
+    var alarmBtn = uiBtn("btnSettingsAlarms", "Alarm Limits", Boolean(SimState.case.running), function () {
+        OpenOverlay("alarms");
+    });
+    var cardsBtn = uiBtn("btnSettingsCards", "Crisis Cards", true, function () {
+        OpenOverlay("cards");
+    });
+    body.appendChild(uiEl("div", { cls: "settings-actions" }, [toneBtn, examBtn, alarmBtn, cardsBtn]));
+
+    body.appendChild(uiEl("p", { cls: "ws-card-title", text: "Keyboard Shortcuts" }));
+    body.appendChild(BuildShortcutsTable());
+    body.appendChild(uiEl("p", { cls: "shortcut-note", text: "Shortcuts ignore key presses while editing text inputs or dropdowns." }));
+
+    layer.appendChild(body);
+}
+
+var CRISIS_REFERENCE_CARDS = [
+    {
+        id: "acls",
+        title: "ACLS",
+        subtitle: "Intraoperative Cardiac Arrest",
+        steps: [
+            "Call for help, announce arrest, switch to 100% O2, turn off volatile agents.",
+            "Start continuous chest compressions (100-120/min, depth 5-6 cm, minimize pauses).",
+            "VF / pVT: Defibrillate 200 J biphasic, resume CPR 2 min, Epinephrine 1 mg IV q3-5 min, Amiodarone 300 mg then 150 mg IV.",
+            "ASY / PEA: Resume CPR 2 min, Epinephrine 1 mg IV ASAP and q3-5 min. Do not shock.",
+            "Evaluate reversible H's and T's: Hypovolemia, Hypoxia, H+ acidosis, Hypo/Hyperkalemia, Hypothermia, Tension PTX, Tamponade, Toxins, Thrombosis."
+        ]
+    },
+    {
+        id: "mh",
+        title: "MH",
+        subtitle: "Malignant Hyperthermia",
+        steps: [
+            "Stop all volatile agents and succinylcholine immediately; switch to 100% O2 at >= 10 L/min.",
+            "Hyperventilate (2-3x minute ventilation) to clear escalating CO2.",
+            "Administer Dantrolene 2.5 mg/kg IV rapid bolus; repeat up to 10+ mg/kg until EtCO2, HR, and rigidity improve.",
+            "Cool actively for Temp >= 39 C (iced IV fluids, ice packs, iced lavage); stop cooling at 38 C.",
+            "Check ABG, K+, and lactate. Treat hyperkalemia (Calcium, Insulin + Dextrose50, SodiumBicarb) and maintain urine output."
+        ]
+    },
+    {
+        id: "last",
+        title: "LAST",
+        subtitle: "Local Anesthetic Systemic Toxicity",
+        steps: [
+            "Stop local anesthetic injection immediately and call for help.",
+            "Manage airway with 100% O2 ventilation; avoid hypoxia, hypercapnia, and acidosis.",
+            "Give 20% Lipid Emulsion 1.5 mL/kg IV bolus over 1 min (approx 100 mL for 70 kg), then 0.25 mL/kg/min infusion.",
+            "Repeat Lipid Emulsion bolus once or twice for persistent cardiovascular collapse.",
+            "Use reduced-dose Epinephrine (< 1 mcg/kg). Avoid Vasopressin, calcium channel blockers, beta-blockers, and Lidocaine."
+        ]
+    },
+    {
+        id: "anaphylaxis",
+        title: "Anaphylaxis",
+        subtitle: "Perioperative Anaphylaxis",
+        steps: [
+            "Stop suspected trigger (antibiotics, NMB, latex, chlorhexidine) and call for help.",
+            "Deliver 100% O2 and secure airway early if angioedema or bronchospasm progresses.",
+            "Administer IV Epinephrine early: 10-100 mcg boluses escalating as needed, followed by infusion (0.01-0.3 mcg/kg/min).",
+            "Infuse rapid crystalloid bolus (LR or NS 20-30 mL/kg) for severe capillary leak and vasoplegia.",
+            "Give adjuncts: Albuterol for bronchospasm, Hydrocortisone, and Diphenhydramine after hemodynamic stabilization."
+        ]
+    }
+];
+
+/**
+ * Renders the toggleable flat workstation Crisis Reference Cards overlay.
+ * @param {HTMLElement} layer Overlay host element.
+ */
+function RenderCrisisCardsOverlay(layer) {
+    layer.appendChild(BuildOverlayHeader("Crisis Reference Cards"));
+    var activeCardId = (SimState && SimState.ui && SimState.ui.activeCrisisCard) ? SimState.ui.activeCrisisCard : "acls";
+    var tabBar = uiEl("div", { cls: "crisis-card-tabs" });
+    var bodyHost = uiEl("div", { cls: "ws-card desktopScroll crisis-card-body" });
+
+    function renderActiveCard() {
+        bodyHost.innerHTML = "";
+        var found = CRISIS_REFERENCE_CARDS[0];
+        for (var i = 0; i < CRISIS_REFERENCE_CARDS.length; i++) {
+            if (CRISIS_REFERENCE_CARDS[i].id === activeCardId) {
+                found = CRISIS_REFERENCE_CARDS[i];
+                break;
+            }
+        }
+        var btns = tabBar.querySelectorAll("button");
+        for (var b = 0; b < btns.length; b++) {
+            var isSel = btns[b].getAttribute("data-card-id") === found.id;
+            btns[b].className = "clsButtonEnabled" + (isSel ? " clsModeActive" : "");
+        }
+        bodyHost.appendChild(uiEl("div", { cls: "crisis-card-head" }, [
+            uiEl("strong", { text: found.title + ": " + found.subtitle }),
+            uiEl("span", { cls: "crisis-card-tag", text: "CHECKLIST" })
+        ]));
+        var list = uiEl("ol", { cls: "crisis-card-list" });
+        for (var s = 0; s < found.steps.length; s++) {
+            list.appendChild(uiEl("li", { text: found.steps[s] }));
+        }
+        bodyHost.appendChild(list);
+        bodyHost.appendChild(uiEl("p", { cls: "crisis-card-disc", text: "For education only. Not for clinical use." }));
+    }
+
+    for (var c = 0; c < CRISIS_REFERENCE_CARDS.length; c++) {
+        (function (card) {
+            var btn = uiBtn(null, card.title, true, function () {
+                activeCardId = card.id;
+                if (SimState && SimState.ui) SimState.ui.activeCrisisCard = card.id;
+                renderActiveCard();
+            });
+            btn.setAttribute("data-card-id", card.id);
+            tabBar.appendChild(btn);
+        })(CRISIS_REFERENCE_CARDS[c]);
+    }
+
+    layer.appendChild(tabBar);
+    layer.appendChild(bodyHost);
+    renderActiveCard();
+}
+
+/**
+ * Renders an in-page printable anesthetic record preview with Print and Save HTML controls.
+ * @param {HTMLElement} layer Overlay host element.
+ */
+function RenderPrintRecordOverlay(layer) {
+    layer.appendChild(BuildOverlayHeader("Printable Anesthetic Record"));
+    var includeDiag = Boolean(SimState && SimState.case && SimState.case.currentState && SimState.case.currentState.finalState !== 0);
+    var c = (SimState && SimState.case && SimState.case.currentCase) ? SimState.case.currentCase : null;
+    var title = (c && c.title) ? c.title : "Case";
+    var scoreVal = (SimState && SimState.case && typeof SimState.case.score === "number") ? SimState.case.score : 0;
+    var possibleVal = (c && c.possiblePoints) ? c.possiblePoints : 1000;
+    var events = (typeof GetFilteredTimelineEvents === "function") ? GetFilteredTimelineEvents("all", includeDiag) : [];
+
+    var sheet = uiEl("div", { id: "divPrintableRecord", cls: "print-record-sheet desktopScroll" });
+    sheet.appendChild(uiEl("h3", { cls: "print-record-title", text: "Anesthetic Record - " + title }));
+    sheet.appendChild(uiEl("div", { cls: "print-record-meta" }, [
+        uiEl("span", { text: "Duration: " + (typeof FormatTimeStr === "function" ? FormatTimeStr() : "00:00:00") }),
+        uiEl("span", { text: "LBM: " + ((c && c.leanBodyMass) ? c.leanBodyMass : 70) + " kg" }),
+        uiEl("span", { text: "Score: " + scoreVal + " / " + possibleVal }),
+        uiEl("span", { text: "Events: " + events.length })
+    ]));
+    if (typeof BuildPrintableTrendSvg === "function") {
+        sheet.appendChild(uiEl("div", { cls: "print-record-svg", html: BuildPrintableTrendSvg() }));
+    }
+    if (typeof BuildCaseSummaryFooter === "function") {
+        sheet.appendChild(uiEl("pre", { cls: "print-record-summary", text: BuildCaseSummaryFooter(includeDiag).trim() }));
+    }
+    var tbl = uiEl("table", { cls: "print-record-table" });
+    tbl.appendChild(uiEl("thead", {}, [
+        uiEl("tr", {}, [
+            uiEl("th", { text: "Time" }),
+            uiEl("th", { text: "Type" }),
+            uiEl("th", { text: "Event" }),
+            uiEl("th", { text: "Detail" })
+        ])
+    ]));
+    var tbody = uiEl("tbody");
+    for (var i = 0; i < events.length; i++) {
+        var ev = events[i];
+        tbody.appendChild(uiEl("tr", {}, [
+            uiEl("td", { text: ev.timeStr || "00:00" }),
+            uiEl("td", { text: String(ev.kind || "event").toUpperCase() }),
+            uiEl("td", { text: ev.label || "" }),
+            uiEl("td", { text: ev.detail || "" })
+        ]));
+    }
+    if (events.length === 0) {
+        tbody.appendChild(uiEl("tr", {}, [uiEl("td", { text: "No timeline events recorded yet.", colSpan: 4 })]));
+    }
+    tbl.appendChild(tbody);
+    sheet.appendChild(tbl);
+    sheet.appendChild(uiEl("p", { cls: "print-record-disc", text: "For education only. Not for clinical use." }));
+
+    layer.appendChild(sheet);
+    layer.appendChild(uiEl("div", { cls: "debrief-actions print-record-actions" }, [
+        uiBtn("btnTriggerPrint", "Print", true, function () {
+            if (typeof window.print === "function") window.print();
+        }, "clsModeActive"),
+        uiBtn("btnSaveRecordHtml", "Save HTML", true, function () {
+            if (typeof DownloadPrintableRecord === "function") DownloadPrintableRecord();
+        }),
+        uiBtn(null, "Close", true, CloseOverlay)
+    ]));
 }
 
 function ShowWhatNow() {
@@ -3352,7 +3632,7 @@ function ShowWhatNow() {
     $("divInfo").innerHTML = "";
     $("divInfo").appendChild(uiEl("p", {
         id: "pWhatNow",
-        html: "<strong style='color:#8ab4f8'>Current Guidance:</strong><br /><br />" + SimState.case.currentState.whatNextMsg
+        html: "<strong style='color:var(--accent-sky)'>Current Guidance:</strong><br /><br />" + SimState.case.currentState.whatNextMsg
     }));
 }
 
@@ -3379,7 +3659,7 @@ function RenderDrugInfoOverlay(layer) {
         return;
     }
     var iso = (typeof GetDrugIsoStyle === "function") ? GetDrugIsoStyle(d.nameStr) : { color: "var(--border-hdr-btn-muted)", label: "Medication" };
-    layer.appendChild(BuildOverlayHeader(d.nameStr + " - " + iso.label));
+    layer.appendChild(BuildOverlayHeader(((typeof FormatDrugDisplayName === "function") ? FormatDrugDisplayName(d.nameStr) : d.nameStr) + " - " + iso.label));
     var bodyText = d.actionStr + "\n\n" + d.useStr + "\n\n" + d.doseStr + "\n\n" + d.complicationStr;
     layer.appendChild(uiEl("div", { cls: "ws-card desktopScroll", style: { flex: "1", padding: "10px 12px" } }, [
         uiEl("pre", { html: bodyText, style: { fontSize: "12.5px", lineHeight: "1.45" } })
@@ -3398,12 +3678,24 @@ function RenderNewCaseOverlay(layer) {
 }
 
 function RenderLogbookOverlay(layer) {
-    layer.appendChild(BuildOverlayHeader("Career Mode Logbook & Complication Compendium"));
-    var stats = (typeof LoadCareerStats === "function") ? LoadCareerStats() : { played: 0, passed: 0, failed: 0, encountered: {}, resolved: {} };
+    layer.appendChild(BuildOverlayHeader("Career Mode Logbook + Complication Compendium"));
+    var stats = (typeof LoadCareerStats === "function") ? LoadCareerStats() : { played: 0, passed: 0, failed: 0, encountered: {}, resolved: {}, bySpecialty: {} };
     var totalKnown = (typeof ComplicationCatalog !== "undefined" && ComplicationCatalog.length) ? ComplicationCatalog.length : 0;
     var encCount = Object.keys(stats.encountered || {}).length;
     var resCount = Object.keys(stats.resolved || {}).length;
     var pct = totalKnown > 0 ? Math.round((encCount / totalKnown) * 100) : 0;
+
+    var specSummaryLines = [];
+    if (stats.bySpecialty && typeof stats.bySpecialty === "object") {
+        var spKeys = Object.keys(stats.bySpecialty);
+        for (var spI = 0; spI < spKeys.length; spI++) {
+            var spKey = spKeys[spI];
+            var spRec = stats.bySpecialty[spKey];
+            if (!spRec || !spRec.played) continue;
+            var spLbl = (typeof CAREER_SPECIALTY_LABELS !== "undefined" && CAREER_SPECIALTY_LABELS[spKey]) ? CAREER_SPECIALTY_LABELS[spKey] : spKey;
+            specSummaryLines.push(spLbl + ": " + (spRec.passed || 0) + "/" + spRec.played);
+        }
+    }
 
     layer.appendChild(uiEl("div", { cls: "ws-card career-card" }, [
         uiEl("div", { cls: "career-metrics" }, [
@@ -3412,7 +3704,8 @@ function RenderLogbookOverlay(layer) {
             uiEl("div", { cls: "career-stat" }, [uiEl("span", { cls: "career-stat-val " + (stats.failed > 0 ? "stat-fail" : "stat-zero"), text: String(stats.failed) }), uiEl("span", { cls: "career-stat-lbl", text: "Failed" })])
         ]),
         uiEl("div", { cls: "career-comp-bar" }, [uiEl("div", { cls: "career-comp-fill", style: { width: pct + "%" } })]),
-        uiEl("p", { cls: "career-comp-txt", text: "Compendium: " + encCount + " / " + totalKnown + " complications encountered (" + resCount + " resolved)" })
+        uiEl("p", { cls: "career-comp-txt", text: "Compendium: " + encCount + " / " + totalKnown + " complications encountered (" + resCount + " resolved)" }),
+        specSummaryLines.length > 0 ? uiEl("p", { cls: "career-comp-txt", text: "By Specialty: " + specSummaryLines.join(" | ") }) : uiEl("span", { style: { display: "none" } })
     ]));
 
     var listCard = uiEl("div", { cls: "ws-card desktopScroll", style: { flex: "1", padding: "8px 10px" } });
@@ -3548,6 +3841,7 @@ function RenderDebriefOverlay(layer) {
     layer.appendChild(uiEl("div", { cls: "debrief-actions" }, [
         uiBtn(null, "AIMS Trend Chart", true, function () { SwitchWorkspaceTab("chart", "trend"); }),
         uiBtn(null, "Download Log", true, DownloadCaseLog),
+        uiBtn(null, "Print Record", true, function () { OpenOverlay("print"); }),
         uiBtn(null, "Export JSON", true, function () { if (typeof DownloadTimelineFile === "function") DownloadTimelineFile("json"); }),
         uiBtn(null, "Export CSV", true, function () { if (typeof DownloadTimelineFile === "function") DownloadTimelineFile("csv"); }),
         uiBtn(null, "Retry Case", true, function () { CloseOverlay(); if (typeof SetCurrentCase === "function") SetCurrentCase(SimState.case.currentCaseIndex); }),
@@ -4327,7 +4621,7 @@ function RenderQuickEditPopover(groupOverride) {
         (function (slotIndex) {
             var cur = activeSlots[slotIndex];
             var curDrug = DrugInfo.find(cur.drug) || bolusDrugs[0];
-            var drugOpts = bolusDrugs.map(function (d) { return { v: d.nameStr, t: d.nameStr }; });
+            var drugOpts = bolusDrugs.map(function (d) { return { v: d.nameStr, t: (typeof FormatDrugDisplayName === "function") ? FormatDrugDisplayName(d.nameStr) : d.nameStr }; });
 
             var selDrug = uiSelect(null, drugOpts, curDrug.nameStr, null, false);
             selDrug.className = "qe-drug-sel";
@@ -4517,7 +4811,7 @@ function ShowNewCaseScreen() {
         var seedEl = $("inpCareerSeed");
         var diffEl = $("selCareerDiff");
         var specEl = $("selCareerSpec");
-        var seedVal = seedEl ? seedEl.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) : "";
+        var seedVal = seedEl ? seedEl.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) : "";
         if (seedEl && seedEl.value !== seedVal) seedEl.value = seedVal;
         var diffVal = diffEl ? diffEl.value : (careerPrefs.difficulty || "attending");
         var specVal = specEl ? specEl.value : (careerPrefs.specialty || "any");
@@ -4557,7 +4851,7 @@ function ShowNewCaseScreen() {
         type: "text",
         id: "inpCareerSeed",
         placeholder: "RANDOM",
-        maxLength: 6,
+        maxLength: 8,
         value: "",
         on: { input: syncCareerLaunch, change: syncCareerLaunch }
     });
@@ -4567,11 +4861,17 @@ function ShowNewCaseScreen() {
             syncCareerLaunch();
         }
     }, "overlay-close-btn");
+    var btnDailySeed = uiBtn("btnCareerDailySeed", "Daily", true, function () {
+        if ($("inpCareerSeed") && typeof GetDailyCareerSeed === "function") {
+            $("inpCareerSeed").value = GetDailyCareerSeed();
+            syncCareerLaunch();
+        }
+    }, "overlay-close-btn");
     var selDiff = uiSelect("selCareerDiff", diffOpts, careerPrefs.difficulty || "attending", syncCareerLaunch, true);
     var selSpec = uiSelect("selCareerSpec", specOpts, careerPrefs.specialty || "any", syncCareerLaunch, true);
 
     var careerLaunchRow = uiEl("div", { cls: "career-launch-row" }, [
-        uiEl("div", { cls: "career-launch-field" }, [uiEl("span", { text: "Seed" }), inpSeed, btnRandSeed]),
+        uiEl("div", { cls: "career-launch-field" }, [uiEl("span", { text: "Seed" }), inpSeed, btnRandSeed, btnDailySeed]),
         uiEl("div", { cls: "career-launch-field" }, [uiEl("span", { text: "Level" }), selDiff]),
         uiEl("div", { cls: "career-launch-field" }, [uiEl("span", { text: "Specialty" }), selSpec])
     ]);
