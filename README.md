@@ -60,7 +60,7 @@ Run the installer again to update in place (saved browser profiles and career st
 
 ## **To uninstall: Delete the `AneviaSimulator` folder in your user directory and remove the `Anevia Simulator` shortcut from your Desktop.**
 
-<img width="1919" height="1079" alt="Screen snip 2026-12-30 013654" src="https://github.com/user-attachments/assets/bc5d5f63-d2e1-48b8-b238-0bac308c3483" />
+<img width="1919" height="1079" alt="Screen snip 2026-12-31 140933" src="https://github.com/user-attachments/assets/43562d72-7c7c-4e16-bbff-e3c017c14a3a" />
 
 **Disclaimer:** <br>
 For education only. Not for clinical use. <br>
